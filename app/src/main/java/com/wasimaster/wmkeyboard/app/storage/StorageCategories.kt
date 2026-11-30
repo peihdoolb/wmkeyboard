@@ -66,6 +66,7 @@ import com.wasimaster.wmkeyboard.core.input.rime.RimeRuntime
 import com.wasimaster.wmkeyboard.core.localllm.LocalLlmCatalog
 import com.wasimaster.wmkeyboard.core.localllm.LocalLlmDownloadManager
 import com.wasimaster.wmkeyboard.core.localllm.LocalLlmStore
+import com.wasimaster.wmkeyboard.core.localllm.NextWordModelDownloads
 import com.wasimaster.wmkeyboard.core.modules.NativeDelivery
 import com.wasimaster.wmkeyboard.core.modules.NativePin
 import com.wasimaster.wmkeyboard.core.netlog.NetLog
@@ -78,6 +79,7 @@ import com.wasimaster.wmkeyboard.core.script.LanguageRegistry
 import com.wasimaster.wmkeyboard.core.semantic.SemanticDownloads
 import com.wasimaster.wmkeyboard.core.semantic.SemanticModels
 import com.wasimaster.wmkeyboard.core.settings.LockedSettings
+import com.wasimaster.wmkeyboard.core.settings.NextWordModelChoice
 import com.wasimaster.wmkeyboard.core.settings.PrivacyShadePhoto
 import com.wasimaster.wmkeyboard.core.settings.SemanticSearchMode
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
@@ -744,6 +746,37 @@ internal object StorageCategories {
                 LocalLlmDownloadManager.refresh(env.roots.files)
             },
         ),
+        // "Larger next-word model": its models, or what a download has of one.
+        StorageCategory(
+            id = "next_word_model",
+            title = R.string.storage_next_word_model_title,
+            subtitle = R.string.storage_next_word_model_subtitle,
+            icon = Icons.Outlined.Psychology,
+            accent = Color(0xFF7E57C2),
+            group = StorageGroup.DOWNLOADS,
+            danger = Danger.REDOWNLOAD,
+            manageRoute = "typing/corrections",
+            note = R.string.storage_note_mapped,
+            pathsOf = { listOf(NextWordModelDownloads.dir(it.files)) },
+            countOf = { roots -> NextWordModelChoice.entries.count { NextWordModelDownloads.modelFile(roots.files, it).isFile } },
+            itemsOf = { env ->
+                NextWordModelChoice.entries.mapNotNull { model ->
+                    val files = NextWordModelDownloads.filesOf(env.roots.files, model).filter { it.isFile }
+                    if (files.isEmpty()) return@mapNotNull null
+                    StorageItem(
+                        id = model.name,
+                        label = model.label,
+                        bytes = files.sumOf { diskUsage(it, env.roots.blockSize) },
+                        files = files,
+                    )
+                }
+            },
+            deleteOne = { env, item ->
+                NextWordModelChoice.entries.firstOrNull { it.name == item.id }
+                    ?.let { NextWordModelDownloads.delete(env.roots.files, it) }
+            },
+            clearOf = { env -> NextWordModelChoice.entries.forEach { NextWordModelDownloads.delete(env.roots.files, it) } },
+        ),
         // The smart punctuation key's model (#1513). It lives under models/,
         // where it used to show as a bare "punct" inside AI models.
         StorageCategory(
@@ -1266,6 +1299,38 @@ internal object StorageCategories {
                 emptyOut(CutoutModel.dir(env.roots.files))
             },
         ),
+        // Dynamic sticker template packs: the user's own, and those feeds and
+        // the addon store installed. The built-in pack is in the app itself.
+        StorageCategory(
+            id = "dynamic_stickers",
+            title = R.string.storage_dynstickers_title,
+            subtitle = R.string.storage_dynstickers_subtitle,
+            icon = SymbolIcons.Sticker,
+            accent = Color(0xFFBA68C8),
+            group = StorageGroup.LOOKS,
+            danger = Danger.PERSONAL,
+            manageRoute = "dynamic_stickers",
+            pathsOf = { listOf(File(it.files, com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.DIR_NAME)) },
+            itemsOf = { env ->
+                val store = com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.get(env.context)
+                store.packs().mapNotNull { pack ->
+                    val dir = store.packDir(pack.id) ?: return@mapNotNull null
+                    StorageItem(
+                        id = pack.id,
+                        label = pack.name.ifBlank { pack.id },
+                        bytes = diskUsage(dir, env.roots.blockSize),
+                        files = listOf(dir),
+                    )
+                }
+            },
+            deleteOne = { env, item ->
+                com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.get(env.context).deletePack(item.id)
+            },
+            clearOf = { env ->
+                val store = com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.get(env.context)
+                store.packs().forEach { store.deletePack(it.id) }
+            },
+        ),
         StorageCategory(
             id = "icon_packs",
             title = R.string.storage_icon_packs_title,
@@ -1694,7 +1759,7 @@ internal object StorageCategories {
         "keysounds", "diagnostics", "layout-previews", "rboard", "gboard_preview",
         "telegram_stickers", "signal_stickers", "notes", "send", "remote-restore",
         "keyman-rules", "import_preview", "link-import", "offline_import", "emotic-import",
-        "upscale", "imagegen",
+        "upscale", "imagegen", "dynstickers",
     ).map { File(roots.cache, it) } + childrenOf(roots.cache).filter { it.isFile }
 
     // ---- the rest ----
@@ -1742,7 +1807,8 @@ internal object StorageCategories {
 
     private fun settingsPaths(roots: StorageRoots): List<File> = listOf(
         File(roots.files, "datastore"),
-        File(roots.dePrefs, "${LockedSettings.FILE_NAME}.xml"),
+        File(roots.deFiles, LockedSettings.FILE_NAME),
+        File(roots.dePrefs, "${LockedSettings.LEGACY_PREFS}.xml"),
     )
 
     /** Sub-directories named by a language id, labelled with the language's name. */

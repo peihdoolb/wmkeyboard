@@ -54,6 +54,12 @@
     <string name="core_intel_llm_model_gguf_qwen3_vl_2b_subtitle">A smaller Qwen3-VL. It reads pictures and screenshots on a mid-range device.</string>
     <string name="core_intel_llm_model_gguf_lfm25_12b_subtitle">Liquid AI\'s model built for phones. It answers quickly and writes well for its size.</string>
     <string name="core_intel_llm_model_gguf_minicpm_v47_1b_subtitle">A small model that reads pictures, the text in screenshots too. Its picture reader is a large download of its own.</string>
+    <!-- What a GGUF model's file format means, beside the choice of version.
+         Q4_0, Q4_K_M, Q8_0, NPU, CPU and GPU stay as written. -->
+    <string name="core_intel_llm_quant_q4_0_info">Q4_0: 4-bit, in the simplest layout. It is the 4-bit file a Snapdragon NPU can run. On the CPU or GPU it writes a little worse than Q4_K_M, which is about the same size.</string>
+    <string name="core_intel_llm_quant_q4_0_qad_info">Q4_0, trained by Liquid AI for this format, so it keeps more of the model\'s quality than a plain Q4_0. It is the 4-bit file a Snapdragon NPU can run.</string>
+    <string name="core_intel_llm_quant_q4_k_m_info">Q4_K_M: 4-bit, with more detail kept where it matters most. The best quality for its size on the CPU and GPU, and the usual choice. With Compute on NPU it runs on the CPU.</string>
+    <string name="core_intel_llm_quant_q8_0_info">Q8_0: 8-bit, close to the original model. About twice the size of a 4-bit file, and slower on the CPU. A Snapdragon NPU can run it.</string>
     <string name="core_intel_llm_model_gguf_lfm25_350m_subtitle">Liquid AI\'s smallest model. It is fast on a basic device and good for short rewrites.</string>
 
     <!-- ================================================================== -->
@@ -89,6 +95,10 @@
          the CPU or GPU. -->
     <string name="core_intel_llm_engine_error_npu">The model failed on the NPU. The next try uses the GPU or the CPU. A long text can be too much for the NPU build of a model.</string>
     <string name="core_intel_llm_engine_error_npu_build_only">Only the NPU build of this model is on your phone, and only the NPU can run it. Set Compute to NPU, or download the standard build of the model in settings.</string>
+    <!-- The NPU runtime's download failed and the connection is the likely reason. -->
+    <string name="core_intel_npu_runtime_failed_online">The NPU part of the keyboard did not download. Check the connection, then try again.</string>
+    <!-- Follows the reason the NPU part is missing. -->
+    <string name="core_intel_llm_engine_error_npu_standard_hint">To use the GPU or the CPU now, download the standard build of the model in settings.</string>
     <string name="core_intel_llm_engine_error_npu_runtime_missing">The NPU part of the keyboard is not ready. If it is downloading, try again in a moment. To use the GPU or the CPU now, download the standard build of the model in settings.</string>
     <!-- llama.cpp runs GGUF models. The prompt and the answer share one
          window of tokens; Context size is the setting that sets it. -->
@@ -161,5 +171,19 @@
     <string name="core_intel_languagetool_error_account">LanguageTool did not accept the username and API key (HTTP <xliff:g id="status" example="403">%1$d</xliff:g>).</string>
     <string name="core_intel_languagetool_error_too_long">The text is too long for this LanguageTool server (HTTP <xliff:g id="status" example="413">%1$d</xliff:g>).</string>
     <string name="core_intel_languagetool_error_rate_limit">The LanguageTool server has had as many checks from this phone as it takes in a minute. Edit the text in a moment to check again (HTTP <xliff:g id="status" example="429">%1$d</xliff:g>).</string>
+
+    <!-- ================================================================== -->
+    <!-- Gemini Nano through Android AICore (GeminiNano.kt): why it could   -->
+    <!-- not answer, shown in the app's AI chat and Settings assistant.     -->
+    <!-- ================================================================== -->
+
+    <string name="core_intel_nano_error_unavailable">Gemini Nano is not available on this phone.</string>
+    <string name="core_intel_nano_error_busy">Gemini Nano is busy. Try again in a moment.</string>
+    <string name="core_intel_nano_error_quota">Android has limited how much Gemini Nano answers this app for now. Try again later.</string>
+    <string name="core_intel_nano_error_background">Gemini Nano only answers while a WM Keyboard screen is open in front. Stay on this screen until the answer is done.</string>
+    <string name="core_intel_nano_error_update">Gemini Nano needs a newer Android AICore. Update AICore from the Play Store and try again.</string>
+    <string name="core_intel_nano_error_space">There is not enough free space to download Gemini Nano.</string>
+    <string name="core_intel_nano_error_too_large">This message is too long for Gemini Nano. Shorten it or start a new chat.</string>
+    <string name="core_intel_nano_error_other">Gemini Nano could not answer (AICore error <xliff:g id="code" example="15">%1$d</xliff:g>).</string>
 
 </resources>

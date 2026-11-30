@@ -5690,9 +5690,7 @@
     <string name="layout_editor_arrow_row_title">Rad med piltaster</string>
     <string name="layout_editor_autosave_label">Appen lagrer hver endring</string>
     <string name="layout_editor_bottom_row_caption">Tastaturet viser den nederste raden i dette laget annerledes på grunn av disse innstillingene for nederste rad. Rutenettet ovenfor viser raden slik tastaturet gjør:</string>
-    <string name="layout_editor_bottom_row_laid_out_info">Innstillinger for nederste rad endrer den nederste raden i hvert oppsett. De kan skjule 🌐-tasten, flytte den, bytte plass med komma, eller gjøre den til en emoji-tast. Når dette er på, beholder dette laget sin nederste rad slik du lager den her, og disse innstillingene endrer den ikke. Når du slår dette på, eller flytter eller endrer en tast som innstillingene endret, beholder laget raden slik tastaturet viste den, så ingen taster flyttes. Slå dette av for å la innstillingene endre raden igjen.</string>
     <string name="layout_editor_bottom_row_laid_out_off_subtitle">Å flytte eller endre en tast som innstillingene har endret, slår dette på</string>
-    <string name="layout_editor_bottom_row_laid_out_on_subtitle">Innstillinger for nederste rad med taster endrer ikke dette laget</string>
     <string name="layout_editor_bottom_row_laid_out_title">Behold denne nederste raden slik den er her</string>
     <string name="layout_editor_bottom_row_setting_off">%1$s: av</string>
     <string name="layout_editor_bottom_row_settings_subtitle">Endre hva tastaturet gjør med den nederste raden i hvert oppsett</string>
@@ -6855,7 +6853,6 @@
     <string name="netlog_filter_incognito">Inkognito</string>
     <string name="netlog_filter_only">Bare %1$s</string>
     <string name="netlog_filter_remove_desc">Vis alt igjen</string>
-    <string name="netlog_invisible_body">Tre Google-deler av appen sender egne forespørsler, utenfor koden som fyller denne loggen. ML Kit (håndskrift, tekstskanning, QR-skanning, klistremerkeklipp og oversettelse på enheten, kun fullversjon) rapporterer bruk til Google. Play-tjenester laster ned fonter etter navn. Play Butikk-bygg spør Play Butikk om oppdateringer og deler på forespørsel.</string>
     <string name="netlog_invisible_link">Les hva hver enkelt sender</string>
     <string name="netlog_invisible_title">Hva denne skjermen ikke kan se</string>
     <string name="netlog_keep_info">Loggen lagrer opptil 2000 rader og 30 dager med totaler, kun på enheten din. Hver rad inneholder funksjonen, serveren, adressen uten spørringen, størrelsen, resultatet og tidspunktet. Den lagrer aldri det du har skrevet, søkt etter eller sendt, og den lagrer aldri API-nøkler. Sikkerhetskopier inkluderer ikke dette.</string>
@@ -8188,7 +8185,6 @@
     <string name="privacy_native_downloads_confirm_title">Laste ned filer som F-Droid ikke har sjekket?</string>
     <string name="privacy_native_downloads_info">Denne F-Droid-versjonen utelater de native bibliotekene bak enkelte funksjoner, som offline stemmeskriving og grammatikksjekk. Med denne innstillingen på, laster tastaturet ned et bibliotek første gang funksjonen trenger det, fra WM Keyboard-datarepositoriet på GitHub. Ved å slå på dette, velger du å omgå F-Droids kontroller: F-Droid har ikke bygget eller gjennomgått disse filene. Før tastaturet bruker en fil, sammenligner det filen med en kontrollsum som er innebygd i denne appen. Du kan også importere filene selv fra Innstillinger › Om › Lagring.</string>
     <string name="privacy_native_downloads_title">Last ned funksjonsbiblioteker</string>
-    <string name="privacy_on_device_info">Skriving fungerer fullt ut på denne enheten. Ordlistene, prediksjon, autokorrektur, translitterasjon og emojisøk er en del av appen, og ingen av dem trenger en nettverkstilkobling. Appen samler ikke inn noe om deg og har ingen egen analyse. Håndskrift, tekstskanning og QR-skanning er bygget på Googles ML Kit, som rapporterer sin egen diagnostikk til Google mens du bruker dem. Kun et verktøy bruker nettverket, og kun i det øyeblikket du trykker på det: oversettelse, vær, nettsøk, bildesøk, GIF-er, klistremerker, ordbokoppslag og AI-verktøyene. Du kan slå av hvert av dem på Verktøy-skjermen.</string>
     <string name="privacy_other_apps_group_title">Andre apper</string>
     <string name="privacy_permissions_accessibility_subtitle">Behold tastaturgestene mens TalkBack er på</string>
     <string name="privacy_permissions_accessibility_title">Tilgjengelighetstjeneste</string>

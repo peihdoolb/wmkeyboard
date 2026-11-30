@@ -38,7 +38,7 @@ With exactly two layouts enabled, a swipe toggles to the other one. Dragging fur
 
 While a language swipe is in progress, a preview pops up above the spacebar showing every enabled layout as a row of chips: the current selection bold and highlighted, the rest dimmed. With more than five layouts enabled it shows a five-chip window centered on your selection instead of the whole list. Release to commit the highlighted layout. A tap with no movement always types a space.
 
-The resting spacebar label follows **The spacebar shows** (also under Typing → Gestures), which offers Language (the default), Layout, or Both. In Language mode, a transliterating layout such as Avro always shows its own name instead of the shared language name. Avro, Probhat and Jatiya all display as বাংলা, so the language name alone wouldn't say which method is under your fingers. In Both mode, a transliterating layout shows the combined form instead, such as বাংলা (Avro phonetic). That's the same as any other layout whose name differs from its language. Otherwise, whenever two enabled layouts share a language, the label adds the layout name alongside it so you can tell them apart. The ◀▶ hint arrows need three things at once: **Arrows on the spacebar** on (the default), one of the two swipe slots set to Language, and more than one layout enabled. On a spacebar too short to fit the arrows beside its label, such as the one on the symbols layer, the arrows are left off so the label stays readable.
+The resting spacebar label follows **The spacebar shows** (also under Typing → Gestures), which offers Language (the default), Layout, or Both. In Language mode, a transliterating layout such as Avro always shows its own name instead of the shared language name. Avro, Probhat and Jatiya all display as বাংলা, so the language name alone wouldn't say which method is under your fingers. In Both mode, a transliterating layout shows the combined form instead, such as বাংলা (Avro phonetic). That's the same as any other layout whose name differs from its language. A layout with the language in its own name doesn't get it twice: English (Gboard) and Italiano + English (Thumb-Key) show as they are, and T9 (Italiano) shows as Italiano (T9). Otherwise, whenever two enabled layouts share a language, the label adds the layout name alongside it so you can tell them apart. The ◀▶ hint arrows need three things at once: **Arrows on the spacebar** on (the default), one of the two swipe slots set to Language, and more than one layout enabled. On a spacebar too short to fit the arrows beside its label, such as the one on the symbols layer, the arrows are left off so the label stays readable.
 
 ### Naming a layout yourself
 
@@ -72,6 +72,8 @@ With that done, press and hold the spacebar. Shortly before the long-press delay
 
 - **The inline preview** from the section above, if you have four or fewer layouts enabled and the quick-swipe slot is set to Language.
 - **A scrollable picker list**, once you have more than four layouts enabled, or if you've reassigned the quick-swipe slot to something other than Language.
+
+With **Swipe up on the spacebar** set, neither one opens once your finger is [on its way up](/typing/gestures/#moving-the-cursor-with-a-spacebar-swipe). By then it's swiping, not holding.
 
 ### Keeping the preview past four layouts
 
@@ -151,7 +153,7 @@ The 🌐 key sits between the comma and the spacebar, so a fast thumb aiming for
 
 With **Slide from 🌐 for shortcuts** on (off by default), putting your finger on 🌐 and sliding it onto a letter runs that letter's editing shortcut when you lift: onto <KeyCap>C</KeyCap> copies, <KeyCap>V</KeyCap> pastes, <KeyCap>X</KeyCap> cuts, <KeyCap>A</KeyCap> selects all, <KeyCap>Z</KeyCap> undoes and <KeyCap>Y</KeyCap> redoes. They're the same six actions on the same keys as the [hold shortcuts](/typing/basics/#hold-a-letter-for-a-quick-edit), including any keys you moved them to, but the slide works whether the hold shortcuts are on or off. A line follows your finger from the key, as with the Shift and Ctrl drags. Lifting anywhere else does nothing, and sliding back onto 🌐 before you lift switches language like a tap. The slide has to start before the hold opens the language picker; once the picker is up, the finger belongs to it.
 
-To take the key off the bottom row altogether, turn off **Show the 🌐 key** in the same group. The spacebar gets its width. Switching still works from the spacebar, so keep a swipe set to Language if you type in more than one.
+To take the key off the bottom row altogether, turn off **Show the 🌐 language key** in the same group. The spacebar gets its width. On a layout that keeps its own bottom row, such as the Japanese flick pad, the key becomes the emoji key instead. Switching still works from the spacebar, so keep a swipe set to Language if you type in more than one.
 
 ## Reordering and trimming the ring
 
@@ -181,7 +183,7 @@ There's no "maximum visible" setting. (The one recently-used option, [🌐 goes 
 
 Two things open Android's keyboard picker straight from the keys: the **Other keyboards…** row at the bottom of the picker list, and any key you set to **Switch keyboard** in the layout editor (it's in the Layers group of the action picker, see [Custom layouts](/languages/custom-layouts/)). Both put up the system's "Choose input method" sheet, which is where you change to a different keyboard app. If Android refuses to show the sheet, the keyboard opens the input-method settings screen instead, which reaches the same place.
 
-To skip the list, bind a key to **Switch to a specific keyboard** (same Layers group) and pick the keyboard app it goes to. One tap then hands the field straight to that keyboard. The choice is remembered by the app's id, so it keeps working when other keyboards come and go. If that keyboard has since been turned off or uninstalled, the key falls back to the system sheet. Before Android 9 there is no direct switch, so it always opens the sheet.
+To skip the list, bind a key to **Switch to a specific keyboard** (same Layers group) and pick the keyboard app it goes to. One tap then hands the field straight to that keyboard. In a long-press popup, among the hold actions or on a flick, the action wears the keyboard icon like the key does, and TalkBack reads out the name of the keyboard it switches to. The choice is remembered by the app's id, so it keeps working when other keyboards come and go. If that keyboard has since been turned off or uninstalled, the key falls back to the system sheet. This works on Android 7 and 8 as well, through the older way Android offers there.
 
 The settings below are about the opposite direction: getting Android's own switcher to list *this* keyboard's languages. The **System language switcher** group on the Languages screen connects your switch ring to Android itself:
 
@@ -237,7 +239,7 @@ Automation apps such as Tasker, and `adb` on a computer, can switch too. They se
 | Spacebar text | Typing → Gestures | Blank (live name) |
 | Typing speed on the spacebar | Typing → Gestures | Off |
 | Spacebar long press keys | Typing → Gestures | Blank (the hold opens the picker) |
-| Show the 🌐 key | Layout & size → Bottom row keys | On |
+| Show the 🌐 language key | Layout & size → Bottom row keys | On |
 | 🌐 goes back to the last language | Layout & size → Bottom row keys | Off |
 | Ignore 🌐 right after typing | Layout & size → Bottom row keys | Off (50–1000 ms when on) |
 | Slide from 🌐 for shortcuts | Key press → Press and hold shortcuts | Off |

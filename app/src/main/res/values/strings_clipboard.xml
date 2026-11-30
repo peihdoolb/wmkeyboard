@@ -69,6 +69,9 @@
     <string name="clipboard_grid_rows_title">Clips in rows</string>
     <string name="clipboard_grid_rows_subtitle">Line the cards up row by row, in the order they were copied</string>
     <string name="clipboard_grid_rows_info">Off, each card goes into whichever column is shortest, so a tall picture sits beside two or three short clips and no space is wasted, but cards of different heights read out of order across a row. On, the cards line up in rows in the order they were copied, and a row is as tall as its tallest card. Deleting a clip moves only the clips after it. Off by default.</string>
+    <string name="clipboard_keep_deleted_places_title">Keep a deleted clip\'s place</string>
+    <string name="clipboard_keep_deleted_places_subtitle">Leave a box saying Deleted until the clipboard closes</string>
+    <string name="clipboard_keep_deleted_places_info">Off, a deleted card goes and the clips after it slide up to fill its place. On, it leaves a box of the same height with Deleted in it, so no card around it moves while you keep scrolling. The boxes go when the clipboard closes, or when a filter, a tag, a tab, the search or the order changes what it shows. Not used with Clips in rows, where nothing above a deleted clip moves anyway. Off by default.</string>
     <string name="clipboard_columns_info">More columns show more clips at once, which suits short text. Fewer give each card more room, which suits long text and pictures. The list layout always shows one clip per row. The default is 2.</string>
     <string name="clipboard_lines_title">Lines per clip</string>
     <string name="clipboard_lines_subtitle">How much of each clip\'s text the panel shows</string>
@@ -130,7 +133,7 @@
     <string name="clipboard_bump_on_paste_info">When you paste a clip from the history, the clip moves to the top of the history and becomes the system clipboard\'s current copy again. With this off, the clip stays where it was. This setting is off by default.</string>
     <string name="clipboard_backspace_undoes_paste_title">Backspace removes a paste</string>
     <string name="clipboard_backspace_undoes_paste_subtitle">One backspace after a paste deletes all of the pasted text</string>
-    <string name="clipboard_backspace_undoes_paste_info">This setting is on by default. Right after you paste, one backspace deletes everything you pasted. This works for the Paste key and tool, a clip from the clipboard panel or the suggestion strip, and a kaomoji or other text a keyboard panel puts in. Once you type, move the cursor or change text boxes, backspace deletes one character again. It does not work for a paste from the app\'s own menu, or in a terminal.</string>
+    <string name="clipboard_backspace_undoes_paste_info">This setting is off by default. When it is on, right after you paste, one backspace deletes everything you pasted. This works for the Paste key and tool, a clip from the clipboard panel or the suggestion strip, and a kaomoji or other text a keyboard panel puts in. Once you type, move the cursor or change text boxes, backspace deletes one character again. It does not work for a paste from the app\'s own menu, or in a terminal.</string>
     <string name="clipboard_type_out_title">Type out pasted clips</string>
     <string name="clipboard_type_out_subtitle">Paste a clip one character at a time, as if typed</string>
     <string name="clipboard_type_out_info">The text appears letter by letter, the way a one-time code goes into a row of code boxes. A clip longer than 200 characters is pasted all at once. Codes are typed out either way, from the One-time codes setting. This setting is off by default.</string>
@@ -173,7 +176,7 @@
     <string name="clipboard_regex_whole_info">Off, a pattern finds clips that hold a match anywhere in them, so \\w+ \\w+ finds every clip with two words in a row. On, the pattern has to match the clip\'s whole text: \\w+ \\w+ finds the clips of exactly two words, and .{1,20} the clips of up to 20 characters. Combine keeps only the clips the pattern matches whole. The same switch is in the menu beside the .* button in the clipboard. This setting is off by default.</string>
     <string name="clipboard_search_notes_title">Search notes too</string>
     <string name="clipboard_search_notes_subtitle">List passages from your notes that match the search, above the clips</string>
-    <string name="clipboard_search_notes_info">With this setting on, the clipboard search also looks inside your notes and lists the paragraphs that match above the clips it finds. Tap a passage to type it, or press and hold it to open its note. The regular expressions switch and the tag filter work on notes too: a note tagged Quotes shows up under the Quotes tag like a clip with it. The Links, Images, Files, Pinned, Unpinned and Duplicates filters leave notes out. Locked notes are never searched. This setting is on by default.</string>
+    <string name="clipboard_search_notes_info">With this setting on, the clipboard search also looks inside your notes and lists the paragraphs that match above the clips it finds. Tap a passage to type it, or press and hold it to open its note. The regular expressions switch and the tag filter work on notes too: a note tagged Quotes shows up under the Quotes tag like a clip with it. The Links, Images, Files, Pinned, Unpinned and Duplicates filters leave notes out. The filters also get a Notes button, which lists your notes as clips, in a search or not. Locked notes are never searched. This setting is on by default.</string>
     <string name="clipboard_entities_title">Detect codes, numbers and links</string>
     <string name="clipboard_entities_subtitle">Take one-time codes, phone numbers and links out of your clips. Each one becomes its own chip</string>
     <string name="clipboard_entity_icons_title">Show the found parts as icons on each clip</string>
@@ -232,8 +235,8 @@
     <string name="clipboard_sensitive_subtitle">What to do with a copied password or one-time code</string>
     <string name="clipboard_sensitive_info">Android lets an app mark what it puts on the clipboard as sensitive. A password manager does this when you copy a login. Nothing else on your device acts on that mark, so the keyboard acts on it here. A hidden clip shows as dots in the panel. The keyboard never offers it as a paste chip, except in a password field when you turn that on under Paste chip and codes, and never puts it in a settings backup. It deletes itself on the short timer below and not on the history expiry. If you pin the clip, none of that applies, because a pin means \"keep this\". By default the keyboard keeps these clips like any other.</string>
     <string name="clipboard_detect_sensitive_title">Let the keyboard find them</string>
-    <string name="clipboard_detect_sensitive_subtitle">Also treat a clip that looks like a password or a bare verification code as sensitive, not only the clips that the copying app marks</string>
-    <string name="clipboard_detect_sensitive_info">Most password managers are older than the sensitive mark of Android, and a code that you copy by hand out of a message carries no mark at all. The keyboard looks for these clips on your device, and the test is narrow on purpose. A clip matches only when the whole clip is one token: a short run of capital letters and digits, or a long mix of capital letters, small letters, digits and symbols. Sentences, links and email addresses never match.</string>
+    <string name="clipboard_detect_sensitive_subtitle">Also treat a clip that looks like a generated password, or a code that a notification just brought, as sensitive, not only the clips that the copying app marks</string>
+    <string name="clipboard_detect_sensitive_info">Most password managers are older than the sensitive mark of Android. The keyboard looks for their passwords on your device, and the test is narrow on purpose. A clip matches only when the whole clip is one long token mixing capital letters, small letters, digits and symbols. A bare number or code counts only when a notification brought that same code in the last 10 minutes, which needs notification access for one-time codes. Any other number or code, such as one copied out of a game, is kept like any other clip. Sentences, links and email addresses never match.</string>
     <string name="clipboard_sensitive_expiry_title">Forget sensitive clips after</string>
     <string name="clipboard_sensitive_expiry_subtitle">This time is separate from the history expiry above</string>
     <string name="clipboard_sensitive_expiry_info">A clip that looks like a password or a code is deleted after this time. This time is counted apart from the history expiry above, and is usually much shorter. The default is 5 minutes.</string>
@@ -248,6 +251,16 @@
     <string name="clipboard_recent_chips_info">The strip shows one chip for the last copy, for as long as the setting above says. Set more than 1, and the chip gets a clock button that opens a row of that many of your latest text clips, newest first, which you can scroll, each one a press from pasted. The row stays until you type, press its cross, or move to another field. It never opens by itself. The Recent copies tool opens the same row, from the toolbar or from a press and hold you give it, such as the Copy tool\'s. Hidden clips never appear. The default is 1.</string>
     <string name="clipboard_compact_paste_chip_title">Compact paste chip</string>
     <string name="clipboard_compact_paste_chip_subtitle">Keep the paste chip narrow, however long the copy</string>
+    <string name="clipboard_tuck_expired_chip_title">Tuck the paste chip away</string>
+    <string name="clipboard_tuck_expired_chip_subtitle">Keep it as a small icon at the end of the strip when its time runs out, or sooner</string>
+    <string name="clipboard_tuck_expired_chip_info">Instead of disappearing when its time runs out, the paste chip shrinks to a small icon at the end of the suggestion strip, showing whether it held text, a link, a video link or a picture. Tap the icon to bring the chip back. Up to four wait there, one over the other, newest on top. Slide a finger along them to see what each one holds, and let go on the one you want. Tuck it away after, below, tucks a chip sooner to keep the strip clear. Passwords and codes are never kept there. Off by default.</string>
+    <!-- How soon an active paste chip tucks itself away (#1565). -->
+    <string name="clipboard_tuck_after_title">Tuck it away after</string>
+    <string name="clipboard_tuck_after_subtitle">How long a new paste chip stays full size before it shrinks to its icon</string>
+    <string name="clipboard_tuck_after_info">With When its time runs out, a chip stays on the strip for as long as How long the paste chip stays says, then tucks away. Pick Straight away or a few seconds and a new copy shrinks to its icon at the end of the strip that soon, so the chip never takes the room of your suggestions for long; tap the icon to open it again, and then it stays for its full time. Passwords and codes are never tucked, so they stay as they are.</string>
+    <string name="clipboard_tuck_after_expired">When its time runs out</string>
+    <string name="clipboard_tuck_after_now">Straight away</string>
+    <string name="clipboard_tuck_after_seconds">After %1$d seconds</string>
     <string name="clipboard_compact_paste_chip_info">A long copy stretches the paste chip across the strip whenever no words are showing, which hides the tools beside it. With this on the chip always keeps its narrow form, about a third of the strip, so the rest of the row stays in reach. Off by default.</string>
 
     <!-- How tightly a clip's lines are set in the panel (#612). -->
@@ -285,9 +298,33 @@
     <string name="copy_rules_test_field_label">Text as copied</string>
     <string name="copy_rules_test_result">Kept as: %1$s</string>
     <string name="copy_rules_test_unchanged">No rule changes this text</string>
+
+    <!-- The user's own detects (#612): patterns whose matches the clipboard offers as parts of a clip. -->
+    <string name="clipboard_detects_title">Your own detects</string>
+    <string name="clipboard_detects_subtitle">Patterns whose matches show up as parts of a clip, like links</string>
+    <plurals name="clipboard_detects_count_subtitle">
+        <item quantity="one">%1$d detect</item>
+        <item quantity="other">%1$d detects</item>
+    </plurals>
+    <string name="clip_detects_info">Each detect has a name and a pattern. Every match of the pattern in a clip is offered on its own, under the detect\'s name, beside the links and numbers the clipboard finds.</string>
+    <string name="clip_detects_add_action">Add a detect</string>
+    <string name="clip_detects_empty">There are no detects of your own yet.</string>
+    <string name="clip_detects_add_title">Add a detect</string>
+    <string name="clip_detects_edit_title">Edit the detect</string>
+    <string name="clip_detects_add_body">The pattern is a regular expression, and case does not matter. #\\d+ finds issue numbers such as #612, and @\\w+ finds names such as @calc. The name heads the list of what it finds.</string>
+    <string name="clip_detects_name_label">Name</string>
+    <string name="clip_detects_delete_desc">Delete the detect %1$s</string>
+    <string name="clip_detects_test_title">Try the detects</string>
+    <string name="clip_detects_test_field_label">Text of a clip</string>
+    <string name="clip_detects_test_result">Found:\n%1$s</string>
+    <string name="clip_detects_test_none">No detect finds anything in this text</string>
+    <string name="clip_detects_slow">Too slow, so it is not used. Change the pattern, or switch it off and on to try again</string>
+    <string name="clipboard_file_ending_links_title">Endings like .sh and .md are links</string>
+    <string name="clipboard_file_ending_links_subtitle">bun.sh and notes.md are read as web addresses, not file names</string>
+    <string name="clipboard_file_ending_links_info">Some endings belong to websites and to files: .sh, .md, .py, .zip, .rs, .gd, .pm, .ml, .mov, .ps, .mk and .mo. With this setting off, a name with one of these endings is a link only when something follows it, so bun.sh/docs is a link and install.sh is a file name. With this setting on, it is always a link, in the parts found in your clips and in the clips kept as links from then on. Endings that are also words, such as .is, .as and .name, always need something after them. This setting is off by default.</string>
     <string name="clipboard_plain_letters_title">Plain letters</string>
     <string name="clipboard_plain_letters_subtitle">Keep copies in fancy fonts as the plain letters they stand for</string>
-    <string name="clipboard_plain_letters_info">Some apps and websites write in decorated letters: bold or italic letters from the math alphabets, script and double-struck letters, full-width letters, circled and squared letters, small capitals, and lines drawn through or under each letter. Copied, they paste the same way, and a search box or a screen reader cannot read them. With this setting on, the clipboard keeps the plain letters instead, before any rule runs. Symbols such as ™ and ℃ stay as they are. To tidy clips that are already in the history, select them in the clipboard and press Tidy. This setting is off by default.</string>
+    <string name="clipboard_plain_letters_info">Some apps and websites write in decorated letters: bold or italic letters from the math alphabets, script and double-struck letters, full-width letters, circled and squared letters, small capitals, raised and lowered letters such as ᵃ and ₑ, and lines drawn through or under each letter. Copied, they paste the same way, and a search box or a screen reader cannot read them. With this setting on, the clipboard keeps the plain letters instead, before any rule runs. Symbols such as ™ and ℃ stay as they are, and so do raised and lowered digits such as ² and ₂. Letters that are also real writing change only where a copy shows they are decoration: phonetic letters as in pʰ and sɪt stay, and Old Italic letters change only when some word in the copy mixes them with another alphabet, which fancy text does and real Old Italic does not. To tidy clips that are already in the history, select them in the clipboard and press Tidy. This setting is off by default.</string>
     <string name="copy_rules_reorder_action">Change the order</string>
     <string name="copy_rules_reorder_done">Done</string>
     <string name="clipboard_copy_rules_system_title">Change the system clipboard too</string>

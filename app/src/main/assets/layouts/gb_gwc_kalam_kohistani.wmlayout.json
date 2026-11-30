@@ -3,7 +3,7 @@
   "version": 1,
   "layout": {
     "id": "asset_gb_gwc_kalam_kohistani",
-    "name": "Gawri Kalami (Gboard)",
+    "name": "Gawri (Gboard)",
     "langId": "gwc",
     "ruleSets": [
       "arabic_hamza"
@@ -656,10 +656,12 @@
               "width": 1.5
             },
             {
-              "label": ",",
+              "label": "<",
+              "output": ">",
               "longPress": [
-                "!",
-                "?"
+                "≥",
+                "»",
+                "›"
               ],
               "role": "Comma"
             },
@@ -677,14 +679,12 @@
               "width": 4
             },
             {
-              "label": ".",
+              "label": ">",
+              "output": "<",
               "longPress": [
-                "…",
-                ",",
-                "?",
-                "!",
-                ":",
-                ";"
+                "≤",
+                "«",
+                "‹"
               ],
               "role": "Period"
             },

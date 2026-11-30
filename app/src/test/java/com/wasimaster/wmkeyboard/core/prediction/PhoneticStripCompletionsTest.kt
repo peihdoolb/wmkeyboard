@@ -48,6 +48,67 @@ class PhoneticStripCompletionsTest {
         assertFalse("বাংলাদেশ" in engine(flat).strip("bangl"))
     }
 
+    /** #1557: দারুণ typed again and again completes from "dar", list or no list. */
+    @Test
+    fun `a word the user keeps typing completes right after the head`() {
+        val index = BengaliPhoneticIndex(listOf("দার" to 4000, "দারা" to 3000, "দারি" to 2000))
+        val lexicon = UserLexicon(null).apply { learnWord("দারুণ", count = 3, langId = "bn") }
+        val engine = SuggestionEngine(Trie(), index, lexicon).apply {
+            primaryLanguageId = "bn"
+            englishSources = false
+        }
+        val strip = engine.strip("dar")
+        assertEquals(strip.toString(), 1, strip.indexOf("দারুণ"))
+    }
+
+    @Test
+    fun `the user's own words complete on a flat list too`() {
+        val flat = BengaliPhoneticIndex(listOf("বাংলা" to 1, "বাংলাদেশ" to 1))
+        val lexicon = UserLexicon(null).apply { learnWord("বাংলাদেশ", count = 2, langId = "bn") }
+        val engine = SuggestionEngine(Trie(), flat, lexicon).apply {
+            primaryLanguageId = "bn"
+            englishSources = false
+        }
+        assertTrue("বাংলাদেশ" in engine.strip("bangl"))
+    }
+
+    /** #1567: a word the user taught in a spelling the rules do not write is found while it is typed. */
+    @Test
+    fun `the user's own word the spelling folds to is offered while typing`() {
+        val lexicon = UserLexicon(null).apply { learnWord("রহমাতুল্লাহি", count = 1, langId = "bn") }
+        val engine = SuggestionEngine(Trie(), bangla, lexicon).apply {
+            primaryLanguageId = "bn"
+            englishSources = false
+        }
+        val strip = engine.strip("rohmatullahi")
+        assertTrue(strip.toString(), "রহমাতুল্লাহি" in strip)
+        // Typed once is not yet the user's spelling: the reading still commits.
+        assertEquals("রহ্মাতুল্লাহি", strip.first())
+    }
+
+    @Test
+    fun `an established own word leads a reading no list holds`() {
+        val lexicon = UserLexicon(null).apply { learnWord("রহমাতুল্লাহি", count = 3, langId = "bn") }
+        val engine = SuggestionEngine(Trie(), bangla, lexicon).apply {
+            primaryLanguageId = "bn"
+            englishSources = false
+        }
+        assertEquals("রহমাতুল্লাহি", engine.strip("rohmatullahi").first())
+        assertEquals("রহমাতুল্লাহি", engine.phoneticCommit("bn", "rohmatullahi")!!.output)
+    }
+
+    @Test
+    fun `an own word never takes the head from a listed reading`() {
+        val lexicon = UserLexicon(null).apply { learnWord("আমী", count = 5, langId = "bn") }
+        val engine = SuggestionEngine(Trie(), bangla, lexicon).apply {
+            primaryLanguageId = "bn"
+            englishSources = false
+        }
+        val strip = engine.strip("ami")
+        assertEquals("আমি", strip.first())
+        assertTrue(strip.toString(), "আমী" in strip)
+    }
+
     @Test
     fun `off when asked for none`() {
         val engine = engine(bangla).apply { phoneticCompletionCount = 0 }

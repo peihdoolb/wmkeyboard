@@ -107,6 +107,16 @@
 -keep interface org.tensorflow.lite.** { *; }
 -dontwarn org.tensorflow.lite.**
 
+# --- LiteRT 2 CompiledModel (the NPU builds of Whisper Tiny and search by
+# meaning) ------------------------------------------------------------------
+# liblitert_jni.so builds TensorBufferRequirements, TensorType, LiteRtException
+# and the enums from native code by name. ModelProvider, ModelSelector and
+# AiPackModelProvider reach Play's AI packs (ai-delivery, excluded where
+# litert is added) and are never used.
+-keep class com.google.ai.edge.litert.** { *; }
+-dontwarn com.google.ai.edge.litert.**
+-dontwarn com.google.android.play.core.aipacks.**
+
 # --- AndroidX WorkManager & Room (transitive ML Kit dependency) --------------
 # Room database implementations (e.g. WorkDatabase_Impl) are instantiated reflectively
 # by androidx.startup during app launch.
@@ -220,6 +230,16 @@
     public static *** checkSelfPermission(...);
     public static *** connectivityWaived();
 }
+# The same for ML Kit's usage reports and the translator's Firebase calls
+# (MlKitTelemetryTransform): its calls are rewritten to these, and on Play
+# some callers sit in the :feature:translate and :feature:handwriting splits.
+# Absent from F-Droid's build, which has no ML Kit.
+-keep class com.wasimaster.wmkeyboard.core.mlkit.MlKitTelemetry {
+    public static *** log(...);
+    public static *** send(...);
+    public static *** build(...);
+    public static *** openConnection(...);
+}
 
 # --- Shizuku / Sui user service ------------------------------------------------
 # Shizuku (and Sui) start ShellUserService in their own process from this APK,
@@ -283,8 +303,12 @@
 -dontwarn javax.naming.**
 -dontwarn org.bouncycastle.jsse.**
 
-# PairDrop: libjingle calls back into these by name.
+# PairDrop: libjingle calls back into these by name. That includes jni_zero's
+# JniInit, whose private init() nothing in Java calls: without the rule R8
+# drops the class, the library's FindClass fails and aborts the process the
+# first time the Send files panel starts PairDrop with the library installed.
 -keep class org.webrtc.** { *; }
+-keep class org.jni_zero.** { *; }
 
 # Korean spacing: libKiwiJava binds to these classes and their fields by name.
 -keep class kr.pe.bab2min.** { *; }

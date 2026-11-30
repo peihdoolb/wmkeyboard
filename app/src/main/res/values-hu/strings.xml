@@ -5680,9 +5680,7 @@
     <string name="layout_editor_arrow_row_title">Nyílbillentyűk sora</string>
     <string name="layout_editor_autosave_label">Az alkalmazás minden változtatást elment</string>
     <string name="layout_editor_bottom_row_caption">A billentyűzet eltérően jeleníti meg ennek a rétegnek az alsó sorát az Alsó sor billentyűi beállítások miatt. A fenti rács úgy mutatja a sort, ahogy a billentyűzet:</string>
-    <string name="layout_editor_bottom_row_laid_out_info">Az alsó sor billentyűinek beállításai az összes kiosztás alsó sorára vonatkoznak. Elrejtheted az 🌐 billentyűt, áthelyezheted, felcserélheted a vesszővel, vagy emoji-billentyűvé alakíthatod. Ha ezt bekapcsolod, ez a réteg megőrzi az itt kialakított alsó sort, és az általános beállítások nem módosítják. Amikor ezt bekapcsolod, vagy elmozgatsz, illetve megváltoztatsz egy olyan billentyűt, amelyet a beállítások módosítottak, a réteg megőrzi a billentyűzet szerinti sorrendet, így semelyik billentyű nem mozdul el. Kapcsold ki, ha azt szeretnéd, hogy a beállítások ismét módosíthassák a sort.</string>
     <string name="layout_editor_bottom_row_laid_out_off_subtitle">Olyan billentyű mozgatása vagy megváltoztatása, amelyet a beállítások módosítottak, bekapcsolja ezt</string>
-    <string name="layout_editor_bottom_row_laid_out_on_subtitle">Az alsó sor billentyűinek beállításai nem módosítják ezt a réteget</string>
     <string name="layout_editor_bottom_row_laid_out_title">Hagyja ezt az alsó sort olyannak, amilyen itt</string>
     <string name="layout_editor_bottom_row_setting_off">%1$s: ki</string>
     <string name="layout_editor_bottom_row_settings_subtitle">Módosítsa, hogy a billentyűzet mit tegyen az alsó sorral minden elrendezésben</string>
@@ -6845,7 +6843,6 @@
     <string name="netlog_filter_incognito">Inkognitó</string>
     <string name="netlog_filter_only">Csak %1$s</string>
     <string name="netlog_filter_remove_desc">Minden megjelenítése újra</string>
-    <string name="netlog_invisible_body">Az alkalmazás három Google-összetevője saját kéréseket indít, a naplót kitöltő kódon kívül. Az ML Kit (kézírás, szövegbeolvasás, QR-kód beolvasás, matricakivágások és eszközön belüli fordítás, csak a teljes kiadásban) jelenti a használatot a Google-nak. A Play-szolgáltatások név szerint töltenek le betűtípusokat. A Play Áruház-buildek frissítésekről és igény szerinti részekről kérdezik a Play Áruházat.</string>
     <string name="netlog_invisible_link">Olvassa el, mit küld az egyes elemek</string>
     <string name="netlog_invisible_title">Amit ez a képernyő nem lát</string>
     <string name="netlog_keep_info">A napló legfeljebb 2000 sort és 30 napnyi összesítést tárol, kizárólag az eszközön. Minden sor tartalmazza a funkciót, a szervert, a lekérdezés nélküli címet, a méretet, az eredményt és az időt. Soha nem tárolja azt, amit beírt, keresett vagy elküldött, és soha nem tárol API-kulcsokat. A biztonsági mentések nem tartalmazzák.</string>
@@ -8181,7 +8178,6 @@
     <string name="privacy_native_downloads_confirm_title">Letölt olyan fájlokat, amelyeket az F-Droid nem ellenőrzött?</string>
     <string name="privacy_native_downloads_info">Ez az F-Droid verzió kihagyja azokat a natív könyvtárakat, amelyek bizonyos funkciókhoz, például az offline hangalapú gépeléshez és a nyelvhelyesség-ellenőrzéshez szükségesek. Ezzel a beállítással a billentyűzet letölti a könyvtárat, amikor a funkciónak szüksége van rá, a GitHubon található WM Keyboard adattárból. Ennek bekapcsolásával úgy dönt, hogy megkerüli az F-Droid ellenőrzéseit: az F-Droid nem építette be és nem vizsgálta felül ezeket a fájlokat. Mielőtt a billentyűzet használná a fájlt, összehasonlítja azt az alkalmazásba beépített ellenőrző összeggel. A fájlokat saját maga is importálhatja a Beállítások › Névjegy › Tárhely menüpontban.</string>
     <string name="privacy_native_downloads_title">Letöltési funkciók könyvtárai</string>
-    <string name="privacy_on_device_info">A gépelés teljes mértékben ezen az eszközön történik. A szójegyzékek, az előrejelzés, az automatikus javítás, az átírás és az emojikeresés az alkalmazás részei, és egyik sem igényel hálózati kapcsolatot. Az alkalmazás semmit sem gyűjt rólad, és nem rendelkezik saját elemzéssel. A kézírás, a szövegolvasás és a QR-kód olvasás a Google ML Kit-jére épül, amely használat közben saját diagnosztikai adatokat küld a Google-nak. Csak egy eszköz használja a hálózatot, és csak abban a pillanatban, amikor megnyomod: fordítás, időjárás, webes keresés, képkeresés, GIF-ek, matricák, szótári keresés és az AI-eszközök. Ezek mindegyikét kikapcsolhatod az Eszközök képernyőn.</string>
     <string name="privacy_other_apps_group_title">Egyéb alkalmazások</string>
     <string name="privacy_permissions_accessibility_subtitle">Tartsa meg a billentyűzetmozdulatokat, miközben a TalkBack be van kapcsolva</string>
     <string name="privacy_permissions_accessibility_title">Kisegítő szolgáltatás</string>

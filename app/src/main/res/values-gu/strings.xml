@@ -5685,9 +5685,7 @@
     <string name="layout_editor_arrow_row_title">એરો કીની હરોળ</string>
     <string name="layout_editor_autosave_label">એપ દરેક ફેરફાર સાચવે છે</string>
     <string name="layout_editor_bottom_row_caption">કીબોર્ડ આ લેયરની નીચેની હરોળને અલગ રીતે બતાવે છે, કારણ કે આ નીચેની હરોળની કી સેટિંગ્સ છે. ઉપરનું ગ્રીડ કીબોર્ડની જેમ જ હરોળ દર્શાવે છે:</string>
-    <string name="layout_editor_bottom_row_laid_out_info">બોટમ રો કી સેટિંગ્સ દરેક લેઆઉટની નીચેની હરોળને બદલે છે. તેઓ 🌐 કીને છુપાવી શકે છે, તેને ખસેડી શકે છે, તેને અલ્પવિરામ સાથે બદલી શકે છે અથવા તેને ઇમોજી કી બનાવી શકે છે. આ ચાલુ હોવાથી, આ લેયર તેની નીચેની હરોળને તે રીતે જ રાખે છે જે રીતે તમે તેને અહીં બનાવો છો, અને તે સેટિંગ્સ તેને બદલતા નથી. જ્યારે તમે આને ચાલુ કરો છો, અથવા સેટિંગ્સ દ્વારા બદલાયેલી કીને ખસેડો છો અથવા બદલો છો, ત્યારે લેયર હરોળને તે રીતે જ રાખે છે જે રીતે કીબોર્ડ તેને બતાવે છે, જેથી કોઈ કી ખસતી નથી. સેટિંગ્સને ફરીથી હરોળ બદલવા દેવા માટે આને બંધ કરો.</string>
     <string name="layout_editor_bottom_row_laid_out_off_subtitle">સેટિંગ્સ દ્વારા બદલાયેલી કીને ખસેડવાથી અથવા બદલવાથી આ ચાલુ થાય છે</string>
-    <string name="layout_editor_bottom_row_laid_out_on_subtitle">બોટમ રો કી સેટિંગ્સ આ લેયરને બદલતી નથી</string>
     <string name="layout_editor_bottom_row_laid_out_title">આ નીચેની હરોળને અહીં છે તેમ જ રાખો</string>
     <string name="layout_editor_bottom_row_setting_off">%1$s: બંધ</string>
     <string name="layout_editor_bottom_row_settings_subtitle">દરેક લેઆઉટની નીચેની હરોળ પર કીબોર્ડ શું કરે છે તે બદલો</string>
@@ -6850,7 +6848,6 @@
     <string name="netlog_filter_incognito">ઇન્કોગ્નિટો</string>
     <string name="netlog_filter_only">માત્ર %1$s</string>
     <string name="netlog_filter_remove_desc">ફરીથી બધું બતાવો</string>
-    <string name="netlog_invisible_body">એપના ત્રણ Google ભાગો આ લોગને ભરતા કોડની બહાર પોતાની વિનંતીઓ કરે છે. ML Kit (હસ્તલેખન, ટેક્સ્ટ સ્કેન, QR સ્કેનિંગ, સ્ટીકર કટ-આઉટ અને ઓન-ડિવાઇસ અનુવાદ, ફક્ત સંપૂર્ણ આવૃત્તિ) Google ને વપરાશની જાણ કરે છે. Play સેવાઓ નામ દ્વારા ફોન્ટ્સ ડાઉનલોડ કરે છે. Play Store બિલ્ડ્સ અપડેટ્સ અને ઓન-ડિમાન્ડ ભાગો વિશે Play Store ને પૂછે છે.</string>
     <string name="netlog_invisible_link">દરેક શું મોકલે છે તે વાંચો</string>
     <string name="netlog_invisible_title">આ સ્ક્રીન શું જોઈ શકતી નથી</string>
     <string name="netlog_keep_info">આ લોગ ફક્ત તમારા ઉપકરણ પર ૨,૦૦૦ પંક્તિઓ અને ૩૦ દિવસનો કુલ ડેટા જાળવી રાખે છે. દરેક પંક્તિમાં ફીચર, સર્વર, ક્વેરી વગરનું સરનામું, કદ, પરિણામ અને સમય હોય છે. તેમાં તમે શું ટાઇપ કર્યું, શોધ્યું કે મોકલ્યું તેની વિગતો ક્યારેય રહેતી નથી, અને તેમાં ક્યારેય API કી હોતી નથી. બેકઅપમાં તેનો સમાવેશ થતો નથી.</string>
@@ -8187,7 +8184,6 @@
     <string name="privacy_native_downloads_confirm_title">F-Droid દ્વારા ચકાસણી ન કરવામાં આવી હોય તેવી ફાઇલો ડાઉનલોડ કરવી છે?</string>
     <string name="privacy_native_downloads_info">આ F-Droid બિલ્ડ કેટલીક વિશેષતાઓ માટેની નેટિવ લાઇબ્રેરીઓને બાકાત રાખે છે, જેમ કે ઑફલાઇન વૉઇસ ટાઇપિંગ અને ગ્રામર ચેકિંગ. આ સેટિંગ ચાલુ હોવાથી, જ્યારે પણ કોઈ વિશેષતાને જરૂર પડે ત્યારે કીબોર્ડ GitHub પરના WM કીબોર્ડ ડેટા રિપોઝિટરીમાંથી લાઇબ્રેરી ડાઉનલોડ કરે છે. આ સેટિંગ ચાલુ કરીને, તમે F-Droid ના ચેકને બાયપાસ કરવાનું પસંદ કરો છો: F-Droid એ આ ફાઇલો બનાવી નથી કે તેની તપાસ કરી નથી. કીબોર્ડ કોઈ ફાઇલનો ઉપયોગ કરે તે પહેલાં, તે આ એપમાં ઇન-બિલ્ટ ચેકસમ સાથે ફાઇલને સરખાવે છે. તમે સેટિંગ્સ › વિશે › સ્ટોરેજમાંથી ફાઇલો જાતે પણ આયાત કરી શકો છો.</string>
     <string name="privacy_native_downloads_title">ફીચર લાઇબ્રેરીઓ ડાઉનલોડ કરો</string>
-    <string name="privacy_on_device_info">ટાઈપિંગ આ ઉપકરણ પર સંપૂર્ણ રીતે કામ કરે છે. શબ્દ સૂચિઓ, અનુમાન, ઓટોકરેક્ટ, લિવ્યંતરણ અને ઇમોજી શોધ એપનો ભાગ છે, અને તેમાંથી કોઈને નેટવર્ક કનેક્શનની જરૂર નથી. એપમાં કોઈ ટેલિમેટ્રી અને કોઈ એનાલિટિક્સ નથી. માત્ર એક ટૂલ નેટવર્કનો ઉપયોગ કરે છે, અને તે પણ ફક્ત ત્યારે જ જ્યારે તમે તેને દબાવો છો: અનુવાદ, હવામાન, વેબ શોધ, છબી શોધ, GIFs, સ્ટીકરો, ડિક્શનરી લુકઅપ અને AI ટૂલ્સ. તમે ટૂલ્સ સ્ક્રીન પર તેમાંથી દરેકને બંધ કરી શકો છો.</string>
     <string name="privacy_other_apps_group_title">અન્ય એપ્સ</string>
     <string name="privacy_permissions_accessibility_subtitle">TalkBack ચાલુ હોય ત્યારે કીબોર્ડ જેસ્ચર ચાલુ રાખો</string>
     <string name="privacy_permissions_accessibility_title">ઍક્સેસિબિલિટી સેવા</string>

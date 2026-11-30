@@ -33,12 +33,16 @@
          header and the toggle carry the same name, so they share one key. -->
     <string name="layout_arrow_row_title">Arrow keys row</string>
     <string name="layout_arrow_row_subtitle">Show left, up, down and right keys under the keyboard</string>
-    <string name="layout_arrow_row_info">The keyboard adds a row of four arrow keys under the spacebar, so you can move the cursor without the toolbar or a drag on the spacebar. Hold an arrow to keep moving. The row is as tall as the number row, and the keyboard grows by that much.</string>
+    <string name="layout_arrow_row_info">The keyboard adds a row of four arrow keys under the spacebar, so you can move the cursor without the toolbar or a drag on the spacebar. Hold an arrow to keep moving. The row is as tall as the number row unless you give it a height of its own, and the keyboard grows by that much.</string>
     <string name="layout_arrow_row_order_title">Arrow order</string>
     <string name="layout_arrow_row_order_subtitle">Drag the handles to put the arrows in the order you want</string>
     <string name="layout_arrow_row_order_info">The keys appear on the row from left to right in the order of this list.</string>
     <string name="layout_arrow_row_on_top_title">Arrow keys on top</string>
     <string name="layout_arrow_row_on_top_subtitle">Show the arrow keys row above the keys instead of under the spacebar</string>
+    <string name="layout_arrow_row_height_title">Arrow row height</string>
+    <string name="layout_arrow_row_height_subtitle">How tall the arrow keys are</string>
+    <string name="layout_arrow_row_height_info">The arrow keys row is as tall as the number row by default, and grows and shrinks with it when you resize the keyboard. Move the slider off \"Same as number row\" to give the arrow keys a fixed height of their own, shorter or taller than the number row.</string>
+    <string name="layout_arrow_row_height_same_label">Same as number row</string>
     <string name="layout_arrow_row_on_top_info">The row moves to the top of the keyboard, above the number row when that is on. It keeps the same keys, order and height.</string>
     <!-- The keyboard-wide number and arrow rows, edited once for every layout
          (Telegram group, 0.6.5). A layout's own row still wins. -->
@@ -127,8 +131,8 @@
     <string name="layout_bottom_padding_title">Bottom padding</string>
     <string name="layout_bottom_padding_subtitle">More space below the keys, above the navigation bar</string>
     <string name="layout_full_height_window_title">Full-height keyboard window</string>
-    <string name="layout_full_height_window_subtitle">Changes of keyboard height redraw without a flicker. Turn off if the keyboard jumps when it hides</string>
-    <string name="layout_full_height_window_info">The keyboard\'s window covers the whole screen, with the keys at its bottom and the rest see-through, so a taller or shorter keyboard (selection mode\'s row, a panel\'s height bar, a tool opening) redraws in place instead of resizing the window, which on some phones showed a stale frame or the app\'s own toolbar for a moment.\n\nSome phones animate that whole window when the keyboard hides, so the keys jump up, stop halfway down and then vanish. Turn this off there and the window is as tall as the keyboard again. Turn it off too if an app in a floating (small) window is squashed to a sliver whenever the keyboard opens: some phones, Huawei\'s among them, move such a window clear of the keyboard\'s whole window, see-through part included. Off by default on Huawei phones.</string>
+    <string name="layout_full_height_window_subtitle">Changes of keyboard height redraw without a flicker. Turn off if the keyboard jumps when it hides, or to use less memory</string>
+    <string name="layout_full_height_window_info">The keyboard\'s window covers the whole screen, with the keys at its bottom and the rest see-through, so a taller or shorter keyboard (selection mode\'s row, a panel\'s height bar, a tool opening) redraws in place instead of resizing the window, which on some phones showed a stale frame or the app\'s own toolbar for a moment.\n\nSome phones animate that whole window when the keyboard hides, so the keys jump up, stop halfway down and then vanish. Turn this off there and the window is as tall as the keyboard again. Turn it off too if an app in a floating (small) window is squashed to a sliver whenever the keyboard opens: some phones, Huawei\'s among them, move such a window clear of the keyboard\'s whole window, see-through part included. Off by default on Huawei phones.\n\nThe full-height window also uses more memory. Its drawing buffers are as big as the screen: about 10 MB each on a 1080 × 2400 phone, and the system keeps two or three of them. A window as tall as the keyboard needs about 4 MB each. If your phone does not flicker with this off, turn it off to save that memory.</string>
     <string name="layout_hide_system_keyboard_bar_title">Hide the system keyboard bar</string>
     <string name="layout_hide_system_keyboard_bar_subtitle">Remove the bar with the hide and switch keyboard buttons below the keys</string>
     <string name="layout_hide_system_keyboard_bar_unsupported">Needs Android 16 or later</string>
@@ -235,6 +239,11 @@
     <string name="layout_split_gap_title">Split gap</string>
     <string name="layout_split_gap_subtitle">The width of the gap between the halves</string>
     <string name="layout_split_gap_info">This is the gap in the centre, as a percentage of the keyboard width. A larger gap moves the halves toward the edges, but each key becomes narrower.</string>
+    <string name="layout_split_left_width_title">Left half width</string>
+    <string name="layout_split_left_width_subtitle">How wide the keys on the left are</string>
+    <string name="layout_split_right_width_title">Right half width</string>
+    <string name="layout_split_right_width_subtitle">How wide the keys on the right are</string>
+    <string name="layout_split_half_width_info">This is how wide one half of a split keyboard is, as a share of the width the split gap leaves it. A narrower half keeps its place at its own edge of the screen, its keys become narrower, and the gap takes the room. The two halves can have different widths, for example when one thumb reaches less far than the other. If the spacebar is kept as one key, it fills the wider gap. Honeycomb keyboards ignore this setting. It is 100% by default.</string>
     <string name="layout_floating_title">Floating keyboard</string>
     <string name="layout_floating_subtitle">Put the keyboard in a panel that you can move while the phone is upright</string>
     <string name="layout_floating_info">The keyboard becomes a small panel that floats above the apps, and it does not dock to the bottom of the screen. Drag the pill on the panel\'s handle bar to move it. Drag the corner grip to change the size. Press the dock button to go back to the normal keyboard. Apps do not change size while the panel floats, and touches outside the panel go to the app. Portrait and landscape each remember their own choice, so the floating tool and the dock button only change the one the phone is held in.</string>
@@ -252,6 +261,15 @@
     <string name="layout_floating_handle_info">The handle bar holds the dock button, the drag pill and the resize grip. Under the keys is the default, where your thumb already is. With the bar under the keys, drag the grip down to make the panel taller. With the bar above the keys, drag it up.</string>
     <string name="layout_floating_handle_bottom_label">Under the keys</string>
     <string name="layout_floating_handle_top_label">Above the keys</string>
+    <string name="layout_floating_dock_title">Dock button</string>
+    <string name="layout_floating_dock_subtitle">How to press the floating panel\'s dock button</string>
+    <string name="layout_floating_dock_info">The dock button in the corner of the floating panel goes back to the normal keyboard, and it sits close to the keys. With \"Tap twice\" the first tap only asks, and a second tap within three seconds docks the keyboard. With \"Press and hold\" a tap does nothing but tell you to hold. This setting is \"Tap\" by default.</string>
+    <string name="layout_floating_dock_tap_label">Tap</string>
+    <string name="layout_floating_dock_tap_twice_label">Tap twice</string>
+    <string name="layout_floating_dock_hold_label">Press and hold</string>
+    <string name="layout_floating_halves_title">Move the halves separately</string>
+    <string name="layout_floating_halves_subtitle">Drag each half of a floating split keyboard on its own</string>
+    <string name="layout_floating_halves_info">When this is on and the floating keyboard is split, each half is its own piece with its own pill on the handle bar. Drag a pill to move its half anywhere on the screen. You see the app between the halves, and touches there go to it, even with the see-through gap off. The spacebar is always divided between them. An open panel puts the keyboard back in one piece, and the halves go back to their places when you close it. A glide has to stay on the half it starts on. Honeycomb keyboards stay in one piece. This setting is off by default.</string>
     <string name="layout_floating_width_title">Floating keyboard width</string>
     <string name="layout_floating_width_subtitle">You can also drag the corner grip of the panel</string>
     <string name="layout_floating_width_info">This is the width of the floating panel. The key heights still follow the sliders above.</string>
@@ -324,7 +342,7 @@
     <string name="layout_globe_in_one_place_info">Some layouts put the 🌐 key in a different place, for example at the far left, or directly after the ?123 key. This moves it to the place the built-in layouts use, so your thumb finds it in the same place in every language. The keys to its left get wider or narrower to make room, and the spacebar changes to fit. A layout where that would make keys too small is left as it is, and so is a second layout you open from a key. Turn this off to see every layout as its author made it.</string>
     <string name="layout_swap_comma_globe_info">The two keys on each side of the spacebar change places. If one of them is an emoji key, it moves to the outer position and the comma stays next to the spacebar. Turn this off to get the usual order.</string>
     <!-- 🌐 is the globe key that changes the language. Keep the emoji. -->
-    <string name="layout_show_globe_title">Show the 🌐 key</string>
+    <string name="layout_show_globe_title">Show the 🌐 language key</string>
     <string name="layout_show_globe_subtitle">Turn off to give its space to the spacebar</string>
     <!-- "Emoji key instead of 🌐" is the name of the setting under this one, and
          "Language" is the name of a spacebar swipe action. Translate them the
@@ -345,9 +363,9 @@
     <string name="layout_split_spacebar_subtitle">Divide the spacebar too, or keep it as one key across the gap</string>
     <string name="layout_split_see_through_title">See-through gap</string>
     <string name="layout_split_see_through_subtitle">Show the app between the halves, and let taps there reach it</string>
-    <string name="layout_split_see_through_info">When this is on, the gap between the two halves of a split keyboard is see-through: you see the app behind it, and a tap in the gap goes to the app, as it does above the keyboard. The suggestion strip, the toolbar and the other rows over the keys split around the gap too, so it runs from the top of the keyboard down. An open panel still takes the whole width. A spacebar that is kept as one key across the gap stays solid. It works for the docked keyboard only, not the floating one. This setting is off by default.</string>
+    <string name="layout_split_see_through_info">When this is on, the gap between the two halves of a split keyboard is see-through: you see the app behind it, and a tap in the gap goes to the app, as it does above the keyboard. The suggestion strip, the toolbar and the other rows over the keys split around the gap too, so it runs from the top of the keyboard down. An open panel still takes the whole width. A spacebar that is kept as one key across the gap stays solid. It works for the docked keyboard and the floating one, whose handle bar stays solid. This setting is off by default.</string>
     <string name="layout_split_spacebar_info">When this is on, the spacebar is divided between the two halves like every other row, and the centre of the bottom row is empty. When this is off, the spacebar stays as one key and fills the gap, so both thumbs can press it where they meet. The other keys on the bottom row stay in their halves. This setting is on by default.</string>
-    <string name="layout_split_large_only_info">Split is one setting for every screen shape, so turning it on in landscape leaves the keyboard split after you rotate back, where a split layout is hard to use. Turn this on to split only in landscape or on an unfolded screen. This setting is off by default.</string>
+    <string name="layout_split_large_only_info">Split is one setting for every screen shape, so turning it on in landscape leaves the keyboard split after you rotate back, where a split layout is hard to use. Turn this on to split only in landscape or on an unfolded screen. The floating keyboard then never splits, because it is narrow on any screen. This setting is off by default.</string>
 
     <string name="layout_floating_height_title">Floating keyboard height</string>
     <string name="layout_floating_height_subtitle">How tall the floating panel is, as a share of the normal key height</string>

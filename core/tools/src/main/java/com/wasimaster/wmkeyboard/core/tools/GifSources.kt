@@ -21,15 +21,22 @@ import com.wasimaster.wmkeyboard.tools.R
  * needs no key, so any build can offer it, but only once the user turns it
  * on: the corpus is a curiosity rather than a reaction-GIF catalogue, and it
  * carries no content rating.
+ *
+ * [DYNAMIC] is dynamic stickers: templates filled with the words typed, drawn
+ * on the device. Never a provider row (a stored provider list would not gain
+ * it); the stickers panel adds its chip itself when the feature is on.
  */
 enum class GifSource {
     KLIPY, GIPHY, LOCAL, COMMONS, OFFLINE, GIFCITIES,
 
     /** A plugin's provider ([PluginProviders]); which one is the target's key. */
-    PLUGIN;
+    PLUGIN,
+
+    /** Dynamic stickers, drawn on the device from templates. */
+    DYNAMIC;
 
     /** Files on the device rather than a provider: its own grid, never interleaved, never metered. */
-    val onDevice: Boolean get() = this == LOCAL || this == OFFLINE
+    val onDevice: Boolean get() = this == LOCAL || this == OFFLINE || this == DYNAMIC
 
     /**
      * Always a grid of its own, never interleaved in mixed mode. True of the
@@ -114,6 +121,7 @@ object GifSources {
         GifSource.OFFLINE -> R.string.core_tools_gif_source_offline
         GifSource.GIFCITIES -> R.string.core_tools_gif_source_gifcities
         GifSource.PLUGIN -> R.string.core_tools_provider_plugin
+        GifSource.DYNAMIC -> R.string.core_tools_gif_source_dynamic
     }
 
     /** The client a provider type is asked through, or null for a type that is not a GIF or sticker source. */
@@ -157,20 +165,31 @@ object GifSources {
      * "Online" chip (or the provider's own name, when it is alone), and the
      * providers with a grid of their own still get a chip each.
      */
-    fun chips(providers: List<MediaTarget>, mode: ChainMode): List<SourceChip> {
+    fun chips(providers: List<MediaTarget>, mode: ChainMode): List<SourceChip> = chips(providers, mode, extra = emptyList())
+
+    /**
+     * [chips] with [extra] chips of the panel's own after the providers'
+     * (the stickers panel's Text chip). A single provider shows its chip when
+     * an extra one gives it something to switch to.
+     */
+    fun chips(providers: List<MediaTarget>, mode: ChainMode, extra: List<SourceChip>): List<SourceChip> {
         fun chip(target: MediaTarget) = SourceChip(displayNameRes(target.source), target.source, target.key, target.name)
-        if (mode == ChainMode.TABS) {
-            return if (providers.size > 1) providers.map(::chip) else emptyList()
-        }
-        val lead = providers.filterNot { ownChip(it, mode) }
-        val leadChip = when (lead.size) {
-            0 -> emptyList()
-            1 -> listOf(chip(lead[0]))
-            else -> listOf(SourceChip(R.string.core_tools_gif_source_online, lead[0].source, lead[0].key))
-        }
-        val chips = leadChip + providers.filter { ownChip(it, mode) }.map(::chip)
+        val chips = if (mode == ChainMode.TABS) {
+            providers.map(::chip)
+        } else {
+            val lead = providers.filterNot { ownChip(it, mode) }
+            val leadChip = when (lead.size) {
+                0 -> emptyList()
+                1 -> listOf(chip(lead[0]))
+                else -> listOf(SourceChip(R.string.core_tools_gif_source_online, lead[0].source, lead[0].key))
+            }
+            leadChip + providers.filter { ownChip(it, mode) }.map(::chip)
+        } + extra
         return if (chips.size > 1) chips else emptyList()
     }
+
+    /** The stickers panel's chip for dynamic stickers, keyed [key]. */
+    fun dynamicChip(key: String): SourceChip = SourceChip(R.string.core_tools_gif_source_dynamic, GifSource.DYNAMIC, key)
 
     /** Index of the active chip in [chips], falling back to the lead group's, then the first. */
     fun selectedChip(chips: List<SourceChip>, selected: String, providers: List<MediaTarget>, mode: ChainMode): Int {
@@ -206,9 +225,14 @@ object GifSources {
      * [targetRowRatio] worth of width, so a pair of wide GIFs makes a row of
      * two rather than squeezing a cropped third in.
      *
-     * A row never takes an item that would push it past [MAX_ROW_STRETCH]
-     * times its target: heights are `width / ratio-sum`, and an unbounded sum
-     * is a row of thumbnails too short to read.
+     * An item that would push a row past [MAX_ROW_STRETCH] times its target
+     * starts the next one, unless the row is further under the target
+     * without it: every row but the last fills the width ([MediaRows]), so
+     * heights are `width / ratio-sum`. Too large a sum is a row of thumbnails
+     * too short to read, and too small a one is a cell or two blown up.
+     *
+     * Each break looks only at its own row and the item after it, so more
+     * results added at the end leave every row but the last as it was.
      */
     fun rows(items: List<GifItem>, perRow: Int = DEFAULT_PER_ROW): List<List<GifItem>> {
         val most = perRow.coerceAtLeast(1)
@@ -218,7 +242,9 @@ object GifSources {
         var sum = 0f
         for (item in items) {
             val ratio = cellRatio(item)
-            if (row.isNotEmpty() && (row.size == most || sum + ratio > target * MAX_ROW_STRETCH)) {
+            // Which is further from the target, as a share of it: the row with the item, or without?
+            val overfull = sum + ratio > target * MAX_ROW_STRETCH && sum * (sum + ratio) > target * target
+            if (row.isNotEmpty() && (row.size == most || overfull)) {
                 rows += row.toList()
                 row.clear()
                 sum = 0f
@@ -236,10 +262,8 @@ object GifSources {
     }
 
     /**
-     * How much ratio-width a row of at most [perRow] items wants; also the
-     * floor rows are padded to, so a short last row keeps its neighbours'
-     * height. A little over one square per item, so [perRow] squares close a
-     * row and fewer leave room.
+     * How much ratio-width a row of at most [perRow] items wants. A little
+     * over one square per item, so fewer than [perRow] squares leave room.
      */
     fun targetRowRatio(perRow: Int): Float = perRow.coerceAtLeast(1) + 0.2f
 
@@ -249,9 +273,9 @@ object GifSources {
     /** Items to a row unless the setting says otherwise. */
     const val DEFAULT_PER_ROW = 3
 
-    /** How far past its target a row may run before an item starts the next one: 4.6 at three to a row. */
+    /** How far past its target a row may run before an item can start the next one: 4.6 at three to a row. */
     private const val MAX_ROW_STRETCH = 1.4375f
-    private const val MIN_CELL_RATIO = 0.5f
+    internal const val MIN_CELL_RATIO = 0.5f
     private const val MAX_CELL_RATIO = 2.6f
 
     /**

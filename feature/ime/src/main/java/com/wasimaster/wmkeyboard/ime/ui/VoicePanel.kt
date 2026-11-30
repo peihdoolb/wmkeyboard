@@ -61,19 +61,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -773,15 +779,23 @@ private fun MicContent(
                 voice.errorMessage ?: stringResource(R.string.ime_voice_status_error)
             else -> stringResource(R.string.ime_voice_status_idle)
         }
-        Text(
-            statusText,
-            color = if ((listening || transcribing) && voice.partial.isNotEmpty()) kb.toolbarIcon else kb.secondaryText,
-            fontSize = 13.sp,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 24.dp),
-        )
+        if ((listening || transcribing) && voice.partial.isNotEmpty() && statusText == voice.partial) {
+            VoiceHeardText(voice.partial)
+        } else {
+            Text(
+                statusText,
+                color = if ((listening || transcribing) && voice.partial.isNotEmpty()) {
+                    kb.toolbarIcon
+                } else {
+                    kb.secondaryText
+                },
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                maxLines = VoiceHeardLines,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 24.dp),
+            )
+        }
         // The recognizer would not start: another keyboard's voice typing or
         // the phone's voice window may still work.
         val lastResort = voice.lastResort
@@ -889,6 +903,60 @@ private fun MicContent(
             else -> {}
         }
     }
+}
+
+/** How many lines the panel gives its status and the words heard. */
+private const val VoiceHeardLines = 2
+
+/**
+ * The words heard so far, under the panel's microphone: their last two lines,
+ * so the line follows what is being said (#1611). An engine that decodes while
+ * it listens hands over the whole dictation each time, and with no pause set
+ * to end a phrase that is every sentence since the microphone opened. Cut off
+ * at two lines the usual way, the line stopped at the first of them.
+ *
+ * Laid out in full and moved up by the lines above, rather than cut to a
+ * count of characters as the bars' one line is ([voiceLineTail]): two centred
+ * lines cut at the front would wrap differently with every word.
+ */
+@Composable
+private fun VoiceHeardText(text: String) {
+    // Filled while the text is measured, so it is never read stale below.
+    val measured = remember { arrayOfNulls<TextLayoutResult>(1) }
+    Text(
+        voiceRecentWords(text),
+        color = LocalKbTheme.current.toolbarIcon,
+        fontSize = 13.sp,
+        textAlign = TextAlign.Center,
+        onTextLayout = { measured[0] = it },
+        modifier = Modifier
+            .padding(horizontal = 24.dp)
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val words = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                val lines = measured[0]
+                val above = if (lines != null && lines.lineCount > VoiceHeardLines) {
+                    lines.getLineTop(lines.lineCount - VoiceHeardLines).toInt().coerceIn(0, words.height)
+                } else {
+                    0
+                }
+                layout(words.width, words.height - above) { words.place(0, -above) }
+            },
+    )
+}
+
+/**
+ * [text] without its beginning once it is long, so laying out a dictation of
+ * many minutes costs no more than a paragraph. About [step] characters or more
+ * are kept, and the start only moves once every [step] of them, so the lines on
+ * show do not wrap again with each new word.
+ */
+internal fun voiceRecentWords(text: String, step: Int = 400): String {
+    val from = (text.length / step - 1) * step
+    if (from <= 0) return text
+    // Start on a word where one starts close by, rather than mid-word.
+    val space = text.indexOf(' ', from)
+    return text.substring(if (space in from until from + step / 4) space + 1 else from)
 }
 
 /**
@@ -1031,8 +1099,10 @@ internal fun VoiceStripBar(
     val listening = voice.status == VoiceStatus.LISTENING
     val finishing = voice.status == VoiceStatus.FINISHING
     val transcribing = voice.status == VoiceStatus.TRANSCRIBING
-    val busy = finishing || transcribing
     val feedback = LocalKeyPressFeedback.current
+    // The microphone and the close button trade ends (#1623), so the button
+    // that drops the dictation is never the one beside the microphone.
+    val micAtEnd = voiceMicAtEnd(state)
     // Same as the panel, and more needed: the mic here is 30dp. While it is
     // open, everywhere on the bar that is not another button stops it (#283).
     // Only while it is open. An idle bar that opened the mic for any stray
@@ -1046,57 +1116,10 @@ internal fun VoiceStripBar(
             .pointerInput(Unit) { detectTapGestures(onTap = { if (stopAnywhere) stop() }) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(start = 6.dp),
-        ) {
-            // Static under reduce motion, for the same reason as the panel's
-            // ring above.
-            val ringScale by animateFloatAsState(
-                targetValue = when {
-                    !listening -> 0f
-                    kb.reduceMotion -> 1.15f
-                    else -> 1f + voice.level * 0.5f
-                },
-                animationSpec = if (kb.reduceMotion) snap() else spring(stiffness = 220f),
-                label = "voiceStripPulse",
-            )
-            if (listening) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .scale(ringScale)
-                        .background(kb.accent.copy(alpha = 0.25f), CircleShape),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .frostGlass(kb, CircleShape, FrostSurface.CHIPS)
-                    .background(if (listening) kb.toolCircleActive else kb.chip)
-                    .clickable(enabled = !busy) { onToggle() },
-                contentAlignment = Alignment.Center,
-            ) {
-                if (busy) {
-                    CircularProgressIndicator(
-                        color = kb.accent,
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                    )
-                } else {
-                    Icon(
-                        Icons.Outlined.Mic,
-                        contentDescription = if (listening) {
-                            stringResource(R.string.ime_voice_stop_desc)
-                        } else {
-                            stringResource(R.string.ime_voice_start_desc)
-                        },
-                        modifier = Modifier.size(18.dp),
-                        tint = if (listening) kb.toolCircleActiveIcon else kb.secondaryText,
-                    )
-                }
-            }
+        if (micAtEnd) {
+            VoiceStripClose(onClose, Modifier.padding(start = 4.dp))
+        } else {
+            VoiceStripMic(voice, onToggle, Modifier.padding(start = 6.dp))
         }
         // Read outside the when: ifEmpty takes a plain lambda, not a composable one.
         val listeningLabel = stringResource(R.string.ime_voice_status_listening)
@@ -1251,19 +1274,96 @@ internal fun VoiceStripBar(
                 )
             }
         }
-        IconHint(stringResource(R.string.ime_voice_strip_close_desc)) {
-            Icon(
-                Icons.Outlined.Close,
-                contentDescription = stringResource(R.string.ime_voice_strip_close_desc),
-                tint = kb.toolbarIcon,
+        if (micAtEnd) {
+            VoiceStripMic(voice, onToggle, Modifier.padding(start = 4.dp, end = 6.dp))
+        } else {
+            VoiceStripClose(onClose, Modifier.padding(end = 4.dp))
+        }
+    }
+}
+
+/**
+ * Whether the compact bar's microphone, and type while you speak's mic button,
+ * go at the far end of the strip ([VoiceBarSettings.stripMicRight], #1623).
+ * The setting means the right edge, which is already the start of a strip
+ * that runs right to left.
+ */
+@Composable
+internal fun voiceMicAtEnd(state: KeyboardUiState): Boolean =
+    state.settings.voiceBar.stripMicRight && LocalLayoutDirection.current == LayoutDirection.Ltr
+
+/** The compact bar's microphone, with its pulse ring; a spinner while the words are on their way. */
+@Composable
+private fun VoiceStripMic(voice: VoiceUi, onToggle: () -> Unit, modifier: Modifier) {
+    val kb = LocalKbTheme.current
+    val listening = voice.status == VoiceStatus.LISTENING
+    val busy = voice.status == VoiceStatus.FINISHING || voice.status == VoiceStatus.TRANSCRIBING
+    Box(contentAlignment = Alignment.Center, modifier = modifier) {
+        // Static under reduce motion, for the same reason as the panel's
+        // ring above.
+        val ringScale by animateFloatAsState(
+            targetValue = when {
+                !listening -> 0f
+                kb.reduceMotion -> 1.15f
+                else -> 1f + voice.level * 0.5f
+            },
+            animationSpec = if (kb.reduceMotion) snap() else spring(stiffness = 220f),
+            label = "voiceStripPulse",
+        )
+        if (listening) {
+            Box(
                 modifier = Modifier
-                    .padding(end = 4.dp)
-                    .clip(RoundedCornerShape(kb.toolRadiusDp.dp))
-                    .clickable { onClose() }
-                    .padding(6.dp)
-                    .size(20.dp),
+                    .size(32.dp)
+                    .scale(ringScale)
+                    .background(kb.accent.copy(alpha = 0.25f), CircleShape),
             )
         }
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .frostGlass(kb, CircleShape, FrostSurface.CHIPS)
+                .background(if (listening) kb.toolCircleActive else kb.chip)
+                .clickable(enabled = !busy) { onToggle() },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (busy) {
+                CircularProgressIndicator(
+                    color = kb.accent,
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    Icons.Outlined.Mic,
+                    contentDescription = if (listening) {
+                        stringResource(R.string.ime_voice_stop_desc)
+                    } else {
+                        stringResource(R.string.ime_voice_start_desc)
+                    },
+                    modifier = Modifier.size(18.dp),
+                    tint = if (listening) kb.toolCircleActiveIcon else kb.secondaryText,
+                )
+            }
+        }
+    }
+}
+
+/** The compact bar's close button: leaves voice typing and drops what was being said. */
+@Composable
+private fun VoiceStripClose(onClose: () -> Unit, modifier: Modifier) {
+    val kb = LocalKbTheme.current
+    IconHint(stringResource(R.string.ime_voice_strip_close_desc)) {
+        Icon(
+            Icons.Outlined.Close,
+            contentDescription = stringResource(R.string.ime_voice_strip_close_desc),
+            tint = kb.toolbarIcon,
+            modifier = modifier
+                .clip(RoundedCornerShape(kb.toolRadiusDp.dp))
+                .clickable { onClose() }
+                .padding(6.dp)
+                .size(20.dp),
+        )
     }
 }
 

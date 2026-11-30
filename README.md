@@ -107,7 +107,7 @@ The features the keyboard has
 
 ### Languages
 
-- **1,556 languages, 3,849 layouts** from one data-driven registry: native scripts, InScript
+- **1,555 languages, 3,853 layouts** from one data-driven registry: native scripts, InScript
   variants, romanised entries, CJK, minority Cyrillic alphabets, and a dozen constructed ones. A
   fresh install starts in whatever your phone is already set to.
 - **Bangla, done properly.** Avro phonetic, Probhat with aspirates on shift, Jatiya, Khipro Classic and Dark,
@@ -170,9 +170,11 @@ learning behave identically with the radio off.
 - Every tool that touches the network says so on its own settings page and stays off until you
   open it. A network activity log shows every request the keyboard has made.
 - Backups can be encrypted with a passphrase and written wherever you point them.
-- The one exception worth naming: in the standard build, handwriting and the scanners run on
-  Google's ML Kit, which reports its own diagnostics to Google. The F-Droid build carries no
-  Google library at all, and the offline build has no internet permission.
+- In the standard build, handwriting and the scanners run on Google's ML Kit. The app switches
+  off ML Kit's usage reports to Google; ML Kit still downloads its models from Google.
+  **Privacy › Google libraries › Off** keeps every Google library from running and uses the
+  F-Droid build's free software instead. The F-Droid build carries no Google library at all,
+  and the offline build has no internet permission.
 
 [Privacy at a glance](https://wmkeyboard.pages.dev/privacy/overview/) · [Network policy](https://wmkeyboard.pages.dev/privacy/network/) · [Your data on device](https://wmkeyboard.pages.dev/privacy/data/)
 
@@ -476,6 +478,7 @@ the same files.
 - [librime](https://github.com/rime/librime), [Mozc](https://github.com/google/mozc) and [libchewing](https://github.com/chewing/libchewing) for the optional Chinese, Japanese and Zhuyin engines.
 - [vidyut-lipi](https://github.com/ambuda-org/vidyut) for converting between Indic scripts and IAST, ITRANS and the other romanisations.
 - [Hunspell](https://hunspell.github.io/), [divvunspell](https://github.com/divvun/divvunspell) and [Voikko](https://voikko.puimula.org/) for spell checking with imported dictionaries.
+- [libwebp](https://chromium.googlesource.com/webm/libwebp) for encoding animated stickers, and [Skia](https://skia.org)'s Skottie with [HarfBuzz](https://github.com/harfbuzz/harfbuzz) and [FreeType](https://freetype.org) for drawing sticker templates.
 - [Gemoji](https://github.com/github/gemoji), [KEmoji](https://invent.kde.org/libraries/kemoji) and Unicode CLDR for emoji names and keywords. [Noto](https://notofonts.github.io/) for fonts and animated emoji.
 - [Keyman](https://keyman.com) for the keyboard import format, and [Khipro](https://khipro.khiproteam.com/) for the Bangla layout of the same name.
 - [LuaJ](https://github.com/luaj/luaj) for the plugin sandbox. [Bouncy Castle](https://www.bouncycastle.org/) for backup encryption.

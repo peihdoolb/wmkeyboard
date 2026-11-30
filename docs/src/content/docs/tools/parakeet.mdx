@@ -32,11 +32,31 @@ A standard build of the same size wins over a GPU one, so a GPU build dictates o
 
 ### NPU builds
 
-On a phone with a Snapdragon 8 Gen 3, 8 Elite or 8 Elite Gen 5, the list also has **Parakeet TDT 0.6B v3 (NPU, 10 s)** and **Parakeet TDT 0.6B v3 (NPU, 30 s)**: v3 compiled ahead of time for that chip's NPU by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project, which publishes one build per chip. Each is one archive of about 440 MB from sherpa-onnx's GitHub releases, checked against its SHA-256 and unpacked on the phone. A phone with another chip, including older Snapdragons that sherpa-onnx also builds for, does not list them, since the keyboard carries Qualcomm's NPU libraries for those three chips only. There is no NPU build of Ultra.
+On a phone with a Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite or 8 Elite Gen 5, the list also has **Parakeet TDT 0.6B v3 (NPU, 10 s)** and **Parakeet TDT 0.6B v3 (NPU, 30 s)**: v3 compiled ahead of time for that chip's NPU by the [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project, which publishes one build per chip. Each is one archive of about 440 MB from sherpa-onnx's GitHub releases, checked against its SHA-256 and unpacked on the phone. A phone with another chip, including older Snapdragons that sherpa-onnx also builds for, does not list them, since the keyboard carries Qualcomm's NPU libraries for those four chips only. There is no NPU build of Ultra.
+
+The same chips also get three Parakeets that have no standard build here, each at 10 and 30 seconds:
+
+| Model | Download | Languages |
+|---|---|---|
+| **Parakeet TDT 0.6B v2 (NPU)** | about 435 MB | English |
+| **Parakeet TDT-CTC 110M (NPU)** | about 93 MB | English |
+| **Parakeet TDT-CTC 0.6B Japanese (NPU)** | about 455 MB | Japanese |
+
+v2 is NVIDIA's English model from before v3; for English it is the more accurate of the two, so with both on the phone English dictation uses v2 and every other language keeps v3. The 110M model is a fifth of the size, for a phone short on storage. The Japanese model is what makes Japanese a Parakeet language, and only on these four chips: on any other phone, or in a build without the NPU libraries, Parakeet is not offered for Japanese at all. Its pieces of a long phrase are joined without spaces. None of the three has a standard build to fall back on, so until the NPU library and runtime are on the phone they report the model as not loading. All three are NVIDIA's, under CC-BY-4.0, and credited in the app's About screen.
 
 An NPU build is compiled for clips of one length, 10 or 30 seconds. A shorter phrase is padded with silence to that length, so on the NPU a two-second phrase costs as much as a full one; a longer phrase is cut at its quietest moments into pieces that fit, and the pieces are transcribed one after another. With both downloaded, each phrase goes to the shorter build while it fits and moves to the 30-second one as it grows; the 10-second build alone cuts more often. A cut can land inside a word on fast continuous speech, which is the reason to keep the 30-second build for long dictation.
 
 A downloaded NPU build is used over the standard builds, Ultra included. The first time, dictation also fetches sherpa-onnx's NPU library (a few MB) and the phone's NPU runtime, Qualcomm's QNN libraries, the same ones [on-device AI](/tools/ai/) uses on the NPU; the GitHub edition asks you to accept Qualcomm's licence before fetching them. Until both are on the phone, dictation uses the standard v3 if that is downloaded, and otherwise reports the model as not loading. The NPU builds have not been measured on a phone yet: the phone this was built on has a MediaTek chip, so how much faster they are, or whether a given phone's Qualcomm drivers accept them, is still open.
+
+### NPU builds through ExecuTorch
+
+A second kind of NPU build runs on ExecuTorch, the runtime the standard builds already use, in a build of it with the NPU's own delegate. It covers the Dimensity 9300 and 9400, which sherpa-onnx has no build for, as well as the four Snapdragons above: **Parakeet TDT 0.6B v3 (NPU, ExecuTorch, 10 s)** and **Parakeet TDT 0.6B v3 (NPU, ExecuTorch, 30 s)**, each for one chip, listed only on that chip. Only the encoder, the large part that reads the clip, is compiled for the NPU, for 10- or 30-second clips like the builds above, so the same padding and cutting apply. The preprocessor and the transducer that walks through the encoder's output run on the CPU as in the standard build, from a small program every chip shares. Each build is three files: the encoder for your chip and that shared program from the project's data repository, and v3's tokenizer from Hugging Face, each checked against its SHA-256.
+
+These builds appear in the list once their files are published, and until then the list doesn't show them. Making them takes Qualcomm's and MediaTek's model compilers, which run only on Linux; the export is in `tools/npu-speech` in the source.
+
+Downloading one also fetches ExecuTorch's build with that NPU's delegate. On a Dimensity it is one library that talks to the phone's own MediaTek NPU drivers; on a Snapdragon it is the QNN build, and dictation also fetches Qualcomm's NPU runtime, after you accept Qualcomm's licence on the GitHub edition. The delegate build loads with the keyboard, so the first time it can take a restart of the keyboard; until then dictation uses the standard v3 if that is downloaded, and otherwise reports the model as not loading.
+
+A downloaded ExecuTorch NPU build is used over the standard builds, Ultra included. On a Snapdragon with both kinds of NPU build on the phone, sherpa-onnx's is used. If an ExecuTorch NPU build fails to load or to run, that phrase goes to the standard v3, and the phone keeps using v3 until the system is updated or the NPU build is downloaded again; without v3 on the phone, the model reports that it did not run on the NPU. None of these builds has been measured on a phone yet.
 
 ## How it works
 
@@ -68,10 +88,10 @@ The pause finder is Ultra's own head with a copy of the model's first layers, ex
 
 ## Details & edge cases
 
-**Several languages at once.** A dictation that listens for several languages (see [Language and engine](/tools/voice/#language-and-engine)) is Parakeet's when every one of them is among its 25; it tells them apart on its own.
+**Several languages at once.** A dictation that listens for several languages (see [Language and engine](/tools/voice/#language-and-engine)) is Parakeet's when every one of them is among its 25; it tells them apart on its own. Japanese comes from a model of its own, so it never shares a dictation with another language.
 
 **No words to listen for.** Parakeet has no way to take a list of names or terms, so **Words to listen for** does not show while it is the engine.
 
-**Every build.** The runtime, [ExecuTorch](https://github.com/pytorch/executorch) built for the keyboard's models alone, is in every build; F-Droid compiles it from source. A build made without it does not offer the engine. The NPU builds need Qualcomm's libraries, so the F-Droid build does not offer them.
+**Every build.** The runtime, [ExecuTorch](https://github.com/pytorch/executorch) built for the keyboard's models alone, is in every build; F-Droid compiles it from source. A build made without it does not offer the engine. The NPU builds need Qualcomm's libraries or MediaTek's NPU interface, which the F-Droid build doesn't carry, so it doesn't offer them.
 
 **The licence.** Both models are under CC-BY-4.0: v3 is NVIDIA's, and Ultra is Moondream's, built on it. Both are credited in the app's About screen.

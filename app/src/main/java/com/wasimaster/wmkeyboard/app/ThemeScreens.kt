@@ -253,7 +253,8 @@ import com.wasimaster.wmkeyboard.core.settings.SidePadScaleRange
 import com.wasimaster.wmkeyboard.core.settings.ThemeGalleryStyle
 import com.wasimaster.wmkeyboard.core.settings.ThemeMode
 import com.wasimaster.wmkeyboard.core.settings.PoolEntry
-import com.wasimaster.wmkeyboard.core.settings.softenedForPhoto
+import com.wasimaster.wmkeyboard.core.settings.withBackgroundImage
+import com.wasimaster.wmkeyboard.core.settings.withoutBackgroundImage
 import com.wasimaster.wmkeyboard.core.settings.themeGalleryGrouped
 import com.wasimaster.wmkeyboard.core.tools.PhotoBackgroundManager
 import com.wasimaster.wmkeyboard.core.theme.BuiltInThemes
@@ -276,9 +277,21 @@ import com.wasimaster.wmkeyboard.core.theme.KeyLightingColorMode
 import com.wasimaster.wmkeyboard.core.theme.KeyPressMotion
 import com.wasimaster.wmkeyboard.core.theme.keyLightingColorModeOrNull
 import com.wasimaster.wmkeyboard.core.theme.keyPressMotionOrNull
+import com.wasimaster.wmkeyboard.core.theme.GlideTrailSpec
+import com.wasimaster.wmkeyboard.core.theme.MAX_TRAIL_COLORS
+import com.wasimaster.wmkeyboard.core.theme.TRAIL_FLOW_RANGE
+import com.wasimaster.wmkeyboard.core.theme.TRAIL_GLOW_RANGE
+import com.wasimaster.wmkeyboard.core.theme.TRAIL_RING_SIZE_RANGE
+import com.wasimaster.wmkeyboard.core.theme.TRAIL_SPARKLE_AMOUNT_RANGE
+import com.wasimaster.wmkeyboard.core.theme.TouchRingMode
+import com.wasimaster.wmkeyboard.core.theme.TrailPalette
+import com.wasimaster.wmkeyboard.core.theme.TrailSparkleKind
+import com.wasimaster.wmkeyboard.core.theme.touchRingModeOrNull
+import com.wasimaster.wmkeyboard.core.theme.trailSparkleKindOrNull
 import com.wasimaster.wmkeyboard.ime.ui.BoardEffectPickerTile
 import com.wasimaster.wmkeyboard.ime.ui.KeyLightPickerTile
 import com.wasimaster.wmkeyboard.ime.ui.KeyMotionPickerTile
+import com.wasimaster.wmkeyboard.ime.ui.TrailPickerTile
 import com.wasimaster.wmkeyboard.ime.ui.SwatchColors
 import com.wasimaster.wmkeyboard.core.theme.KeyMaterialKind
 import com.wasimaster.wmkeyboard.core.theme.KeyMaterialSpec
@@ -393,7 +406,9 @@ import com.wasimaster.wmkeyboard.core.theme.withExtractedImages
 import com.wasimaster.wmkeyboard.core.util.readTextCapped
 import com.wasimaster.wmkeyboard.core.util.requireInputStream
 import com.wasimaster.wmkeyboard.core.util.runCancellable
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -498,9 +513,13 @@ internal fun themeImagesDir(context: android.content.Context): File =
 private fun ThemeSpec.effectivePressed(): Long =
     pressedKeyBackground ?: lerp(colorOf(keyBackground), colorOf(accent), 0.40f).argb()
 
-private fun ThemeSpec.effectivePopup(): Long =
-    popupBackground ?: colorOf(keyText).copy(alpha = if (dark) 0.20f else 0.06f)
-        .compositeOver(colorOf(boardBackground)).argb()
+/** As the keyboard works it out: over a picture, from the board at full strength. */
+private fun ThemeSpec.effectivePopup(): Long {
+    popupBackground?.let { return it }
+    val pictured = backgroundImage != null || backgroundImageLandscape != null
+    val board = colorOf(boardBackground).let { if (pictured && frost?.enabled != true) it.copy(alpha = 1f) else it }
+    return colorOf(keyText).copy(alpha = if (dark) 0.20f else 0.06f).compositeOver(board).argb()
+}
 
 private fun ThemeSpec.effectiveToolCircle(): Long =
     toolCircleBackground ?: colorOf(keyText).copy(alpha = 0.14f)
@@ -1353,6 +1372,9 @@ fun ThemesScreen(
     // Picked themes, all in one zip of theme files, parked like [pendingExport].
     var pendingBulkExport by remember { mutableStateOf<List<ThemeSpec>?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    // How many themes a zip of theme files has given so far, while one is
+    // being read; null the rest of the time.
+    var bundleRead by remember { mutableStateOf<Int?>(null) }
     val bulkExportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(PackBundle.MIME_TYPE)
     ) { uri ->
@@ -1418,27 +1440,38 @@ fun ThemesScreen(
             message = themeBatchSummary(context, saved, failed)
         }
     }
-    suspend fun importWmTheme(uri: android.net.Uri, id: String, alone: Boolean): ThemeFileOutcome {
+    /**
+     * One theme file, or a zip of them. [into] is a batch of picked files
+     * gathering its themes for one write at the end ([importWmThemeFiles]):
+     * the themes go there instead of into the store, and the progress count
+     * runs on from what the batch already has.
+     */
+    suspend fun importWmTheme(
+        uri: android.net.Uri,
+        id: String,
+        alone: Boolean,
+        into: MutableList<ThemeSpec>? = null,
+    ): ThemeFileOutcome {
         // A zip of theme files, as Export selected writes: every theme in it,
         // none switched to, the way a batch of files comes in.
-        if (withContext(Dispatchers.IO) { PackBundle.isBundle(context, uri, ThemeCodec.FILE_EXTENSION) }) {
-            val dir = withContext(Dispatchers.IO) { themeImagesDir(context) }
-            val read = withContext(Dispatchers.IO) {
-                val themes = ArrayList<ThemeSpec>()
-                runCatching {
-                    PackBundle.forEachPack(context, uri, ThemeCodec.FILE_EXTENSION) { _, input ->
-                        val parsed = input?.use { it.readBytes().decodeToString() }?.let(ThemeCodec::decode)
-                        if (parsed != null) {
-                            themes += parsed.withFreshIds("${id}_z${themes.size}").withExtractedImages(dir)
-                        }
-                    }
-                }
-                themes
+        if (withContext(Dispatchers.IO) { ThemeBundles.isBundle(context, uri) }) {
+            val base = into?.size ?: 0
+            if (into == null) bundleRead = 0
+            val read = try {
+                withContext(Dispatchers.IO) { ThemeBundles.read(context, uri, id) { bundleRead = base + it } }
+            } finally {
+                if (into == null) bundleRead = null
             }
             if (read.isEmpty()) {
                 return ThemeFileOutcome.failed(context.getString(R.string.theme_import_wrong_file_error))
             }
-            for (theme in read) repository.upsertCustomTheme(theme)
+            if (into != null) {
+                into += read
+                return ThemeFileOutcome(read.size, null)
+            }
+            // One write for the whole zip, never one per theme: see ThemeBundles.
+            // The ids are fresh, so nothing is replaced.
+            repository.replaceCustomThemes(emptyList(), read)
             return ThemeFileOutcome(
                 read.size,
                 context.resources.getQuantityString(R.plurals.pick_import_summary, read.size, read.size),
@@ -1466,6 +1499,10 @@ fun ThemesScreen(
         val stored = withContext(Dispatchers.IO) {
             parsed.withFreshIds(id).withExtractedImages(themeImagesDir(context))
         }
+        if (into != null) {
+            into += stored
+            return ThemeFileOutcome(1, null)
+        }
         repository.upsertCustomTheme(stored)
         // One file is applied, as it always was. A batch is not: switching to
         // each in turn would land on whichever file came last, which is not a
@@ -1473,9 +1510,42 @@ fun ThemesScreen(
         if (alone) repository.setKeyboardThemeId(id)
         return ThemeFileOutcome(1, context.getString(R.string.theme_import_done_message, stored.name))
     }
+    /**
+     * Theme files picked together, zips of them included: read one at a time
+     * with the progress dialog counting, then saved in one write, as a zip's
+     * themes are. A file at a time had each one rewrite the whole settings
+     * store and the theme library (see ThemeBundles). One file goes the way
+     * it always went, switched to.
+     */
+    fun importWmThemeFiles(uris: List<android.net.Uri>) {
+        if (uris.size <= 1) {
+            importThemeFiles(uris) { uri, id, alone -> importWmTheme(uri, id, alone) }
+            return
+        }
+        scope.launch {
+            val stamp = System.currentTimeMillis()
+            val gathered = ArrayList<ThemeSpec>()
+            val failed = ArrayList<String>()
+            bundleRead = 0
+            try {
+                uris.forEachIndexed { index, uri ->
+                    val before = gathered.size
+                    importWmTheme(uri, "custom_${stamp}_b$index", alone = false, into = gathered)
+                    if (gathered.size == before) {
+                        failed += withContext(Dispatchers.IO) { WMFileTypes.displayName(context, uri) }
+                    }
+                    bundleRead = gathered.size
+                }
+                if (gathered.isNotEmpty()) repository.replaceCustomThemes(emptyList(), gathered)
+            } finally {
+                bundleRead = null
+            }
+            message = themeBatchSummary(context, gathered.size, failed)
+        }
+    }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris -> importThemeFiles(uris) { uri, id, alone -> importWmTheme(uri, id, alone) } }
+    ) { uris -> importWmThemeFiles(uris) }
     suspend fun importFlorisTheme(uri: android.net.Uri, base: String): ThemeFileOutcome {
         val result = withContext(Dispatchers.IO) {
             runCatching {
@@ -2332,6 +2402,24 @@ fun ThemesScreen(
     }
     Spacer(Modifier.height(24.dp))
 
+    bundleRead?.let { count ->
+        AlertDialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+            ),
+            text = {
+                Column {
+                    Text(pluralStringResource(R.plurals.theme_import_bundle_progress, count, count))
+                    androidx.compose.material3.LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    )
+                }
+            },
+            confirmButton = {},
+        )
+    }
     message?.let { text ->
         AlertDialog(
             onDismissRequest = { message = null },
@@ -2850,7 +2938,7 @@ private fun AppColorsGroup(repository: SettingsRepository, settings: LiveSetting
                 info = stringResource(R.string.theme_app_colors_style_info),
             ) { value -> scope.launch { repository.setAppColorsStyle(value) } }
         }
-        item(visible = on && picks > 0) {
+        item(visible = on && picks > 0, waitsOnSetting = false) {
             ActionRow(
                 title = R.string.theme_app_colors_reset_title,
                 subtitle = pluralStringResource(R.plurals.theme_app_colors_reset_subtitle, picks, picks),
@@ -3465,6 +3553,46 @@ private class ThemeEditHistory {
     }
 }
 
+/**
+ * The theme editor's writes to the family [familyId], one at a time.
+ *
+ * A slider's drag makes dozens of edits, and each write saves every theme the
+ * user has. Started one per edit, they queued up and were still landing long
+ * after the drag. Here the edits made during a write wait together and go in
+ * as the next one. Each runs on what is stored by then, so none of them can
+ * put back what another had changed. Used from the main thread only.
+ */
+private class ThemeEdits(
+    private val repository: SettingsRepository,
+    private val scope: CoroutineScope,
+    private val familyId: String,
+) {
+    private val waiting = ArrayList<(ThemeSpec) -> ThemeSpec>()
+    private var writing = false
+
+    fun add(edit: (ThemeSpec) -> ThemeSpec) {
+        waiting += edit
+        if (writing) return
+        writing = true
+        scope.launch {
+            try {
+                // Leaving the editor must not lose the last of a drag.
+                withContext(NonCancellable) {
+                    while (waiting.isNotEmpty()) {
+                        val batch = waiting.toList()
+                        waiting.clear()
+                        repository.editCustomTheme(familyId) { family ->
+                            batch.fold(family) { theme, edit -> edit(theme) }
+                        }
+                    }
+                }
+            } finally {
+                writing = false
+            }
+        }
+    }
+}
+
 /** Theme edits closer together than this undo as one step; see [ThemeEditHistory]. */
 private const val THEME_UNDO_GROUP_MS = 800L
 
@@ -3561,17 +3689,16 @@ private fun ThemeEditorContent(
     val look = remember(settings, themeId, lookId) { OpenLook(settings, themeId, lookId) }
     // Every write goes through the family entry: editing a look must never
     // promote it to a top-level theme of its own.
-    fun update(transform: (ThemeSpec) -> ThemeSpec) {
-        val (family, _) = look.now() ?: return
-        scope.launch { repository.upsertCustomTheme(family.replacingMember(look.id, transform)) }
-    }
+    val edits = remember(repository, familyId) { ThemeEdits(repository, scope, familyId) }
+    fun update(transform: (ThemeSpec) -> ThemeSpec) =
+        edits.add { family -> family.replacingMember(look.id, transform) }
     // Undo and redo over every write to this theme (#665); see ThemeEditHistory.
     val history = remember(familyId) { ThemeEditHistory() }
     val storedFamily = settings.watch { it.customThemes.findThemeFamily(themeId) }
     LaunchedEffect(history, storedFamily) { history.observe(storedFamily) }
     fun restore(family: ThemeSpec?) {
         family ?: return
-        scope.launch { repository.upsertCustomTheme(family) }
+        edits.add { family }
     }
 
     // Which kind of picture the device picker was opened for (#1403): a still
@@ -3579,7 +3706,7 @@ private fun ThemeEditorContent(
     // and has no blur, since blurring a moving picture breaks it.
     var pickingAnimation by rememberSaveable { mutableStateOf(false) }
     val imagePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        PickPicture()
     ) { uri ->
         if (uri != null) {
             val (family, theme) = look.now() ?: return@rememberLauncherForActivityResult
@@ -3597,20 +3724,13 @@ private fun ThemeEditorContent(
                     // blur goes, since the two exclude each other. Picked as a
                     // still picture, it stays still and keeps the blur (#1403).
                     val animated = wantsAnimation && isAnimatedImageFile(file)
-                    // Same treatment an online photo gets: the board goes
-                    // see-through so the image shows, and the keys stop
-                    // covering all of it. The user raises either back.
+                    // Same treatment an online photo gets.
                     repository.upsertCustomTheme(
                         family.replacingMember(theme.id) {
-                            theme.copy(
-                                backgroundImage = file.absolutePath,
-                                backgroundPhoto = null,
+                            theme.withBackgroundImage(file.absolutePath, credit = null, keyOpacity).copy(
                                 backgroundAnimated = animated,
                                 backgroundImageBlur =
                                     if (animated) 0f else theme.backgroundImageBlur,
-                                boardBackground = theme.boardBackground and 0x00FFFFFFL,
-                                keyBackground = theme.keyBackground.softenedForPhoto(keyOpacity),
-                                modifierKeyBackground = theme.modifierKeyBackground.softenedForPhoto(keyOpacity),
                             )
                         },
                     )
@@ -3625,7 +3745,7 @@ private fun ThemeEditorContent(
     // Separate picker for the landscape image: it only swaps that path, and
     // leaves the board alpha alone (the portrait picker already set the scrim).
     val imagePickerLandscape = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        PickPicture()
     ) { uri ->
         if (uri != null) {
             val (family, theme) = look.now() ?: return@rememberLauncherForActivityResult
@@ -3746,9 +3866,7 @@ private fun ThemeEditorContent(
             onRemove = {
                 sourceDialogSlot = null
                 scope.launch {
-                    // The repository restores the board's opacity if applying a
-                    // photo had zeroed it, so removal never leaves a
-                    // see-through board.
+                    // The same removal as the row's own Delete.
                     repository.clearThemePhoto(look.id, landscape)?.let { File(it).delete() }
                 }
             },
@@ -4666,20 +4784,7 @@ private fun ThemeEditorContent(
                     if (existingImage != null) {
                         TextButton(onClick = {
                             File(existingImage).delete()
-                            update { t ->
-                                // Give the board its alpha back if picking the
-                                // image zeroed it, so removal does not leave a
-                                // see-through board.
-                                val board = if ((t.boardBackground ushr 24) == 0L) {
-                                    t.boardBackground or 0xFF000000L
-                                } else {
-                                    t.boardBackground
-                                }
-                                // Picture on the keys left see-through keys
-                                // with nothing to show through them.
-                                val uncut = if (t.pictureOnKeys) t.withPictureOnKeys(false) else t
-                                uncut.copy(backgroundImage = null, boardBackground = board)
-                            }
+                            update { t -> t.withoutBackgroundImage(landscape = false) }
                         }) { Text(stringResource(CommonR.string.common_delete)) }
                     }
                 },
@@ -4766,7 +4871,7 @@ private fun ThemeEditorContent(
                     if (existingLandscapeImage != null) {
                         TextButton(onClick = {
                             File(existingLandscapeImage).delete()
-                            update { t -> t.copy(backgroundImageLandscape = null) }
+                            update { t -> t.withoutBackgroundImage(landscape = true) }
                         }) { Text(stringResource(CommonR.string.common_delete)) }
                     }
                 },
@@ -4803,7 +4908,7 @@ private fun ThemeEditorContent(
         }
         // Likewise: somebody who never opens the online picker has no key to
         // manage. The picker's own "add a key" action reaches this screen.
-        item(visible = showServices && !OfflineBuild.isThisBuild, level = SettingLevel.STANDARD) {
+        item(visible = showServices && !OfflineBuild.isThisBuild, level = SettingLevel.STANDARD, waitsOnSetting = !OfflineBuild.isThisBuild) {
             NavRow(
                 R.string.photo_services_title,
                 subtitle = stringResource(R.string.photo_services_subtitle),
@@ -4983,6 +5088,16 @@ private fun ThemeEditorContent(
             ) { on -> update { t -> t.copy(honeycomb = on) } }
         }
         item {
+            // The hexagons as 0.6.7 drew them, before their corners followed
+            // the key radius (#1563). Shown whether or not the switch above is
+            // on: a layout's own honeycomb is drawn by this theme too.
+            ToggleSetting(
+                R.string.theme_honeycomb_pointed_title,
+                stringResource(R.string.theme_honeycomb_pointed_subtitle),
+                checked = look.watch { it.honeycombPointed },
+            ) { on -> update { t -> t.copy(honeycombPointed = on) } }
+        }
+        item {
             ColorRow(
                 R.string.theme_letter_keys_title,
                 look.watch { it.keyBackground },
@@ -5003,6 +5118,18 @@ private fun ThemeEditorContent(
                 ),
                 onChange = { update { t -> t.copy(keyGradient = it) } },
             )
+        }
+        item(level = SettingLevel.STANDARD) {
+            // The same gradient on Shift, ?123, Enter and the rest (#1578),
+            // kept in step with the letter keys' rather than copied once, so
+            // reshaping it reshapes them all. Only with a gradient to spread.
+            val hasGradient = look.watch { it.keyGradient != null }
+            ToggleSetting(
+                R.string.theme_key_gradient_every_key_title,
+                stringResource(R.string.theme_key_gradient_every_key_subtitle),
+                checked = look.watch { it.keyGradientEveryKey },
+                enabled = hasGradient,
+            ) { on -> update { t -> t.copy(keyGradientEveryKey = on) } }
         }
         item {
             ColorRow(R.string.theme_key_text_title, look.watch { it.keyText }) {
@@ -5155,7 +5282,7 @@ private fun ThemeEditorContent(
 
     var texturePickerSlot by remember(lookId) { mutableStateOf<KeyTextureSlot?>(null) }
     val texturePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        PickPicture()
     ) { uri ->
         val slot = texturePickerSlot
         texturePickerSlot = null
@@ -5212,239 +5339,242 @@ private fun ThemeEditorContent(
                 info = stringResource(R.string.theme_glass_info),
             ) { on -> updateFrost { it.copy(enabled = on) } }
         }
-        if (!frostOn) return@SettingsGroup
-        item {
-            // A preset writes ordinary fields: the glass sliders and, where a
-            // fill is still opaque, its opacity. Nothing remembers the pick.
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        // Listed while the glass is off, not left out: a link or a search
+        // naming one of these rows then still finds it, greyed in (#1538).
+        dependsOn(frostOn) {
+            item {
+                // A preset writes ordinary fields: the glass sliders and, where a
+                // fill is still opaque, its opacity. Nothing remembers the pick.
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(
+                        stringResource(R.string.theme_glass_preset_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FrostPreset.entries.forEach { preset ->
+                            AssistChip(
+                                onClick = { update { t -> t.dressedForGlass(preset) } },
+                                label = { Text(stringResource(frostPresetLabelRes(preset))) },
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.theme_glass_preset_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            item(level = SettingLevel.STANDARD) {
+                ChoiceControl(
+                    options = FrostStyle.entries.map { it to stringResource(frostStyleLabelRes(it)) },
+                    selected = frost.glassStyle,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    label = stringResource(R.string.theme_glass_style_label),
+                    detail = { style -> ChoiceDetail(stringResource(frostStyleDescRes(style))) },
+                ) { style -> updateFrost { f -> f.copy(style = style.name) } }
+            }
+            item(visible = frost.glassStyle == FrostStyle.LIQUID, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_refraction_title,
+                    value = frost.refraction,
+                    range = FROST_REFRACTION_RANGE,
+                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
+                    info = stringResource(R.string.theme_glass_refraction_body),
+                ) { updateFrost { f -> f.copy(refraction = (it * 100).roundToInt() / 100f) } }
+            }
+            item(visible = frost.glassStyle == FrostStyle.LIQUID, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_dispersion_title,
+                    value = frost.dispersion,
+                    range = FROST_DISPERSION_RANGE,
+                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
+                    info = stringResource(R.string.theme_glass_dispersion_body),
+                ) { updateFrost { f -> f.copy(dispersion = (it * 100).roundToInt() / 100f) } }
+            }
+            // Standard, not advanced: this is the switch that decides whether the
+            // app shows through the keyboard at all, and with it hidden a user
+            // who wanted a solid board could reach the blur's strength but not
+            // its off switch (#1222).
+            item(level = SettingLevel.STANDARD) {
+                ToggleSetting(
+                    R.string.theme_glass_window_blur_title,
+                    stringResource(R.string.theme_glass_window_blur_subtitle),
+                    checked = frost.windowBlur,
+                    info = stringResource(R.string.theme_glass_window_blur_info),
+                ) { on -> updateFrost { it.copy(windowBlur = on) } }
+            }
+            // A phone with its blur off, or none to offer (some skins dropped the
+            // switch), never blurs the app: the glass shows the wallpaper instead,
+            // which does not change from app to app. Said here, where the switch
+            // that cannot work is (Telegram group).
+            item(visible = frost.windowBlur && !blursWindows, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
                 Text(
-                    stringResource(R.string.theme_glass_preset_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    stringResource(R.string.theme_glass_window_blur_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    FrostPreset.entries.forEach { preset ->
-                        AssistChip(
-                            onClick = { update { t -> t.dressedForGlass(preset) } },
-                            label = { Text(stringResource(frostPresetLabelRes(preset))) },
-                        )
+            }
+            item(visible = frost.windowBlur, level = SettingLevel.STANDARD) {
+                SliderRow(
+                    R.string.theme_glass_blur_strength_title,
+                    value = frost.windowBlurRadiusDp.toFloat(),
+                    range = WINDOW_BLUR_RADIUS_RANGE.first.toFloat()..WINDOW_BLUR_RADIUS_RANGE.last.toFloat(),
+                    display = { "${it.roundToInt()} dp" },
+                    info = stringResource(R.string.theme_glass_blur_strength_body),
+                ) { updateFrost { f -> f.copy(windowBlurRadiusDp = it.roundToInt()) } }
+            }
+            item(visible = frost.windowBlur, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_fallback_title,
+                    value = frost.fallbackOpacity,
+                    range = FROST_FALLBACK_OPACITY_RANGE,
+                    display = { "${(it * 100).roundToInt()}%" },
+                    info = stringResource(R.string.theme_glass_fallback_body),
+                ) { updateFrost { f -> f.copy(fallbackOpacity = (it * 100).roundToInt() / 100f) } }
+            }
+            item(level = SettingLevel.ADVANCED) {
+                val selected = frost.surfaceSet
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(
+                        stringResource(R.string.theme_glass_surfaces_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FrostSurface.entries.forEach { surface ->
+                            val on = surface in selected
+                            FilterChip(
+                                selected = on,
+                                onClick = {
+                                    updateFrost { f ->
+                                        val next = if (on) f.surfaceSet - surface else f.surfaceSet + surface
+                                        f.copy(surfaces = next.sortedBy { it.ordinal }.map { it.name })
+                                    }
+                                },
+                                label = { Text(stringResource(frostSurfaceLabelRes(surface))) },
+                            )
+                        }
                     }
                 }
+            }
+            item(level = SettingLevel.STANDARD) {
+                ChoiceControl(
+                    options = FrostBackdropSource.entries.map { it to stringResource(frostBackdropLabelRes(it)) },
+                    selected = frost.backdropSource,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    label = stringResource(R.string.theme_glass_backdrop_label),
+                    detail = { source -> ChoiceDetail(stringResource(frostBackdropDescRes(source))) },
+                ) { source -> updateFrost { f -> f.copy(backdrop = source.name) } }
+            }
+            item(visible = usesWallpaper, level = SettingLevel.ADVANCED) {
+                ChoiceControl(
+                    options = WallpaperBand.entries.map { it to stringResource(wallpaperBandLabelRes(it)) },
+                    selected = frost.band,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    label = stringResource(R.string.theme_glass_wallpaper_band_label),
+                ) { band -> updateFrost { f -> f.copy(wallpaperBand = band.name) } }
+            }
+            item(visible = usesWallpaper && wallpaperPixelsPossible && !wallpaperReadable, waitsOnSetting = false) {
+                // Android 12 and below read the wallpaper's pixels with the
+                // storage permission; without it the glass paints the
+                // wallpaper's colours instead, which is also all Android 13 allows.
+                NavRow(
+                    R.string.theme_glass_wallpaper_permission_title,
+                    subtitle = stringResource(R.string.theme_glass_wallpaper_permission_subtitle),
+                ) { wallpaperPermission.launch(Manifest.permission.READ_EXTERNAL_STORAGE) }
+            }
+            item(visible = usesWallpaper && !wallpaperPixelsPossible, waitsOnSetting = false) {
                 Text(
-                    stringResource(R.string.theme_glass_preset_body),
+                    stringResource(R.string.theme_glass_wallpaper_colours_body),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-        }
-        item(level = SettingLevel.STANDARD) {
-            ChoiceControl(
-                options = FrostStyle.entries.map { it to stringResource(frostStyleLabelRes(it)) },
-                selected = frost.glassStyle,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                label = stringResource(R.string.theme_glass_style_label),
-                detail = { style -> ChoiceDetail(stringResource(frostStyleDescRes(style))) },
-            ) { style -> updateFrost { f -> f.copy(style = style.name) } }
-        }
-        item(visible = frost.glassStyle == FrostStyle.LIQUID, level = SettingLevel.ADVANCED) {
-            SliderRow(
-                R.string.theme_glass_refraction_title,
-                value = frost.refraction,
-                range = FROST_REFRACTION_RANGE,
-                display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
-                info = stringResource(R.string.theme_glass_refraction_body),
-            ) { updateFrost { f -> f.copy(refraction = (it * 100).roundToInt() / 100f) } }
-        }
-        item(visible = frost.glassStyle == FrostStyle.LIQUID, level = SettingLevel.ADVANCED) {
-            SliderRow(
-                R.string.theme_glass_dispersion_title,
-                value = frost.dispersion,
-                range = FROST_DISPERSION_RANGE,
-                display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
-                info = stringResource(R.string.theme_glass_dispersion_body),
-            ) { updateFrost { f -> f.copy(dispersion = (it * 100).roundToInt() / 100f) } }
-        }
-        // Standard, not advanced: this is the switch that decides whether the
-        // app shows through the keyboard at all, and with it hidden a user
-        // who wanted a solid board could reach the blur's strength but not
-        // its off switch (#1222).
-        item(level = SettingLevel.STANDARD) {
-            ToggleSetting(
-                R.string.theme_glass_window_blur_title,
-                stringResource(R.string.theme_glass_window_blur_subtitle),
-                checked = frost.windowBlur,
-                info = stringResource(R.string.theme_glass_window_blur_info),
-            ) { on -> updateFrost { it.copy(windowBlur = on) } }
-        }
-        // A phone with its blur off, or none to offer (some skins dropped the
-        // switch), never blurs the app: the glass shows the wallpaper instead,
-        // which does not change from app to app. Said here, where the switch
-        // that cannot work is (Telegram group).
-        item(visible = frost.windowBlur && !blursWindows, level = SettingLevel.ADVANCED) {
-            Text(
-                stringResource(R.string.theme_glass_window_blur_unavailable),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        item(visible = frost.windowBlur, level = SettingLevel.STANDARD) {
-            SliderRow(
-                R.string.theme_glass_blur_strength_title,
-                value = frost.windowBlurRadiusDp.toFloat(),
-                range = WINDOW_BLUR_RADIUS_RANGE.first.toFloat()..WINDOW_BLUR_RADIUS_RANGE.last.toFloat(),
-                display = { "${it.roundToInt()} dp" },
-                info = stringResource(R.string.theme_glass_blur_strength_body),
-            ) { updateFrost { f -> f.copy(windowBlurRadiusDp = it.roundToInt()) } }
-        }
-        item(visible = frost.windowBlur, level = SettingLevel.ADVANCED) {
-            SliderRow(
-                R.string.theme_glass_fallback_title,
-                value = frost.fallbackOpacity,
-                range = FROST_FALLBACK_OPACITY_RANGE,
-                display = { "${(it * 100).roundToInt()}%" },
-                info = stringResource(R.string.theme_glass_fallback_body),
-            ) { updateFrost { f -> f.copy(fallbackOpacity = (it * 100).roundToInt() / 100f) } }
-        }
-        item(level = SettingLevel.ADVANCED) {
-            val selected = frost.surfaceSet
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+            item(visible = followsByRole, level = SettingLevel.STANDARD) {
+                ToggleSetting(
+                    R.string.theme_glass_accent_board_title,
+                    stringResource(R.string.theme_glass_accent_board_subtitle),
+                    checked = frost.accentBoard,
+                    info = stringResource(R.string.theme_glass_accent_board_info),
+                ) { on -> updateFrost { it.copy(accentBoard = on) } }
+            }
+            item(visible = hasImage && frost.backdropSource != FrostBackdropSource.WALLPAPER &&
+                frost.backdropSource != FrostBackdropSource.NONE
+            ) {
+                ToggleSetting(
+                    R.string.theme_glass_blur_board_title,
+                    stringResource(R.string.theme_glass_blur_board_subtitle),
+                    checked = frost.blurBoard,
+                    info = stringResource(R.string.theme_glass_blur_board_info),
+                ) { on -> updateFrost { it.copy(blurBoard = on) } }
+            }
+            item(visible = !hasBackdrop, waitsOnSetting = false) {
                 Text(
-                    stringResource(R.string.theme_glass_surfaces_label),
-                    style = MaterialTheme.typography.labelMedium,
+                    stringResource(R.string.theme_glass_no_image_body),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FrostSurface.entries.forEach { surface ->
-                        val on = surface in selected
-                        FilterChip(
-                            selected = on,
-                            onClick = {
-                                updateFrost { f ->
-                                    val next = if (on) f.surfaceSet - surface else f.surfaceSet + surface
-                                    f.copy(surfaces = next.sortedBy { it.ordinal }.map { it.name })
-                                }
-                            },
-                            label = { Text(stringResource(frostSurfaceLabelRes(surface))) },
-                        )
-                    }
-                }
             }
-        }
-        item(level = SettingLevel.STANDARD) {
-            ChoiceControl(
-                options = FrostBackdropSource.entries.map { it to stringResource(frostBackdropLabelRes(it)) },
-                selected = frost.backdropSource,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                label = stringResource(R.string.theme_glass_backdrop_label),
-                detail = { source -> ChoiceDetail(stringResource(frostBackdropDescRes(source))) },
-            ) { source -> updateFrost { f -> f.copy(backdrop = source.name) } }
-        }
-        item(visible = usesWallpaper, level = SettingLevel.ADVANCED) {
-            ChoiceControl(
-                options = WallpaperBand.entries.map { it to stringResource(wallpaperBandLabelRes(it)) },
-                selected = frost.band,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                label = stringResource(R.string.theme_glass_wallpaper_band_label),
-            ) { band -> updateFrost { f -> f.copy(wallpaperBand = band.name) } }
-        }
-        item(visible = usesWallpaper && wallpaperPixelsPossible && !wallpaperReadable) {
-            // Android 12 and below read the wallpaper's pixels with the
-            // storage permission; without it the glass paints the
-            // wallpaper's colours instead, which is also all Android 13 allows.
-            NavRow(
-                R.string.theme_glass_wallpaper_permission_title,
-                subtitle = stringResource(R.string.theme_glass_wallpaper_permission_subtitle),
-            ) { wallpaperPermission.launch(Manifest.permission.READ_EXTERNAL_STORAGE) }
-        }
-        item(visible = usesWallpaper && !wallpaperPixelsPossible) {
-            Text(
-                stringResource(R.string.theme_glass_wallpaper_colours_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        item(visible = followsByRole, level = SettingLevel.STANDARD) {
-            ToggleSetting(
-                R.string.theme_glass_accent_board_title,
-                stringResource(R.string.theme_glass_accent_board_subtitle),
-                checked = frost.accentBoard,
-                info = stringResource(R.string.theme_glass_accent_board_info),
-            ) { on -> updateFrost { it.copy(accentBoard = on) } }
-        }
-        item(visible = hasImage && frost.backdropSource != FrostBackdropSource.WALLPAPER &&
-            frost.backdropSource != FrostBackdropSource.NONE
-        ) {
-            ToggleSetting(
-                R.string.theme_glass_blur_board_title,
-                stringResource(R.string.theme_glass_blur_board_subtitle),
-                checked = frost.blurBoard,
-                info = stringResource(R.string.theme_glass_blur_board_info),
-            ) { on -> updateFrost { it.copy(blurBoard = on) } }
-        }
-        item(visible = !hasBackdrop) {
-            Text(
-                stringResource(R.string.theme_glass_no_image_body),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-        item(visible = hasBackdrop, level = SettingLevel.STANDARD) {
-            SliderRow(
-                R.string.theme_glass_backdrop_blur_title,
-                value = frost.backdropBlur,
-                range = FROST_BACKDROP_BLUR_RANGE,
-                display = { if (it < 0.5f) offLabel else it.toInt().toString() },
-                info = stringResource(R.string.theme_glass_backdrop_blur_body),
-            ) { updateFrost { f -> f.copy(backdropBlur = it.roundToInt().toFloat()) } }
-        }
-        item(visible = hasBackdrop, level = SettingLevel.ADVANCED) {
-            SliderRow(
-                R.string.theme_glass_saturation_title,
-                value = frost.saturation,
-                range = FROST_SATURATION_RANGE,
-                display = { "%.2f×".format(it) },
-            ) { updateFrost { f -> f.copy(saturation = (it * 20).roundToInt() / 20f) } }
-        }
-        item(visible = hasBackdrop, level = SettingLevel.ADVANCED) {
-            SliderRow(
-                R.string.theme_glass_brightness_title,
-                value = frost.brightness,
-                range = FROST_BRIGHTNESS_RANGE,
-                display = { "%+d%%".format((it * 100).roundToInt()) },
-            ) { updateFrost { f -> f.copy(brightness = (it * 100).roundToInt() / 100f) } }
-        }
-        item(level = SettingLevel.ADVANCED) {
-            SliderRow(
-                R.string.theme_glass_rim_title,
-                value = frost.rim,
-                range = FROST_RIM_RANGE,
-                display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
-                info = stringResource(R.string.theme_glass_rim_body),
-            ) { updateFrost { f -> f.copy(rim = (it * 100).roundToInt() / 100f) } }
-        }
-        item(visible = frost.rim > 0f, level = SettingLevel.ADVANCED) {
-            NullableColorRow(
-                R.string.theme_glass_rim_color_title,
-                frost.rimColor,
-                fallback = if (lookDark) 0xB3FFFFFF else 0xE6FFFFFF,
-                supportsAlpha = true,
-                onChange = { updateFrost { f -> f.copy(rimColor = it) } },
-            )
-        }
-        item(level = SettingLevel.ADVANCED) {
-            SliderRow(
-                R.string.theme_glass_grain_title,
-                value = frost.grain,
-                range = FROST_GRAIN_RANGE,
-                display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
-            ) { updateFrost { f -> f.copy(grain = (it * 100).roundToInt() / 100f) } }
+            item(visible = hasBackdrop, level = SettingLevel.STANDARD) {
+                SliderRow(
+                    R.string.theme_glass_backdrop_blur_title,
+                    value = frost.backdropBlur,
+                    range = FROST_BACKDROP_BLUR_RANGE,
+                    display = { if (it < 0.5f) offLabel else it.toInt().toString() },
+                    info = stringResource(R.string.theme_glass_backdrop_blur_body),
+                ) { updateFrost { f -> f.copy(backdropBlur = it.roundToInt().toFloat()) } }
+            }
+            item(visible = hasBackdrop, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_saturation_title,
+                    value = frost.saturation,
+                    range = FROST_SATURATION_RANGE,
+                    display = { "%.2f×".format(it) },
+                ) { updateFrost { f -> f.copy(saturation = (it * 20).roundToInt() / 20f) } }
+            }
+            item(visible = hasBackdrop, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_brightness_title,
+                    value = frost.brightness,
+                    range = FROST_BRIGHTNESS_RANGE,
+                    display = { "%+d%%".format((it * 100).roundToInt()) },
+                ) { updateFrost { f -> f.copy(brightness = (it * 100).roundToInt() / 100f) } }
+            }
+            item(level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_rim_title,
+                    value = frost.rim,
+                    range = FROST_RIM_RANGE,
+                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
+                    info = stringResource(R.string.theme_glass_rim_body),
+                ) { updateFrost { f -> f.copy(rim = (it * 100).roundToInt() / 100f) } }
+            }
+            item(visible = frost.rim > 0f, level = SettingLevel.ADVANCED) {
+                NullableColorRow(
+                    R.string.theme_glass_rim_color_title,
+                    frost.rimColor,
+                    fallback = if (lookDark) 0xB3FFFFFF else 0xE6FFFFFF,
+                    supportsAlpha = true,
+                    onChange = { updateFrost { f -> f.copy(rimColor = it) } },
+                )
+            }
+            item(level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_grain_title,
+                    value = frost.grain,
+                    range = FROST_GRAIN_RANGE,
+                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
+                ) { updateFrost { f -> f.copy(grain = (it * 100).roundToInt() / 100f) } }
+            }
         }
     }
 
@@ -5626,7 +5756,7 @@ private fun ThemeEditorContent(
 
     var decalEditorId by rememberSaveable(lookId) { mutableStateOf<String?>(null) }
     val decalPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        PickPicture()
     ) { uri ->
         if (uri != null) {
             val (family, theme) = look.now() ?: return@rememberLauncherForActivityResult
@@ -5689,7 +5819,7 @@ private fun ThemeEditorContent(
                 )
             }
         }
-        item(visible = decals.size < MAX_DECALS) {
+        item(visible = decals.size < MAX_DECALS, waitsOnSetting = false) {
             OutlinedButton(
                 onClick = {
                     decalPicker.launch(
@@ -6264,34 +6394,35 @@ private fun ThemeEditorContent(
         foldKey = "theme/animation",
         info = stringResource(R.string.theme_animation_section_body),
     ) {
-        if (reduceMotion) return@SettingsGroup
-        item {
-            ChoiceControl(
-                options = ThemeAnimation.entries.map { anim ->
-                    anim to when (anim) {
-                        ThemeAnimation.NONE -> stringResource(CommonR.string.common_none)
-                        ThemeAnimation.FLOW -> stringResource(R.string.theme_animation_flow_label)
-                        ThemeAnimation.HUE_CYCLE ->
-                            stringResource(R.string.theme_animation_hue_cycle_label)
-                    }
-                },
-                selected = look.watch { it.animation },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                detail = { anim -> ChoiceDetail(stringResource(themeAnimationDescRes(anim))) },
-            ) { anim -> update { t -> t.copy(animation = anim) } }
-        }
-        item(visible = themeAnimates, level = SettingLevel.ADVANCED) {
-            SliderRow(
-                R.string.theme_animation_speed_title,
-                value = look.watch { it.animationSpeed },
-                range = 0.25f..3f,
-                display = { "%.2f×".format(it) },
-            ) { update { t -> t.copy(animationSpeed = (it * 20).toInt() / 20f) } }
+        dependsOn(!reduceMotion) {
+            item {
+                ChoiceControl(
+                    options = ThemeAnimation.entries.map { anim ->
+                        anim to when (anim) {
+                            ThemeAnimation.NONE -> stringResource(CommonR.string.common_none)
+                            ThemeAnimation.FLOW -> stringResource(R.string.theme_animation_flow_label)
+                            ThemeAnimation.HUE_CYCLE ->
+                                stringResource(R.string.theme_animation_hue_cycle_label)
+                        }
+                    },
+                    selected = look.watch { it.animation },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    detail = { anim -> ChoiceDetail(stringResource(themeAnimationDescRes(anim))) },
+                ) { anim -> update { t -> t.copy(animation = anim) } }
+            }
+            item(visible = themeAnimates, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_animation_speed_title,
+                    value = look.watch { it.animationSpeed },
+                    range = 0.25f..3f,
+                    display = { "%.2f×".format(it) },
+                ) { update { t -> t.copy(animationSpeed = (it * 20).toInt() / 20f) } }
+            }
         }
     }
 
     val effectImagePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        PickPicture()
     ) { uri ->
         if (uri != null) {
             val (family, theme) = look.now() ?: return@rememberLauncherForActivityResult
@@ -6320,216 +6451,217 @@ private fun ThemeEditorContent(
         info = listOfNotNull(stringResource(R.string.theme_effect_section_body), effectImagesNote)
             .joinToString("\n\n"),
     ) {
-        if (reduceMotion) return@SettingsGroup
-        item {
-            val current = effectKind
-            ChoiceControl(
-                options = listOf<KeyEffectKind?>(null).plus(KeyEffectKind.entries).map { kind ->
-                    kind to when (kind) {
-                        null -> stringResource(CommonR.string.common_none)
-                        KeyEffectKind.STARS -> stringResource(R.string.theme_effect_stars_label)
-                        KeyEffectKind.HEARTS -> stringResource(R.string.theme_effect_hearts_label)
-                        KeyEffectKind.SPARKLE ->
-                            stringResource(R.string.theme_effect_sparkle_label)
-                        KeyEffectKind.CONFETTI ->
-                            stringResource(R.string.theme_effect_confetti_label)
-                        KeyEffectKind.EMOJI -> stringResource(R.string.theme_effect_emoji_label)
-                        KeyEffectKind.CUSTOM_IMAGE ->
-                            stringResource(R.string.theme_effect_images_label)
-                    }
-                },
-                selected = current,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            ) { kind -> update { t -> t.copy(keyEffect = kind?.name) } }
-        }
-        item(visible = effectKind == KeyEffectKind.EMOJI) {
-            // Local state is the source of truth while typing: a field
-            // bound straight to the async theme write scrambles input when
-            // the DataStore emission echoes back mid-edit.
-            val storedParam = look.watch { it.keyEffectParam }
-            var emojiParam by remember(lookId, history.restores) {
-                mutableStateOf(storedParam.orEmpty())
-            }
-            OutlinedTextField(
-                value = emojiParam,
-                onValueChange = { text ->
-                    val clipped = text.take(16)
-                    emojiParam = clipped
-                    update { t -> t.copy(keyEffectParam = clipped) }
-                },
-                singleLine = true,
-                label = { Text(stringResource(R.string.theme_effect_emoji_field_label)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
-        }
-        if (effectKind == KeyEffectKind.CUSTOM_IMAGE) {
-            effectImages.forEachIndexed { index, path ->
-                item(key = path) {
-                    WmRow(
-                        title = stringResource(
-                            R.string.theme_effect_image_item_label,
-                            index + 1,
-                        ),
-                        leading = { ImageThumb(path) },
-                        swipeActions = listOf(
-                            deleteSwipeAction(stringResource(CommonR.string.common_remove)) {
-                                update { t ->
-                                    File(path).delete()
-                                    t.copy(keyEffectImages = t.keyEffectImages.filterIndexed { i, _ -> i != index })
-                                }
-                            },
-                        ),
-                        trailing = {
-                            IconButton(
-                                onClick = {
-                                    update { t ->
-                                        File(path).delete()
-                                        t.copy(
-                                            keyEffectImages =
-                                                t.keyEffectImages.filterIndexed { i, _ ->
-                                                    i != index
-                                                },
-                                        )
-                                    }
-                                },
-                            ) {
-                                Icon(
-                                    Icons.Outlined.Delete,
-                                    contentDescription =
-                                        stringResource(CommonR.string.common_remove),
-                                )
-                            }
-                        },
-                    )
-                }
-            }
-            item(visible = effectImages.size < MAX_EFFECT_IMAGES) {
-                OutlinedButton(
-                    onClick = {
-                        effectImagePicker.launch(
-                            PickVisualMediaRequest(
-                                ActivityResultContracts.PickVisualMedia.ImageOnly,
-                            ),
-                        )
-                    },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                ) { Text(stringResource(R.string.theme_effect_image_add_action)) }
-            }
-        }
-        if (effectKind != null) {
-            item(level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_effect_intensity_title,
-                    value = look.watch { it.keyEffectIntensity },
-                    range = 0.4f..2.4f,
-                    display = { "%.1f×".format(it) },
-                ) { update { t -> t.copy(keyEffectIntensity = (it * 10).toInt() / 10f) } }
-            }
-            item(level = SettingLevel.STANDARD) {
-                val mode = look.watch { keyEffectColorMode(it.keyEffectColor) }
-                val keyText = look.watch { it.keyText }
-                val accent = look.watch { it.accent }
-                val trail = look.watch { it.gestureTrailColor ?: it.accent }
-                val customColour = look.watch { it.keyEffectCustomColor ?: it.accent }
-                // A swatch per option, since every one of these is a colour and
-                // the words for them ("Trail", "Accent") name where the colour
-                // comes from rather than what it looks like on this theme.
-                val colourDetail = mapOf(
-                    KeyEffectColorMode.NATURAL to
-                        ChoiceDetail(stringResource(R.string.theme_effect_color_natural_desc)),
-                    KeyEffectColorMode.KEY_TEXT to
-                        ChoiceDetail(stringResource(R.string.theme_effect_color_key_text_desc)) {
-                            Swatch(keyText)
-                        },
-                    KeyEffectColorMode.ACCENT to
-                        ChoiceDetail(stringResource(R.string.theme_effect_color_accent_desc)) {
-                            Swatch(accent)
-                        },
-                    KeyEffectColorMode.GESTURE_TRAIL to
-                        ChoiceDetail(stringResource(R.string.theme_effect_color_trail_desc)) {
-                            Swatch(trail)
-                        },
-                    KeyEffectColorMode.CUSTOM to
-                        ChoiceDetail(stringResource(R.string.theme_effect_color_custom_desc)) {
-                            Swatch(customColour)
-                        },
-                    KeyEffectColorMode.RANDOM to
-                        ChoiceDetail(stringResource(R.string.theme_effect_color_random_desc)),
-                )
-                ChoiceSetting(
-                    title = R.string.theme_effect_color_title,
-                    info = stringResource(R.string.theme_effect_color_body),
-                    detail = { colourDetail[it] },
-                    options = KeyEffectColorMode.entries.map { option ->
-                        option to when (option) {
-                            KeyEffectColorMode.NATURAL ->
-                                stringResource(R.string.theme_effect_color_natural_label)
-                            KeyEffectColorMode.KEY_TEXT ->
-                                stringResource(R.string.theme_effect_color_key_text_label)
-                            KeyEffectColorMode.ACCENT ->
-                                stringResource(R.string.theme_effect_color_accent_label)
-                            KeyEffectColorMode.GESTURE_TRAIL ->
-                                stringResource(R.string.theme_effect_color_trail_label)
-                            KeyEffectColorMode.CUSTOM ->
-                                stringResource(R.string.theme_effect_color_custom_label)
-                            KeyEffectColorMode.RANDOM ->
-                                stringResource(R.string.theme_effect_color_random_label)
+        dependsOn(!reduceMotion) {
+            item {
+                val current = effectKind
+                ChoiceControl(
+                    options = listOf<KeyEffectKind?>(null).plus(KeyEffectKind.entries).map { kind ->
+                        kind to when (kind) {
+                            null -> stringResource(CommonR.string.common_none)
+                            KeyEffectKind.STARS -> stringResource(R.string.theme_effect_stars_label)
+                            KeyEffectKind.HEARTS -> stringResource(R.string.theme_effect_hearts_label)
+                            KeyEffectKind.SPARKLE ->
+                                stringResource(R.string.theme_effect_sparkle_label)
+                            KeyEffectKind.CONFETTI ->
+                                stringResource(R.string.theme_effect_confetti_label)
+                            KeyEffectKind.EMOJI -> stringResource(R.string.theme_effect_emoji_label)
+                            KeyEffectKind.CUSTOM_IMAGE ->
+                                stringResource(R.string.theme_effect_images_label)
                         }
                     },
-                    selected = mode,
-                ) { picked -> update { t -> t.copy(keyEffectColor = picked.name) } }
+                    selected = current,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                ) { kind -> update { t -> t.copy(keyEffect = kind?.name) } }
             }
-            item(visible = effectColourCustom, level = SettingLevel.ADVANCED) {
-                NullableColorRow(
-                    R.string.theme_effect_color_custom_label,
-                    look.watch { it.keyEffectCustomColor }, fallback = look.watch { it.accent },
-                    onChange = { update { t -> t.copy(keyEffectCustomColor = it) } },
+            item(visible = effectKind == KeyEffectKind.EMOJI) {
+                // Local state is the source of truth while typing: a field
+                // bound straight to the async theme write scrambles input when
+                // the DataStore emission echoes back mid-edit.
+                val storedParam = look.watch { it.keyEffectParam }
+                var emojiParam by remember(lookId, history.restores) {
+                    mutableStateOf(storedParam.orEmpty())
+                }
+                OutlinedTextField(
+                    value = emojiParam,
+                    onValueChange = { text ->
+                        val clipped = text.take(16)
+                        emojiParam = clipped
+                        update { t -> t.copy(keyEffectParam = clipped) }
+                    },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.theme_effect_emoji_field_label)) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
-            item(level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_effect_size_title,
-                    value = look.watch { it.keyEffectSize },
-                    range = EFFECT_SIZE_RANGE,
-                    display = { "%.1f×".format(it) },
-                ) { update { t -> t.copy(keyEffectSize = (it * 10).toInt() / 10f) } }
+            if (effectKind == KeyEffectKind.CUSTOM_IMAGE) {
+                effectImages.forEachIndexed { index, path ->
+                    item(key = path) {
+                        WmRow(
+                            title = stringResource(
+                                R.string.theme_effect_image_item_label,
+                                index + 1,
+                            ),
+                            leading = { ImageThumb(path) },
+                            swipeActions = listOf(
+                                deleteSwipeAction(stringResource(CommonR.string.common_remove)) {
+                                    update { t ->
+                                        File(path).delete()
+                                        t.copy(keyEffectImages = t.keyEffectImages.filterIndexed { i, _ -> i != index })
+                                    }
+                                },
+                            ),
+                            trailing = {
+                                IconButton(
+                                    onClick = {
+                                        update { t ->
+                                            File(path).delete()
+                                            t.copy(
+                                                keyEffectImages =
+                                                    t.keyEffectImages.filterIndexed { i, _ ->
+                                                        i != index
+                                                    },
+                                            )
+                                        }
+                                    },
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.Delete,
+                                        contentDescription =
+                                            stringResource(CommonR.string.common_remove),
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
+                item(visible = effectImages.size < MAX_EFFECT_IMAGES, waitsOnSetting = false) {
+                    OutlinedButton(
+                        onClick = {
+                            effectImagePicker.launch(
+                                PickVisualMediaRequest(
+                                    ActivityResultContracts.PickVisualMedia.ImageOnly,
+                                ),
+                            )
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) { Text(stringResource(R.string.theme_effect_image_add_action)) }
+                }
             }
-            item(level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_effect_speed_title,
-                    value = look.watch { it.keyEffectSpeed },
-                    range = EFFECT_SPEED_RANGE,
-                    display = { "%.1f×".format(it) },
-                ) { update { t -> t.copy(keyEffectSpeed = (it * 10).toInt() / 10f) } }
-            }
-            item(level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_effect_spread_title,
-                    value = look.watch { it.keyEffectSpread },
-                    range = EFFECT_SPREAD_RANGE,
-                    display = { "%d%%".format((it * 100).roundToInt()) },
-                ) { update { t -> t.copy(keyEffectSpread = (it * 20).toInt() / 20f) } }
-            }
-            item(level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_effect_gravity_title,
-                    value = look.watch { it.keyEffectGravity },
-                    range = EFFECT_GRAVITY_RANGE,
-                    display = { "%.1f×".format(it) },
-                    info = stringResource(R.string.theme_effect_gravity_body),
-                ) { update { t -> t.copy(keyEffectGravity = (it * 10).toInt() / 10f) } }
-            }
-            item(level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_effect_duration_title,
-                    value = look.watch { it.keyEffectDurationMs }.toFloat(),
-                    range = EFFECT_DURATION_RANGE.first.toFloat()..
-                        EFFECT_DURATION_RANGE.last.toFloat(),
-                    display = { "%d ms".format(it.roundToInt()) },
-                ) { ms ->
-                    update { t -> t.copy(keyEffectDurationMs = (ms / 50).roundToInt() * 50) }
+            if (effectKind != null) {
+                item(level = SettingLevel.ADVANCED) {
+                    SliderRow(
+                        R.string.theme_effect_intensity_title,
+                        value = look.watch { it.keyEffectIntensity },
+                        range = 0.4f..2.4f,
+                        display = { "%.1f×".format(it) },
+                    ) { update { t -> t.copy(keyEffectIntensity = (it * 10).toInt() / 10f) } }
+                }
+                item(level = SettingLevel.STANDARD) {
+                    val mode = look.watch { keyEffectColorMode(it.keyEffectColor) }
+                    val keyText = look.watch { it.keyText }
+                    val accent = look.watch { it.accent }
+                    val trail = look.watch { it.gestureTrailColor ?: it.accent }
+                    val customColour = look.watch { it.keyEffectCustomColor ?: it.accent }
+                    // A swatch per option, since every one of these is a colour and
+                    // the words for them ("Trail", "Accent") name where the colour
+                    // comes from rather than what it looks like on this theme.
+                    val colourDetail = mapOf(
+                        KeyEffectColorMode.NATURAL to
+                            ChoiceDetail(stringResource(R.string.theme_effect_color_natural_desc)),
+                        KeyEffectColorMode.KEY_TEXT to
+                            ChoiceDetail(stringResource(R.string.theme_effect_color_key_text_desc)) {
+                                Swatch(keyText)
+                            },
+                        KeyEffectColorMode.ACCENT to
+                            ChoiceDetail(stringResource(R.string.theme_effect_color_accent_desc)) {
+                                Swatch(accent)
+                            },
+                        KeyEffectColorMode.GESTURE_TRAIL to
+                            ChoiceDetail(stringResource(R.string.theme_effect_color_trail_desc)) {
+                                Swatch(trail)
+                            },
+                        KeyEffectColorMode.CUSTOM to
+                            ChoiceDetail(stringResource(R.string.theme_effect_color_custom_desc)) {
+                                Swatch(customColour)
+                            },
+                        KeyEffectColorMode.RANDOM to
+                            ChoiceDetail(stringResource(R.string.theme_effect_color_random_desc)),
+                    )
+                    ChoiceSetting(
+                        title = R.string.theme_effect_color_title,
+                        info = stringResource(R.string.theme_effect_color_body),
+                        detail = { colourDetail[it] },
+                        options = KeyEffectColorMode.entries.map { option ->
+                            option to when (option) {
+                                KeyEffectColorMode.NATURAL ->
+                                    stringResource(R.string.theme_effect_color_natural_label)
+                                KeyEffectColorMode.KEY_TEXT ->
+                                    stringResource(R.string.theme_effect_color_key_text_label)
+                                KeyEffectColorMode.ACCENT ->
+                                    stringResource(R.string.theme_effect_color_accent_label)
+                                KeyEffectColorMode.GESTURE_TRAIL ->
+                                    stringResource(R.string.theme_effect_color_trail_label)
+                                KeyEffectColorMode.CUSTOM ->
+                                    stringResource(R.string.theme_effect_color_custom_label)
+                                KeyEffectColorMode.RANDOM ->
+                                    stringResource(R.string.theme_effect_color_random_label)
+                            }
+                        },
+                        selected = mode,
+                    ) { picked -> update { t -> t.copy(keyEffectColor = picked.name) } }
+                }
+                item(visible = effectColourCustom, level = SettingLevel.ADVANCED) {
+                    NullableColorRow(
+                        R.string.theme_effect_color_custom_label,
+                        look.watch { it.keyEffectCustomColor }, fallback = look.watch { it.accent },
+                        onChange = { update { t -> t.copy(keyEffectCustomColor = it) } },
+                    )
+                }
+                item(level = SettingLevel.ADVANCED) {
+                    SliderRow(
+                        R.string.theme_effect_size_title,
+                        value = look.watch { it.keyEffectSize },
+                        range = EFFECT_SIZE_RANGE,
+                        display = { "%.1f×".format(it) },
+                    ) { update { t -> t.copy(keyEffectSize = (it * 10).toInt() / 10f) } }
+                }
+                item(level = SettingLevel.ADVANCED) {
+                    SliderRow(
+                        R.string.theme_effect_speed_title,
+                        value = look.watch { it.keyEffectSpeed },
+                        range = EFFECT_SPEED_RANGE,
+                        display = { "%.1f×".format(it) },
+                    ) { update { t -> t.copy(keyEffectSpeed = (it * 10).toInt() / 10f) } }
+                }
+                item(level = SettingLevel.ADVANCED) {
+                    SliderRow(
+                        R.string.theme_effect_spread_title,
+                        value = look.watch { it.keyEffectSpread },
+                        range = EFFECT_SPREAD_RANGE,
+                        display = { "%d%%".format((it * 100).roundToInt()) },
+                    ) { update { t -> t.copy(keyEffectSpread = (it * 20).toInt() / 20f) } }
+                }
+                item(level = SettingLevel.ADVANCED) {
+                    SliderRow(
+                        R.string.theme_effect_gravity_title,
+                        value = look.watch { it.keyEffectGravity },
+                        range = EFFECT_GRAVITY_RANGE,
+                        display = { "%.1f×".format(it) },
+                        info = stringResource(R.string.theme_effect_gravity_body),
+                    ) { update { t -> t.copy(keyEffectGravity = (it * 10).toInt() / 10f) } }
+                }
+                item(level = SettingLevel.ADVANCED) {
+                    SliderRow(
+                        R.string.theme_effect_duration_title,
+                        value = look.watch { it.keyEffectDurationMs }.toFloat(),
+                        range = EFFECT_DURATION_RANGE.first.toFloat()..
+                            EFFECT_DURATION_RANGE.last.toFloat(),
+                        display = { "%d ms".format(it.roundToInt()) },
+                    ) { ms ->
+                        update { t -> t.copy(keyEffectDurationMs = (ms / 50).roundToInt() * 50) }
+                    }
                 }
             }
         }
@@ -6673,7 +6805,8 @@ private fun ThemeEditorContent(
     // Either way the theme's effects can be let through it, which is the
     // second way out the note offers; once they are, it has nothing to say.
     val anyMotion = look.watch {
-        it.boardEffect != null || it.keyLighting != null || it.touchBloom != null || it.fontMotions.isNotEmpty()
+        it.boardEffect != null || it.keyLighting != null || it.touchBloom != null || it.fontMotions.isNotEmpty() ||
+            it.glideTrail?.let { g -> g.sparkles != null || g.liftBurst || g.ring != null || g.flow > 0f } == true
     }
     val motionHeld = settings.watch { it.reduceMotion }
     val effectsLetThrough = settings.watch { it.accessibility.themeEffectsWithReduceMotion }
@@ -7046,6 +7179,189 @@ private fun ThemeEditorContent(
         }
     }
 
+    // The glide trail's look: its colours, glow and sparkles, the rings round a
+    // touch, and whether a glide lights the keys it crosses. One group for all
+    // of it, since every row answers the same question: what a glide looks like.
+    val glideTrail = look.watch { it.glideTrail } ?: GlideTrailSpec()
+    val trailSolid = look.watch { it.gestureTrailColor ?: it.accent }
+    val trailAccent = look.watch { it.accent }
+    // A look put back to every default is dropped, so the theme reads as the
+    // plain one it was rather than carrying an empty block.
+    fun updateTrail(change: (GlideTrailSpec) -> GlideTrailSpec) = update { t ->
+        t.copy(glideTrail = change(t.glideTrail ?: GlideTrailSpec()).takeUnless { it == GlideTrailSpec() })
+    }
+    SettingsGroup(
+        stringResource(R.string.theme_glide_trail_section_title),
+        foldKey = "theme/glide_trail",
+        info = stringResource(R.string.theme_glide_trail_section_body),
+    ) {
+        item {
+            // One colour, a ready palette, or the user's own run, which is only
+            // a choice to show while it is what the theme has: it is made by
+            // editing a palette's colours below, not picked here.
+            val palette = TrailPalette.matching(glideTrail.colors)
+            val selected = when {
+                glideTrail.colors.isEmpty() -> TRAIL_ONE_COLOUR
+                palette != null -> palette.name
+                else -> TRAIL_OWN_COLOURS
+            }
+            val keys = listOf(TRAIL_ONE_COLOUR) + TrailPalette.entries.map { it.name } +
+                listOfNotNull(TRAIL_OWN_COLOURS.takeIf { selected == TRAIL_OWN_COLOURS })
+            ChoiceSetting(
+                title = R.string.theme_glide_trail_colors_title,
+                info = stringResource(R.string.theme_glide_trail_colors_body),
+                options = keys.map { key ->
+                    key to when (key) {
+                        TRAIL_ONE_COLOUR -> stringResource(R.string.theme_glide_trail_colors_one_label)
+                        TRAIL_OWN_COLOURS -> stringResource(R.string.theme_glide_trail_colors_own_label)
+                        else -> stringResource(trailPaletteLabel(TrailPalette.valueOf(key)))
+                    }
+                },
+                selected = selected,
+                detail = { key ->
+                    val tileColors = when (key) {
+                        TRAIL_ONE_COLOUR -> emptyList()
+                        TRAIL_OWN_COLOURS -> glideTrail.colors
+                        else -> TrailPalette.valueOf(key).colors
+                    }
+                    ChoiceDetail(
+                        leading = {
+                            TrailPickerTile(
+                                tileColors, trailSolid, glideTrail.glow, glideTrail.flow,
+                                trailSparkleKindOrNull(glideTrail.sparkles), swatchColors, swatchesMove,
+                            )
+                        },
+                    )
+                },
+            ) { key ->
+                when (key) {
+                    TRAIL_ONE_COLOUR -> updateTrail { it.copy(colors = emptyList()) }
+                    TRAIL_OWN_COLOURS -> Unit
+                    else -> updateTrail { it.copy(colors = TrailPalette.valueOf(key).colors) }
+                }
+            }
+        }
+        glideTrail.colors.forEachIndexed { slot, colour ->
+            item(level = SettingLevel.STANDARD) {
+                NullableColorRow(
+                    stringResource(R.string.theme_glide_trail_color_title, slot + 1),
+                    colour,
+                    fallback = trailSolid,
+                    // Clearing a colour takes it out of the run.
+                    onChange = { c ->
+                        updateTrail { spec ->
+                            val colors = spec.colors.toMutableList()
+                            if (slot < colors.size) {
+                                if (c == null) colors.removeAt(slot) else colors[slot] = c
+                            }
+                            spec.copy(colors = colors)
+                        }
+                    },
+                )
+            }
+        }
+        item(level = SettingLevel.STANDARD, visible = glideTrail.colors.size < MAX_TRAIL_COLORS, waitsOnSetting = false) {
+            OutlinedButton(
+                onClick = {
+                    updateTrail { spec ->
+                        // From one colour, the trail colour and the accent; after
+                        // that, the last colour again, ready to be changed.
+                        val colors = spec.colors.ifEmpty { listOf(trailSolid) }
+                        spec.copy(colors = colors + (if (spec.colors.isEmpty()) trailAccent else colors.last()))
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            ) { Text(stringResource(R.string.theme_glide_trail_add_color_action)) }
+        }
+        if (glideTrail.colors.size > 1) {
+            item {
+                SliderRow(
+                    R.string.theme_glide_trail_flow_title,
+                    value = glideTrail.flow,
+                    range = TRAIL_FLOW_RANGE,
+                    display = { "%.2f/s".format(it) },
+                    info = stringResource(R.string.theme_glide_trail_flow_body),
+                ) { v -> updateTrail { it.copy(flow = (v * 20).roundToInt() / 20f) } }
+            }
+        }
+        item {
+            SliderRow(
+                R.string.theme_glide_trail_glow_title,
+                value = glideTrail.glow,
+                range = TRAIL_GLOW_RANGE,
+                display = { "%d%%".format((it * 100).roundToInt()) },
+                info = stringResource(R.string.theme_glide_trail_glow_body),
+            ) { v -> updateTrail { it.copy(glow = (v * 20).roundToInt() / 20f) } }
+        }
+        item {
+            ChoiceSetting(
+                title = R.string.theme_glide_trail_sparkles_title,
+                info = stringResource(R.string.theme_glide_trail_sparkles_body),
+                options = listOf<TrailSparkleKind?>(null).plus(TrailSparkleKind.entries).map { kind ->
+                    kind to if (kind == null) stringResource(CommonR.string.common_none) else stringResource(trailSparkleLabel(kind))
+                },
+                selected = trailSparkleKindOrNull(glideTrail.sparkles),
+                detail = { kind ->
+                    kind?.let {
+                        ChoiceDetail(
+                            leading = {
+                                TrailPickerTile(
+                                    glideTrail.colors, trailSolid, glideTrail.glow, glideTrail.flow,
+                                    it, swatchColors, swatchesMove,
+                                )
+                            },
+                        )
+                    }
+                },
+            ) { kind -> updateTrail { it.copy(sparkles = kind?.name) } }
+        }
+        item {
+            ToggleSetting(
+                R.string.theme_glide_trail_lift_burst_title,
+                stringResource(R.string.theme_glide_trail_lift_burst_subtitle),
+                checked = glideTrail.liftBurst,
+            ) { on -> updateTrail { it.copy(liftBurst = on) } }
+        }
+        if (glideTrail.sparkles != null || glideTrail.liftBurst) {
+            item(level = SettingLevel.STANDARD) {
+                SliderRow(
+                    R.string.theme_glide_trail_sparkle_amount_title,
+                    value = glideTrail.sparkleAmount,
+                    range = TRAIL_SPARKLE_AMOUNT_RANGE,
+                    display = { "%.2f×".format(it) },
+                ) { v -> updateTrail { it.copy(sparkleAmount = (v * 20).roundToInt() / 20f) } }
+            }
+        }
+        item {
+            ChoiceSetting(
+                title = R.string.theme_glide_trail_ring_title,
+                info = stringResource(R.string.theme_glide_trail_ring_body),
+                options = listOf<TouchRingMode?>(null).plus(TouchRingMode.entries).map { mode ->
+                    mode to if (mode == null) stringResource(CommonR.string.common_none) else stringResource(touchRingLabel(mode))
+                },
+                selected = touchRingModeOrNull(glideTrail.ring),
+            ) { mode -> updateTrail { it.copy(ring = mode?.name) } }
+        }
+        if (glideTrail.ring != null) {
+            item(level = SettingLevel.STANDARD) {
+                SliderRow(
+                    R.string.theme_glide_trail_ring_size_title,
+                    value = glideTrail.ringSizeDp,
+                    range = TRAIL_RING_SIZE_RANGE,
+                    display = { "%d dp".format(it.roundToInt()) },
+                ) { v -> updateTrail { it.copy(ringSizeDp = (v / 4).roundToInt() * 4f) } }
+            }
+        }
+        item {
+            ToggleSetting(
+                R.string.theme_glide_trail_lights_keys_title,
+                stringResource(R.string.theme_glide_trail_lights_keys_subtitle),
+                checked = glideTrail.lightsKeys,
+                info = stringResource(R.string.theme_glide_trail_lights_keys_info),
+            ) { on -> updateTrail { it.copy(lightsKeys = on) } }
+        }
+    }
+
     val hasSkin = look.watch { it.keySkin != null }
     val skinLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -7077,7 +7393,7 @@ private fun ThemeEditorContent(
                 value = if (hasSkin) stringResource(R.string.theme_skin_loaded_label) else null,
             ) { skinLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
         }
-        item(visible = hasSkin) {
+        item(visible = hasSkin, waitsOnSetting = false) {
             OutlinedButton(
                 onClick = { update { t -> t.copy(keySkin = null) } },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -7525,21 +7841,36 @@ internal fun ThemeFontPickerDialog(
         script == null -> KeyboardFonts.googleFonts
         else -> KeyboardFonts.scriptFontChoices(script)?.fonts.orEmpty()
     }
-    // A font from a file, without leaving the editor for the Fonts screen
-    // (#1328): into the shared library, then picked here at once.
+    // Fonts from files, without leaving the editor for the Fonts screen
+    // (#1328): into the shared library, then the last one picked here at once.
+    // Several files at a time (#1582), in one coroutine so they go in one
+    // after another (an import stages into one fixed file) and the pick waits
+    // for the last of them. Only the first failure is said, so ten bad files
+    // are one message, not ten.
     val scope = rememberCoroutineScope()
-    val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val importFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.requireInputStream(uri).use {
-                        FontFile.import(it, FontStore.get(context), name = fontFileLabel(context, uri))
-                    }
-                }.getOrElse { FontImportResult.Failed(ContentR.string.core_content_font_error_read) }
+            var picked: String? = null
+            var failure: FontImportResult? = null
+            for (uri in uris) {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.requireInputStream(uri).use {
+                            FontFile.import(it, FontStore.get(context), name = fontFileLabel(context, uri))
+                        }
+                    }.getOrElse { FontImportResult.Failed(ContentR.string.core_content_font_error_read) }
+                }
+                if (result is FontImportResult.Imported) {
+                    picked = FontStore.fontIdFor(result.font.id)
+                } else if (failure == null) {
+                    failure = result
+                }
+                // The library is full: the files after this one would only say so again.
+                if (result == FontImportResult.TooManyFonts) break
             }
-            when (result) {
-                is FontImportResult.Imported -> onPick(FontStore.fontIdFor(result.font.id))
+            when (val result = failure) {
+                null, is FontImportResult.Imported -> Unit
                 is FontImportResult.NotAFont -> Toast.makeText(context, result.messageRes, Toast.LENGTH_LONG).show()
                 FontImportResult.TooManyFonts -> Toast.makeText(
                     context,
@@ -7552,11 +7883,25 @@ internal fun ThemeFontPickerDialog(
                     Toast.LENGTH_LONG,
                 ).show()
             }
+            picked?.let(onPick)
         }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        // Import sits by the title, not at the top of the list (#1582): the
+        // list opens scrolled to the font that is on, which is usually far
+        // down, and adding one more meant scrolling all the way back up.
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, modifier = Modifier.weight(1f))
+                IconButton(onClick = { importFont.launch(FONT_MIME_TYPES) }) {
+                    Icon(
+                        Icons.Outlined.Add,
+                        contentDescription = stringResource(R.string.fonts_import_files_action),
+                    )
+                }
+            }
+        },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 ThemeFontChoiceRow(
@@ -7564,11 +7909,6 @@ internal fun ThemeFontPickerDialog(
                     family = null,
                     selected = current == null,
                 ) { onPick(null) }
-                ThemeFontChoiceRow(
-                    label = stringResource(R.string.fonts_import_action),
-                    family = null,
-                    selected = false,
-                ) { importFont.launch(FONT_MIME_TYPES) }
                 for (font in installed) {
                     val id = FontStore.fontIdFor(font.id)
                     ThemeFontChoiceRow(
@@ -8130,7 +8470,7 @@ private fun KeyOverrideDialog(
     val theme = look.watch { it }
     var shapePickerOpen by rememberSaveable(id) { mutableStateOf(false) }
     val texturePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.PickVisualMedia()
+        PickPicture()
     ) { uri ->
         if (uri != null) {
             scope.launch(Dispatchers.IO) {
@@ -8405,7 +8745,7 @@ private fun KeyOverrideDialog(
                 label = stringResource(R.string.theme_key_override_bold_label),
             ) { bold -> onChange(override.copy(bold = bold)) }
             // Only on a glass theme: elsewhere there is no glass to opt into.
-            if (theme.frost != null) {
+            if (theme.frost?.enabled == true) {
                 ChoiceControl(
                     options = listOf(
                         null to stringResource(CommonR.string.common_auto),
@@ -9479,6 +9819,33 @@ private fun lightingColorModeLabel(value: KeyLightingColorMode): Int = when (val
     KeyLightingColorMode.PASTEL -> R.string.theme_lighting_color_mode_pastel_label
 }
 @StringRes
+/** The trail colour choices that are not a [TrailPalette]: one colour, and the user's own run. */
+private const val TRAIL_ONE_COLOUR = "one"
+private const val TRAIL_OWN_COLOURS = "own"
+
+private fun trailPaletteLabel(value: TrailPalette): Int = when (value) {
+    TrailPalette.RAINBOW -> R.string.theme_glide_trail_palette_rainbow_label
+    TrailPalette.NEON -> R.string.theme_glide_trail_palette_neon_label
+    TrailPalette.FIRE -> R.string.theme_glide_trail_palette_fire_label
+    TrailPalette.GALAXY -> R.string.theme_glide_trail_palette_galaxy_label
+    TrailPalette.PASTEL -> R.string.theme_glide_trail_palette_pastel_label
+    TrailPalette.OCEAN -> R.string.theme_glide_trail_palette_ocean_label
+}
+
+private fun trailSparkleLabel(value: TrailSparkleKind): Int = when (value) {
+    TrailSparkleKind.SPARKLES -> R.string.theme_glide_trail_sparkles_stars_label
+    TrailSparkleKind.SPARKS -> R.string.theme_glide_trail_sparkles_sparks_label
+    TrailSparkleKind.CONFETTI -> R.string.theme_glide_trail_sparkles_confetti_label
+    TrailSparkleKind.DUST -> R.string.theme_glide_trail_sparkles_dust_label
+    TrailSparkleKind.MIXED -> R.string.theme_glide_trail_sparkles_mixed_label
+}
+
+private fun touchRingLabel(value: TouchRingMode): Int = when (value) {
+    TouchRingMode.PRESS -> R.string.theme_glide_trail_ring_press_label
+    TouchRingMode.LIFT -> R.string.theme_glide_trail_ring_lift_label
+    TouchRingMode.BOTH -> R.string.theme_glide_trail_ring_both_label
+}
+
 private fun keyPressMotionLabel(value: KeyPressMotion): Int = when (value) {
     KeyPressMotion.SINK -> R.string.theme_touch_bloom_motion_sink_label
     KeyPressMotion.GROW -> R.string.theme_touch_bloom_motion_grow_label

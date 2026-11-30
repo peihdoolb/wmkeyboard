@@ -11,6 +11,7 @@
     <string name="ime_notes_new_tagged_action">New note tagged <xliff:g id="tag" example="Work">%1$s</xliff:g></string>
     <string name="ime_notes_filter_all">All</string>
     <string name="ime_notes_filter_pinned">Pinned</string>
+    <string name="ime_notes_filter_coming_up">Coming up</string>
     <string name="ime_notes_filter_archived">Archived</string>
     <string name="ime_notes_filter_trash">Trash</string>
     <!-- A filter chip with how many notes it holds, e.g. "Trash (3)". -->
@@ -30,6 +31,8 @@
     <string name="ime_notes_archived_badge">Archived</string>
     <string name="ime_notes_empty_all">No notes yet. Tap + to write one, or select text anywhere and tap Save as note.</string>
     <string name="ime_notes_empty_pinned">Pin a note to keep it at the top.</string>
+    <string name="ime_notes_empty_coming_up">No note has a deadline, a birthday or a timed plan ahead.</string>
+    <string name="ime_notes_coming_up_reading">Reading your notes for dates…</string>
     <!-- %1$s is a tag name. -->
     <string name="ime_notes_empty_tag">No notes tagged <xliff:g id="tag" example="Work">%1$s</xliff:g>.</string>
     <string name="ime_notes_empty_archived">Archived notes stay out of the way but still turn up in search.</string>
@@ -73,6 +76,7 @@
     <!-- The timeline layout's day labels. -->
     <string name="ime_notes_day_today">Today</string>
     <string name="ime_notes_day_yesterday">Yesterday</string>
+    <string name="ime_notes_day_tomorrow">Tomorrow</string>
     <string name="ime_notes_expand_desc">Make the note taller</string>
     <string name="ime_notes_collapse_desc">Back to keyboard height</string>
     <string name="ime_notes_title_hint">Title</string>
@@ -93,6 +97,10 @@
     <string name="ime_notes_md_heading_desc">Heading</string>
     <string name="ime_notes_md_quote_desc">Quote</string>
     <string name="ime_notes_md_code_desc">Code</string>
+    <string name="ime_notes_md_strike_desc">Strikethrough</string>
+    <string name="ime_notes_md_subheading_desc">Subheading</string>
+    <string name="ime_notes_md_divider_desc">Divider</string>
+    <string name="ime_notes_md_table_desc">Table</string>
     <string name="ime_notes_tag_row_desc">Tags</string>
     <string name="ime_notes_saved_toast">Saved to Notes</string>
     <string name="ime_notes_appended_toast">Added to your last note</string>
@@ -118,6 +126,7 @@
     <string name="ime_notes_assist_reminders_label">Coming up</string>
     <string name="ime_notes_assist_remind_chip">Remind me: %1$s · %2$s</string>
     <string name="ime_notes_assist_details_label">Key details</string>
+    <string name="ime_notes_assist_tags_label">Suggested tags</string>
     <string name="ime_notes_assist_related_label">Related</string>
     <string name="ime_notes_assist_deck_action">Make a study deck</string>
     <!-- #1453: Organise, the model rewriting a note under headings and lists, shown before it is kept. -->
@@ -139,5 +148,58 @@
         <item quantity="one">Study deck \"%2$s\" made with %1$d card. Find it in Vocabulary.</item>
         <item quantity="other">Study deck \"%2$s\" made with %1$d cards. Find it in Vocabulary.</item>
     </plurals>
+
+    <!-- The rich-text editor (#1586) -->
+    <string name="ime_notes_rich_undo_desc">Undo</string>
+    <string name="ime_notes_rich_redo_desc">Redo</string>
+    <string name="ime_notes_rich_format_desc">Format</string>
+    <string name="ime_notes_rich_underline_desc">Underline</string>
+    <string name="ime_notes_rich_color_desc">Text colour</string>
+    <string name="ime_notes_rich_highlight_desc">Highlight</string>
+    <string name="ime_notes_rich_add_desc">Add</string>
+    <string name="ime_notes_rich_back_desc">Back</string>
+    <string name="ime_notes_rich_title">Title</string>
+    <string name="ime_notes_rich_subtitle">Subtitle</string>
+    <string name="ime_notes_rich_body">Body</string>
+    <string name="ime_notes_rich_todos">To-dos</string>
+    <string name="ime_notes_rich_wavy">Wavy</string>
+    <string name="ime_notes_rich_dotted">Dotted</string>
+    <string name="ime_notes_rich_dashed">Dashed</string>
+    <string name="ime_notes_rich_double">Double</string>
+    <string name="ime_notes_rich_font_serif">Serif</string>
+    <string name="ime_notes_rich_font_mono">Monospace</string>
+    <string name="ime_notes_rich_font_hand">Handwriting</string>
+    <string name="ime_notes_rich_size_small">Small</string>
+    <string name="ime_notes_rich_size_large">Large</string>
+    <string name="ime_notes_rich_size_larger">Larger</string>
+    <string name="ime_notes_rich_size_huge">Huge</string>
+    <string name="ime_notes_rich_clear_desc">Clear formatting</string>
+    <string name="ime_notes_rich_no_colour">No colour</string>
+    <string name="ime_notes_rich_no_highlight">No highlight</string>
+    <string name="ime_notes_rich_colour_red">Red</string>
+    <string name="ime_notes_rich_colour_orange">Orange</string>
+    <string name="ime_notes_rich_colour_amber">Amber</string>
+    <string name="ime_notes_rich_colour_green">Green</string>
+    <string name="ime_notes_rich_colour_teal">Teal</string>
+    <string name="ime_notes_rich_colour_blue">Blue</string>
+    <string name="ime_notes_rich_colour_purple">Purple</string>
+    <string name="ime_notes_rich_colour_grey">Grey</string>
+    <string name="ime_notes_rich_colour_yellow">Yellow</string>
+    <string name="ime_notes_rich_colour_pink">Pink</string>
+    <string name="ime_notes_rich_photo">Photo</string>
+    <string name="ime_notes_rich_camera">Camera</string>
+    <string name="ime_notes_rich_drawing">Drawing</string>
+    <string name="ime_notes_rich_scan">Scan document</string>
+    <string name="ime_notes_rich_table_add_row">Add row</string>
+    <string name="ime_notes_rich_table_add_column">Add column</string>
+    <string name="ime_notes_rich_table_remove_row">Remove row</string>
+    <string name="ime_notes_rich_table_remove_column">Remove column</string>
+    <string name="ime_notes_rich_table_delete">Delete table</string>
+    <string name="ime_notes_rich_move_up">Move up</string>
+    <string name="ime_notes_rich_move_down">Move down</string>
+    <string name="ime_notes_rich_edit_markdown">Edit as Markdown</string>
+    <string name="ime_notes_rich_edit_rich">Edit as rich text</string>
+    <string name="ime_notes_fold_desc">Fold this section</string>
+    <string name="ime_notes_unfold_desc">Unfold this section</string>
 
 </resources>

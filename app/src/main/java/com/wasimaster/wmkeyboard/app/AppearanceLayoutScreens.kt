@@ -1,6 +1,7 @@
 package com.wasimaster.wmkeyboard.app
 
 import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
+import com.wasimaster.wmkeyboard.core.settings.ArrowRowHeightRange
 import com.wasimaster.wmkeyboard.core.settings.DefaultToolbarKeys
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -27,6 +28,7 @@ import com.wasimaster.wmkeyboard.core.settings.KeyLabelCase
 import com.wasimaster.wmkeyboard.core.settings.HintOffsetRange
 import com.wasimaster.wmkeyboard.core.settings.LabelOffsetRange
 import com.wasimaster.wmkeyboard.core.settings.ArrowKey
+import com.wasimaster.wmkeyboard.core.settings.SecondToolbarHeightRange
 import com.wasimaster.wmkeyboard.core.settings.SettingsDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -66,7 +68,7 @@ import com.wasimaster.wmkeyboard.core.settings.FieldButtonRange
 import com.wasimaster.wmkeyboard.core.settings.ToolHeightRange
 import com.wasimaster.wmkeyboard.core.settings.ToolWidthRange
 import com.wasimaster.wmkeyboard.core.settings.ToolbarHeightRange
-import com.wasimaster.wmkeyboard.core.settings.KeepToolsMinutesRange
+import com.wasimaster.wmkeyboard.core.settings.KeepToolsSecondsStops
 import com.wasimaster.wmkeyboard.core.settings.StatusIconSettings
 import com.wasimaster.wmkeyboard.core.settings.ToolbarPaddingRange
 import com.wasimaster.wmkeyboard.core.settings.stripToolboxSwipes
@@ -83,6 +85,8 @@ import com.wasimaster.wmkeyboard.ime.ui.gestureBarAtBottom
 import com.wasimaster.wmkeyboard.ime.ui.keyboardCanHideSystemKeyboardBar
 import com.wasimaster.wmkeyboard.core.settings.autoBottomPaddingDp
 import com.wasimaster.wmkeyboard.core.settings.KeyboardAlignment
+import com.wasimaster.wmkeyboard.core.settings.FloatingDockPress
+import com.wasimaster.wmkeyboard.core.settings.SplitHalfWidthRange
 import com.wasimaster.wmkeyboard.core.settings.FloatingHandlePosition
 import com.wasimaster.wmkeyboard.core.settings.floatingFor
 import com.wasimaster.wmkeyboard.core.settings.oneHandedLayoutChoices
@@ -107,6 +111,7 @@ import com.wasimaster.wmkeyboard.core.settings.ActionOnlyTools
 import com.wasimaster.wmkeyboard.core.settings.ToolboxLayout
 import com.wasimaster.wmkeyboard.core.settings.ToolboxSort
 import com.wasimaster.wmkeyboard.core.settings.ToolboxPageSizeRange
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -413,7 +418,7 @@ internal fun AppearanceKeysSettings(
         // Drawn only once something has actually moved. Theme, font and icons
         // are excluded: they lead to their own screens and are not what "reset
         // the sliders" means. The toolbar and toolbox pages reset themselves.
-        item(visible = appearanceMoved, level = SettingLevel.STANDARD) {
+        item(visible = appearanceMoved, level = SettingLevel.STANDARD, waitsOnSetting = false) {
             ActionRow(
                 title = R.string.appearance_reset_title,
                 subtitle = stringResource(R.string.appearance_reset_subtitle),
@@ -826,15 +831,24 @@ internal fun AppearanceToolbarSettings(
         }
         item(visible = keepTools) {
             val minutesFormat = stringResource(R.string.values_minutes)
+            val secondsFormat = stringResource(R.string.values_seconds)
+            // The stops by index: 10 to 50 seconds, then every minute to an hour.
+            val stopAt = { index: Float -> KeepToolsSecondsStops[index.roundToInt().coerceIn(KeepToolsSecondsStops.indices)] }
+            val indexOf = { seconds: Int -> KeepToolsSecondsStops.indices.minBy { abs(KeepToolsSecondsStops[it] - seconds) }.toFloat() }
             SliderSetting(
                 R.string.appearance_toolbar_keep_tools_minutes_title,
                 subtitle = stringResource(R.string.appearance_toolbar_keep_tools_minutes_subtitle),
-                value = settings.watch { it.toolbarBehavior.keepToolsMinutes }.toFloat(),
-                range = KeepToolsMinutesRange.first.toFloat()..KeepToolsMinutesRange.last.toFloat(),
-                display = { minutesFormat.format(it.roundToInt()) },
-                default = SettingsDefaults.toolbarBehavior.keepToolsMinutes.toFloat(),
+                value = indexOf(settings.watch { it.toolbarBehavior.keepToolsSeconds }),
+                range = 0f..KeepToolsSecondsStops.lastIndex.toFloat(),
+                display = { index ->
+                    val seconds = stopAt(index)
+                    if (seconds < 60) secondsFormat.format(seconds) else minutesFormat.format(seconds / 60)
+                },
+                // Seconds, then minutes: a bare number cannot say which.
+                typed = false,
+                default = indexOf(SettingsDefaults.toolbarBehavior.keepToolsSeconds),
                 info = stringResource(R.string.appearance_toolbar_keep_tools_minutes_info),
-            ) { scope.launch { repository.setKeepToolsMinutes(it.roundToInt()) } }
+            ) { index -> scope.launch { repository.setKeepToolsSeconds(stopAt(index)) } }
         }
         if (toolbarOn) item {
             ToggleSetting(
@@ -1069,7 +1083,7 @@ internal fun AppearanceToolbarSettings(
         }
         // Drawn only once something has actually moved, like the group reset on
         // Layout & size. Which tools are pinned is not a slider and stays.
-        item(visible = toolbarMoved, level = SettingLevel.STANDARD) {
+        item(visible = toolbarMoved, level = SettingLevel.STANDARD, waitsOnSetting = false) {
             ActionRow(
                 title = R.string.appearance_toolbar_reset_title,
                 subtitle = stringResource(R.string.appearance_toolbar_reset_subtitle),
@@ -1152,6 +1166,20 @@ internal fun AppearanceToolbarSettings(
                 onDelete = { tool -> scope.launch { repository.setSecondToolbarTools(tools - tool) } },
                 keepLast = false,
             )
+        }
+        // Its own height (#1545), the toolbar's until moved off the stop.
+        item(visible = secondOn) {
+            val dpFormat = stringResource(R.string.typing_value_dp)
+            val sameAsToolbar = stringResource(R.string.appearance_second_toolbar_height_same_label)
+            SliderSetting(
+                R.string.appearance_second_toolbar_height_title,
+                subtitle = stringResource(R.string.appearance_second_toolbar_height_subtitle),
+                value = settings.watch { it.toolbarBehavior.secondRowHeightDp }.toFloat(),
+                range = 0f..SecondToolbarHeightRange.last.toFloat(),
+                display = { if (it < SecondToolbarHeightRange.first) sameAsToolbar else dpFormat.format(it.roundToInt()) },
+                info = stringResource(R.string.appearance_second_toolbar_height_info),
+                default = SettingsDefaults.toolbarBehavior.secondRowHeightDp.toFloat(),
+            ) { scope.launch { repository.setSecondToolbarHeightDp(it.roundToInt()) } }
         }
     }
 }
@@ -1394,7 +1422,7 @@ internal fun AppearanceToolboxSettings(
         // The grid's own order. "Reset pinned tools" restored the bar and
         // nothing restored the grid, so a bad drag session there had no way
         // back. Drawn only once the order has actually been changed.
-        item(visible = orderMoved, level = SettingLevel.STANDARD) {
+        item(visible = orderMoved, level = SettingLevel.STANDARD, waitsOnSetting = false) {
             ActionRow(
                 title = R.string.appearance_reset_toolbox_order_title,
                 subtitle = stringResource(R.string.appearance_reset_toolbox_order_subtitle),
@@ -1553,7 +1581,7 @@ internal fun AppearanceToolboxSettings(
         item(level = SettingLevel.STANDARD) { ToolboxHoldRow(repository, settings) }
         // Drawn only once something has actually moved, like the group reset on
         // Layout & size. The order of the tools has its own reset above.
-        item(visible = toolboxMoved, level = SettingLevel.STANDARD) {
+        item(visible = toolboxMoved, level = SettingLevel.STANDARD, waitsOnSetting = false) {
             ActionRow(
                 title = R.string.appearance_toolbox_reset_title,
                 subtitle = stringResource(R.string.appearance_toolbox_reset_subtitle),
@@ -1963,6 +1991,20 @@ internal fun LayoutArrowRowSettings(
                 info = stringResource(R.string.layout_arrow_row_on_top_info),
                 default = SettingsDefaults.layoutBehavior.arrowRowOnTop,
             ) { scope.launch { repository.setArrowRowOnTop(it) } }
+        }
+        // Its own height (#1545), the number row's until moved off the stop.
+        item(visible = arrowRow, level = SettingLevel.STANDARD) {
+            val dpFormat = stringResource(R.string.typing_value_dp)
+            val sameAsNumbers = stringResource(R.string.layout_arrow_row_height_same_label)
+            SliderSetting(
+                R.string.layout_arrow_row_height_title,
+                subtitle = stringResource(R.string.layout_arrow_row_height_subtitle),
+                value = settings.watch { it.layoutBehavior.arrowRowHeightDp }.toFloat(),
+                range = 0f..ArrowRowHeightRange.last.toFloat(),
+                display = { if (it < ArrowRowHeightRange.first) sameAsNumbers else dpFormat.format(it.roundToInt()) },
+                info = stringResource(R.string.layout_arrow_row_height_info),
+                default = SettingsDefaults.layoutBehavior.arrowRowHeightDp.toFloat(),
+            ) { scope.launch { repository.setArrowRowHeightDp(it.roundToInt()) } }
         }
         item(visible = arrowRow, level = SettingLevel.STANDARD) {
             NavRow(
@@ -2635,7 +2677,7 @@ internal fun LayoutSizeSettings(
         // Drawn only once something in the group has actually moved, like the
         // per-row reset controls: on an untouched screen it would be a button
         // that does nothing.
-        item(visible = sizingMoved, level = SettingLevel.STANDARD) {
+        item(visible = sizingMoved, level = SettingLevel.STANDARD, waitsOnSetting = false) {
             ActionRow(
                 title = R.string.layout_reset_sizing_title,
                 subtitle = stringResource(R.string.layout_reset_sizing_subtitle),
@@ -3070,6 +3112,28 @@ internal fun LayoutOneHandedSettings(
             ) { scope.launch { repository.setSplitGapPercent(it.toInt()) } }
         }
         item(visible = split, level = SettingLevel.ADVANCED) {
+            SliderSetting(
+                R.string.layout_split_left_width_title,
+                subtitle = stringResource(R.string.layout_split_left_width_subtitle),
+                value = settings.watch { it.layoutBehavior.splitHalves.leftWidthPercent }.toFloat(),
+                range = SplitHalfWidthRange.first.toFloat()..SplitHalfWidthRange.last.toFloat(),
+                display = { percentFormat.format(it.toInt()) },
+                info = stringResource(R.string.layout_split_half_width_info),
+                default = SettingsDefaults.layoutBehavior.splitHalves.leftWidthPercent.toFloat(),
+            ) { scope.launch { repository.setSplitLeftWidth(it.toInt()) } }
+        }
+        item(visible = split, level = SettingLevel.ADVANCED) {
+            SliderSetting(
+                R.string.layout_split_right_width_title,
+                subtitle = stringResource(R.string.layout_split_right_width_subtitle),
+                value = settings.watch { it.layoutBehavior.splitHalves.rightWidthPercent }.toFloat(),
+                range = SplitHalfWidthRange.first.toFloat()..SplitHalfWidthRange.last.toFloat(),
+                display = { percentFormat.format(it.toInt()) },
+                info = stringResource(R.string.layout_split_half_width_info),
+                default = SettingsDefaults.layoutBehavior.splitHalves.rightWidthPercent.toFloat(),
+            ) { scope.launch { repository.setSplitRightWidth(it.toInt()) } }
+        }
+        item(visible = split, level = SettingLevel.ADVANCED) {
             ToggleSetting(
                 R.string.layout_split_spacebar_title,
                 stringResource(R.string.layout_split_spacebar_subtitle),
@@ -3141,6 +3205,29 @@ internal fun LayoutOneHandedSettings(
             ) { scope.launch { repository.setFloatingHandle(it) } }
         }
         item(visible = floating, level = SettingLevel.ADVANCED) {
+            ChoiceSetting(
+                title = R.string.layout_floating_dock_title,
+                subtitle = stringResource(R.string.layout_floating_dock_subtitle),
+                options = listOf(
+                    FloatingDockPress.TAP to stringResource(R.string.layout_floating_dock_tap_label),
+                    FloatingDockPress.TAP_TWICE to stringResource(R.string.layout_floating_dock_tap_twice_label),
+                    FloatingDockPress.HOLD to stringResource(R.string.layout_floating_dock_hold_label),
+                ),
+                selected = settings.watch { it.layoutBehavior.floatingDockPress },
+                default = SettingsDefaults.layoutBehavior.floatingDockPress,
+                info = stringResource(R.string.layout_floating_dock_info),
+            ) { scope.launch { repository.setFloatingDockPress(it) } }
+        }
+        item(visible = floating && split, level = SettingLevel.ADVANCED) {
+            ToggleSetting(
+                R.string.layout_floating_halves_title,
+                stringResource(R.string.layout_floating_halves_subtitle),
+                settings.watch { it.layoutBehavior.splitHalves.floatApart },
+                info = stringResource(R.string.layout_floating_halves_info),
+                default = SettingsDefaults.layoutBehavior.splitHalves.floatApart,
+            ) { scope.launch { repository.setSplitFloatApart(it) } }
+        }
+        item(visible = floating, level = SettingLevel.ADVANCED) {
             SliderSetting(
                 R.string.layout_floating_width_title,
                 subtitle = stringResource(R.string.layout_floating_width_subtitle),
@@ -3167,7 +3254,8 @@ internal fun LayoutOneHandedSettings(
                 s.floatingWidthDp != SettingsDefaults.floatingWidthDp ||
                     s.floatingHeightScale != SettingsDefaults.floatingHeightScale ||
                     s.floatingXFraction != SettingsDefaults.floatingXFraction ||
-                    s.floatingYFraction != SettingsDefaults.floatingYFraction
+                    s.floatingYFraction != SettingsDefaults.floatingYFraction ||
+                    s.layoutBehavior.splitHalves.place != null
             }
             if (movedFloating) {
                 ActionRow(

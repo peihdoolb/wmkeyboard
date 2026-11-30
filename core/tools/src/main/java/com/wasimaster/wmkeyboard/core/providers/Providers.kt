@@ -217,6 +217,25 @@ data class CredentialSpec(
 
         /** The [ProviderCredential.extra] key a [secret] is kept under. */
         const val SECRET = "secret"
+
+        /**
+         * The [ProviderCredential.extra] keys an AI row's own sampling is kept
+         * under (Telegram 13475), as typed; absent for the service's default.
+         * See [samplingValue].
+         */
+        const val TEMPERATURE = "temperature"
+        const val TOP_P = "top_p"
+
+        /** The highest temperature a row may ask for: what OpenAI and Gemini take. */
+        const val MAX_TEMPERATURE = 2.0
+
+        /**
+         * [extra]'s [key] as a sampling value: a number from 0 to [max], or
+         * null for the service's own default. A comma counts as the decimal
+         * point, as many keyboards type it.
+         */
+        fun samplingValue(extra: Map<String, String>, key: String, max: Double): Double? =
+            extra[key]?.trim()?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 && it <= max }
     }
 }
 
@@ -410,6 +429,17 @@ object ProviderTypes {
         "lingva", setOf(ProviderTool.TRANSLATE),
         R.string.core_tools_provider_lingva, R.string.core_tools_provider_lingva_desc,
         CredentialSpec(url = Need.REQUIRED), multiInstance = true, freeSoftware = true,
+    )
+    /**
+     * WM Translate, the family's translation app, when it is installed: the
+     * text goes to it and its own providers answer, with its glossaries and
+     * its guard on personal details ([SiblingTranslate]). An online kind on
+     * purpose, so it never joins a saved list by itself; without the app
+     * installed it does not answer and the next row is asked.
+     */
+    val WM_TRANSLATE = ProviderType(
+        "wmtranslate", setOf(ProviderTool.TRANSLATE),
+        R.string.core_tools_provider_wmtranslate, R.string.core_tools_provider_wmtranslate_desc,
     )
     val TRANSLITE = ProviderType(
         "translite", setOf(ProviderTool.TRANSLATE),
@@ -840,6 +870,18 @@ object ProviderTypes {
         CredentialSpec(key = Need.OPTIONAL, url = Need.REQUIRED, model = true, path = true), multiInstance = true, selfHosted = true,
     )
 
+    /**
+     * Google's Gemini 3.5 Transcribe (`GeminiTranscribe`): smart transcription
+     * that takes out filler words and spoken corrections, and edits what was
+     * just dictated when told to. The model field picks a whole clip at a
+     * time (blank, `gemini-3.5-transcribe`) or the words as they are said
+     * (`gemini-3.5-transcribe-live`). Borrows the AI tool's Gemini key.
+     */
+    val GEMINI_TRANSCRIBE = ProviderType(
+        "gemini_transcribe", VOICE, R.string.core_tools_provider_gemini_transcribe, R.string.core_tools_provider_gemini_transcribe_desc,
+        CredentialSpec(key = Need.OPTIONAL, model = true), keyFrom = "gemini",
+    )
+
     // ---- Grammar.
 
     private val GRAMMAR = setOf(ProviderTool.GRAMMAR)
@@ -1041,6 +1083,7 @@ object ProviderTypes {
             QWEN3.id to "qwen3",
             VOSK.id to "vosk",
             TRANSCRIPTION_SERVER.id to ENGINE_SERVER,
+            GEMINI_TRANSCRIBE.id to ENGINE_GEMINI,
             // A plugin's voice row is asked the way a server is: the clip,
             // whole, after the user stops ([TranscriptionClient]). After the
             // server, so the server is what "server" means to voiceType.
@@ -1051,13 +1094,16 @@ object ProviderTypes {
     const val ENGINE_SYSTEM = "system"
     const val ENGINE_SERVER = "server"
 
+    /** Gemini 3.5 Transcribe, the voice list's [GEMINI_TRANSCRIBE] row. */
+    const val ENGINE_GEMINI = "gemini"
+
     /** The voice type that runs [engine], or null for an engine id this build does not know. */
     fun voiceType(engine: String): ProviderType? =
         VOICE_ENGINES.entries.firstOrNull { it.value == engine }?.key?.let(::of)
 
     val all: List<ProviderType> = listOf(
         KLIPY, GIPHY, COMMONS, GIFCITIES, OFFLINE_GIFS, STICKER_PACKS,
-        ML_KIT, BERGAMOT, NLLB, TRANSLATE_SERVER, DEEPL, LIBRETRANSLATE, MOZHI, SIMPLYTRANSLATE, LINGVA, TRANSLITE, GOOGLE_TRANSLATE,
+        ML_KIT, BERGAMOT, NLLB, TRANSLATE_SERVER, DEEPL, LIBRETRANSLATE, MOZHI, SIMPLYTRANSLATE, LINGVA, TRANSLITE, GOOGLE_TRANSLATE, WM_TRANSLATE,
         VOCAB_PACKS, WIKTIONARY, WIKTIONARY_REST, DICTIONARY_API, OFFLINE_WIKTIONARY, OFFLINE_WORDNET, OFFLINE_BENGALI, OFFLINE_LANGUAGES,
         IMPORTED_DICTIONARIES, URBAN_DICTIONARY,
         DATAMUSE, SIMILAR_WORDS,
@@ -1068,7 +1114,7 @@ object ProviderTypes {
         OCR_ON_DEVICE, OCR_ML_KIT, OCR_TESSERACT, VISION_OCR, RENS,
         ANTHROPIC, OPENAI, GEMINI, XAI, DEEPSEEK, BRAVE_ANSWERS, PRIVATEMODE, OLLAMA, LM_STUDIO, OPENAI_COMPATIBLE, ON_DEVICE_AI,
         SYSTEM_RECOGNIZER, WHISTLE, WHISPER, ASR4ALL, PARAKEET, MOONSHINE, SHERPA, OMNILINGUAL, QWEN3, VOSK,
-        TRANSCRIPTION_SERVER,
+        TRANSCRIPTION_SERVER, GEMINI_TRANSCRIBE,
         HARPER, LANGUAGETOOL,
         ON_DEVICE_IMAGE, POLLINATIONS, AI_HORDE, OPENAI_IMAGE, GEMINI_IMAGE, XAI_IMAGE, STABILITY, BFL, RECRAFT,
         REPLICATE, FAL, TOGETHER, HUGGING_FACE, CLOUDFLARE_AI, AUTOMATIC1111, COMFYUI, OPENAI_COMPATIBLE_IMAGE,

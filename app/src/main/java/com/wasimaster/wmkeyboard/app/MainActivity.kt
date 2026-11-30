@@ -715,21 +715,26 @@ internal data class PendingNav(
 )
 
 @Composable
-internal fun AppTheme(settings: KeyboardSettings, content: @Composable () -> Unit) =
+internal fun AppTheme(settings: KeyboardSettings, content: @Composable () -> Unit) {
+    SideEffect { PicturePicks.withApps = settings.appUi.pickPicturesWithApps }
     AppTheme(settings.themeMode, settings.dynamicColor, settings.icons, content)
+}
 
 /**
  * [AppTheme] for the settings activity, which holds its settings live: only a
  * write to one of the three things the theme is made of reaches it.
  */
 @Composable
-internal fun AppTheme(settings: LiveSettings, content: @Composable () -> Unit) =
+internal fun AppTheme(settings: LiveSettings, content: @Composable () -> Unit) {
+    val withApps = settings.watch { it.appUi.pickPicturesWithApps }
+    SideEffect { PicturePicks.withApps = withApps }
     AppTheme(
         settings.watch { it.themeMode },
         settings.watch { it.dynamicColor },
         settings.watch { it.icons },
         content,
     )
+}
 
 @Composable
 private fun AppTheme(
@@ -957,6 +962,8 @@ private fun SettingsNavHost(
             LocalSettingsCrumbTrail provides crumbs,
             LocalAdvancedFolds provides folds,
             LocalSettingsDepth provides depthControl,
+            // The quick buttons every top bar carries (#1579).
+            LocalTopBarButtons provides settings.watch { it.appUi.topBarButtons },
             LocalHelpPictures provides helpPictures,
             LocalExtensions provides extensionsOn,
             LocalTwoPane provides twoPane,
@@ -1659,6 +1666,15 @@ private fun SettingsNavGraph(
                 CustomButtonsScreen(repository, settings, onNavigate = { navController.navigate(it) })
             }
         }
+        composable(APP_SHORTCUTS_ROUTE) {
+            SettingsScreen(
+                stringResource(R.string.app_shortcuts_title),
+                { navController.popBackStack() },
+                route = APP_SHORTCUTS_ROUTE,
+            ) {
+                AppShortcutsScreen()
+            }
+        }
         composable(LauncherAppIcons.ROUTE) {
             SettingsScreen(
                 stringResource(R.string.launcherappicons_title),
@@ -1707,6 +1723,16 @@ private fun SettingsNavGraph(
                 com.wasimaster.wmkeyboard.app.send.SendHistoryScreen(repository, settings)
             }
         }
+        composable("files/servers") {
+            SettingsScreen(
+                stringResource(R.string.files_servers_title),
+                { navController.popBackStack() },
+                route = "files/servers",
+                subtitle = stringResource(R.string.files_servers_subtitle),
+            ) {
+                FilesServersScreen(repository, settings)
+            }
+        }
         composable("cliprules") {
             SettingsScreen(
                 stringResource(R.string.clipboard_copy_rules_title),
@@ -1715,6 +1741,16 @@ private fun SettingsNavGraph(
                 subtitle = stringResource(R.string.copy_rules_info),
             ) {
                 CopyRuleSettings(repository, settings)
+            }
+        }
+        composable("clipdetects") {
+            SettingsScreen(
+                stringResource(R.string.clipboard_detects_title),
+                { navController.popBackStack() },
+                route = "clipdetects",
+                subtitle = stringResource(R.string.clip_detects_info),
+            ) {
+                ClipDetectSettings(repository, settings)
             }
         }
         composable("phoneformats") {
@@ -2155,12 +2191,22 @@ private fun SettingsNavGraph(
             // A timer's or the stopwatch's notification opens its own section.
             val tab = (LocalContext.current as? android.app.Activity)?.intent
                 ?.getStringExtra(com.wasimaster.wmkeyboard.core.clock.ClockNotifications.EXTRA_TAB)
-            SettingsScreen(stringResource(R.string.clock_title), { navController.popBackStack() }, route = "clock") {
+            SettingsScreen(
+                stringResource(R.string.clock_title),
+                { navController.popBackStack() },
+                route = "clock",
+                actions = { ToolTuckButton(ToolbarTool.CLOCK, "clock") },
+            ) {
                 ClockScreen(tab) { route -> navController.navigate(route) }
             }
         }
         composable("notes") {
-            SettingsScreen(stringResource(R.string.notes_title), { navController.popBackStack() }, route = "notes") {
+            SettingsScreen(
+                stringResource(R.string.notes_title),
+                { navController.popBackStack() },
+                route = "notes",
+                actions = { ToolTuckButton(ToolbarTool.NOTES, "notes") },
+            ) {
                 NotesListScreen(repository, settings) { route -> navController.navigate(route) }
             }
         }
@@ -2180,6 +2226,24 @@ private fun SettingsNavGraph(
                 ) { navController.popBackStack() }
             }
         }
+        // The keyboard's rich editor sends a note here to add a picture (#1586).
+        composable("notes/edit/{noteId}/add/{kind}") { backStackEntry ->
+            val noteId = backStackEntry.arguments?.getString("noteId")?.toLongOrNull() ?: 0L
+            val kind = backStackEntry.arguments?.getString("kind")
+            SettingsScreen(
+                stringResource(if (noteId == 0L) R.string.notes_new_title else R.string.notes_edit_title),
+                { navController.popBackStack() },
+                route = noteEditRoute(noteId),
+            ) {
+                NoteEditorScreen(
+                    settings,
+                    noteId,
+                    onOpenNote = { other -> navController.navigate(noteEditRoute(other)) },
+                    onNavigate = { route -> navController.navigate(route) },
+                    startAdd = kind,
+                ) { navController.popBackStack() }
+            }
+        }
         composable("notes/tags") {
             SettingsScreen(stringResource(R.string.notes_tags_title), { navController.popBackStack() }, route = "notes/tags") {
                 NoteTagsScreen(settings)
@@ -2191,7 +2255,12 @@ private fun SettingsNavGraph(
             }
         }
         composable(TODO_ROUTE) {
-            SettingsScreen(stringResource(R.string.todo_title), { navController.popBackStack() }, route = TODO_ROUTE) {
+            SettingsScreen(
+                stringResource(R.string.todo_title),
+                { navController.popBackStack() },
+                route = TODO_ROUTE,
+                actions = { ToolTuckButton(ToolbarTool.TODO, TODO_ROUTE) },
+            ) {
                 TodoListScreen(repository, settings)
             }
         }
@@ -2628,6 +2697,35 @@ private fun SettingsNavGraph(
                 route = "emoji/mixes",
             ) {
                 EmojiMixSettings(repository, settings)
+            }
+        }
+        composable("dynamic_stickers") {
+            SettingsScreen(
+                stringResource(R.string.dynsticker_screen_title),
+                { navController.popBackStack() },
+                route = "dynamic_stickers",
+            ) {
+                DynamicStickersScreen(repository, settings) { navController.navigate(it) }
+            }
+        }
+        composable("dynamic_sticker_pack/{packId}") { backStackEntry ->
+            val packId = backStackEntry.arguments?.getString("packId").orEmpty()
+            SettingsScreen(
+                stringResource(R.string.dynsticker_pack_screen_title),
+                { navController.popBackStack() },
+                route = com.wasimaster.wmkeyboard.ime.dynstickers.DynRoutes.pack(packId),
+            ) {
+                DynamicStickerPackScreen(packId, onNavigate = { navController.navigate(it) }) { navController.popBackStack() }
+            }
+        }
+        composable("dynamic_sticker_builder/{template}") { backStackEntry ->
+            val template = backStackEntry.arguments?.getString("template").orEmpty()
+            SettingsScreen(
+                stringResource(R.string.dynsticker_builder_title),
+                { navController.popBackStack() },
+                route = com.wasimaster.wmkeyboard.ime.dynstickers.DynRoutes.builder(template),
+            ) {
+                DynamicStickerBuilderScreen(template, onNavigate = { navController.navigate(it) }) { navController.popBackStack() }
             }
         }
         composable("kaomoji") {
@@ -3269,6 +3367,16 @@ private fun SettingsNavGraph(
                 )
             }
         }
+        composable(TOP_BAR_ROUTE) {
+            SettingsScreen(
+                stringResource(R.string.top_bar_screen_title),
+                { navController.popBackStack() },
+                route = TOP_BAR_ROUTE,
+                subtitle = stringResource(R.string.top_bar_screen_subtitle),
+            ) {
+                TopBarButtonsSettings(repository, settings)
+            }
+        }
         composable("egg_game") {
             // The screen behind seven taps on the version row. Deliberately
             // absent from the search index and the launcher shortcuts — a
@@ -3464,9 +3572,10 @@ private fun HomeScreen(
     // inside it, so it is centred rather than hung off the bar's left edge.
     // Once there is nothing to set up, the card saying so would be a whole
     // card spent on good news — it becomes a line under the heading instead.
+    val shortName = remember(context, LauncherName.changes) { LauncherName.isShort(context) }
     Box {
         WmScreen(
-            title = stringResource(R.string.app_name),
+            title = stringResource(if (shortName) R.string.app_name_short else R.string.app_name),
             route = "home",
             centerTitle = true,
             subtitle = if (setup.ready) stringResource(R.string.home_active_subtitle) else null,
@@ -3859,7 +3968,7 @@ internal fun AdvancedSettings(onNavigate: (String) -> Unit) {
             ) { onNavigate("datasaver") }
         }
         // Only the F-Droid build reads the server settings, so only it links them.
-        item(visible = BuildConfig.ENABLE_FDROID) {
+        item(visible = BuildConfig.ENABLE_FDROID, waitsOnSetting = false) {
             NavRow(R.string.servers_title, stringResource(R.string.servers_subtitle), route = "servers") {
                 onNavigate("servers")
             }
@@ -3960,6 +4069,7 @@ private fun AnimatedVisibilityScope.SettingsScreen(
     subtitle: String? = null,
     subtitleInBar: Boolean = false,
     subtitleMaxLines: Int = 1,
+    actions: @Composable RowScope.() -> Unit = {},
     /** Held under the bar while the body scrolls; see [WmScreen]'s own. */
     pinned: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
@@ -3985,6 +4095,7 @@ private fun AnimatedVisibilityScope.SettingsScreen(
         subtitleInBar = subtitleInBar,
         subtitleMaxLines = subtitleMaxLines,
         anim = this,
+        actions = actions,
         pinned = pinned,
     ) {
         // The one place every settings destination passes through, and it
@@ -4083,6 +4194,13 @@ internal class SettingsGroupScope {
      * row whose permission is already granted (#1112). Show switched-off
      * settings leaves it hidden instead of greying it in, since there is no
      * setting that would ever bring it back.
+     *
+     * Always false, then, for a row [visible] hides because this build or
+     * this version of Android cannot have it, or because the list entry its
+     * body reads is not there: such a body is not safe to compose at all, and
+     * greying it in ended the app (#1608). Where a row hides for both
+     * reasons, pass the part that is not a setting:
+     * `item(visible = on && possible, waitsOnSetting = possible)`.
      */
     fun item(
         visible: Boolean,
@@ -4149,6 +4267,12 @@ internal fun SettingsGroup(
      * drawn open regardless of what is remembered.
      */
     foldKey: String? = null,
+    /**
+     * A fold that starts open and remembers being closed instead: for an
+     * editor's sections, where the one being worked in should be there on
+     * arrival and the others can be put away. Ignored without [foldKey].
+     */
+    foldOpenByDefault: Boolean = false,
     /** The section's explanation, behind the heading's "?" — see [SectionHeader]. */
     info: String? = null,
     /**
@@ -4225,7 +4349,14 @@ internal fun SettingsGroup(
             scope.items.map { entry ->
                 if (!tucked(entry)) return@map entry
                 val revealedAt = maxOf(entry.level, level)
-                SettingsGroupScope.Entry(entry.visible, entry.conditional, entry.key, entry.level, entry.weight) {
+                SettingsGroupScope.Entry(
+                    entry.visible,
+                    entry.conditional,
+                    entry.key,
+                    entry.level,
+                    entry.weight,
+                    entry.waitsOnSetting,
+                ) {
                     CompositionLocalProvider(LocalRevealedLevel provides revealedAt, entry.content)
                 }
             }
@@ -4257,6 +4388,7 @@ internal fun SettingsGroup(
                             key = null,
                             level = entry.level,
                             weight = entry.weight,
+                            waitsOnSetting = entry.waitsOnSetting,
                             content = entry.content,
                         ),
                     )
@@ -4291,7 +4423,14 @@ internal fun SettingsGroup(
     // A group folded by its level is named by its title: two such groups on
     // one screen must not share a remembered state.
     val foldId = (foldKey ?: if (foldsWhole) "level:$title" else null)?.let { "$route/$it" }
-    val open = foldId == null || (depthReveal?.holdsOpen(foldId) ?: highlighted) || (folds?.isOpen(foldId) ?: false)
+    // A fold open by default stores the opposite: that it was closed.
+    val closedId = foldId?.takeIf { foldOpenByDefault }?.let { it + AdvancedFolds.CLOSED_FOLD_SUFFIX }
+    val remembered = when {
+        foldId == null || folds == null -> false
+        closedId != null -> !folds.isOpen(closedId)
+        else -> folds.isOpen(foldId)
+    }
+    val open = foldId == null || (depthReveal?.holdsOpen(foldId) ?: highlighted) || remembered
     // A limit on open folds closes only the ones the reader can see here.
     if (foldId != null && folds != null) {
         DisposableEffect(folds, foldId) {
@@ -4317,7 +4456,7 @@ internal fun SettingsGroup(
                 summary = if (open) null else foldSummary?.invoke(),
             ) {
                 depthReveal?.letGo(foldId)
-                folds?.setOpen(foldId, route, !open)
+                if (closedId != null) folds?.toggle(closedId, open) else folds?.setOpen(foldId, route, !open)
             }
         } else if (title != null) {
             SectionHeader(title, info = info, action = action, modifier = GroupHeadingPadding, linkable = true)
@@ -4875,6 +5014,7 @@ internal fun NavRow(
     value: String? = null,
     route: String? = null,
     icon: ImageVector? = SettingsRowIcons[title],
+    endIcon: ImageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
     onClick: () -> Unit,
 ) = NavRow(
     title = stringResource(title),
@@ -4883,6 +5023,7 @@ internal fun NavRow(
     route = route,
     icon = icon,
     highlightKey = title,
+    endIcon = endIcon,
     onClick = onClick,
 )
 
@@ -4892,6 +5033,9 @@ internal fun NavRow(
  * [route] names the destination the row opens, which flies the row's name up
  * into that screen's heading. Only the name travels; the heading's icon fades
  * in with its screen rather than flying from the row's own tile.
+ *
+ * [endIcon] takes the chevron's place on the rare row whose tap opens nothing:
+ * About's version row, which copies itself.
  */
 @Composable
 internal fun NavRow(
@@ -4902,6 +5046,7 @@ internal fun NavRow(
     icon: ImageVector? = null,
     @StringRes highlightKey: Int = 0,
     swipeActions: List<SwipeAction> = emptyList(),
+    endIcon: ImageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
     onClick: () -> Unit,
 ) {
     // A value only sits beside the title while it fits there; a longer one
@@ -4934,7 +5079,7 @@ internal fun NavRow(
                         Spacer(Modifier.width(4.dp))
                     }
                     Icon(
-                        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        endIcon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

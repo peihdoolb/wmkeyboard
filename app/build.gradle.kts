@@ -20,6 +20,10 @@ plugins {
     // ML Kit's digital-ink downloader. Inert on Play, where the library is in
     // :feature:handwriting, which applies it too.
     id("wmkeyboard.ink-offline-imports")
+    // ML Kit's usage reports to Google: both of its two routes rewritten to a
+    // no-op (MlKitTelemetry in :core:intelligence). On Play the translator and
+    // ink recogniser sit in their splits, which apply it too.
+    id("wmkeyboard.mlkit-no-telemetry")
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.detekt)
     alias(libs.plugins.licensee)
@@ -58,6 +62,9 @@ licensee {
     }
     allowDependency("org.bouncycastle", "bcprov-jdk18on", libs.versions.bouncycastle.get()) {
         because("the Bouncy Castle licence is the MIT licence, word for word")
+    }
+    allowDependency("org.reactivestreams", "reactive-streams", "1.0.3") {
+        because("CC0-1.0: its authors waive their copyright, so it asks for nothing")
     }
     allowUrl("https://opensource.org/license/bsd-3-clause/") {
         because("the BSD-3-Clause text, on a page SPDX's list spells differently")
@@ -124,9 +131,10 @@ val fdroidChannel = flag("wmkb.enableFdroid", "WMKB_ENABLE_FDROID")
 val playServicesSourceDir = if (playStoreChannel) "src/play/java" else "src/noplay/java"
 
 // Seam two: which updater a non-Play build gets. Play needs no second
-// directory, its driver is already in src/play/java. F-Droid signs its own
-// builds, so an APK from our GitHub release can never install over an F-Droid
-// install; that channel gets a checker that links out and downloads nothing.
+// directory, its driver is already in src/play/java. F-Droid's client installs
+// F-Droid builds, and installs up to 0.5.9 carry F-Droid's key rather than
+// ours (from 0.5.10 F-Droid publishes our reproducible build with our
+// signature); that channel gets a checker that links out and downloads nothing.
 val updaterSourceDir: String? = when {
     playStoreChannel -> null
     fdroidChannel -> "src/fdroid/java"
@@ -804,6 +812,14 @@ abstract class GenerateKeymanLayoutPackTask : DefaultTask() {
 // a ceiling it has not outgrown — and a method belongs there only if it runs
 // rarely: a class initialiser, a settings screen, a one-off decode.
 //
+// The 9,000 and the ceilings go by a count that only a method's own code can
+// move. Loading a string takes two code units, or three when it is past the
+// first 65,536 in its dex file (`const-string/jumbo`), and strings are
+// numbered in order, so adding one anywhere can renumber the ones a method
+// loads. That took unchanged methods past their ceilings three times, by up
+// to about 400. Every string load counts as two here. ART's 10,000 goes by
+// the real size, except for a class initialiser, which runs once.
+//
 //     ./gradlew :app:checkDexMethodsEnFast
 abstract class CheckDexMethodsTask : DefaultTask() {
     @get:InputFiles
@@ -817,7 +833,11 @@ abstract class CheckDexMethodsTask : DefaultTask() {
     @get:OutputFile
     abstract val report: RegularFileProperty
 
-    private class Method(val name: String, val insns: Int, val registers: Int, val outs: Int) {
+    /** [dexInsns] is the size in the dex, [insns] the same with every string load counted as a short one. */
+    private class Method(val name: String, val insns: Int, val dexInsns: Int, val registers: Int, val outs: Int) {
+        /** Past ART's hard limit. Not for a class initialiser: it runs once, so compiling it gains nothing. */
+        val neverCompiled: Boolean get() = dexInsns >= INSNS_LIMIT && !name.endsWith(".<clinit>")
+
         /** nterp's frame for this method on arm64 (NterpGetFrameSize), rounded to the 16-byte stack alignment. */
         val frame: Int get() = (160 + registers * 8 + 8 + 8 + outs * 4 + 8 + 15) / 16 * 16
     }
@@ -836,7 +856,10 @@ abstract class CheckDexMethodsTask : DefaultTask() {
         check(methods.isNotEmpty()) { "no ${APP_PACKAGE} methods in ${apk.name}" }
         // Overloads share a name here; the widest one speaks for them.
         val byName = methods.groupBy { it.name }.mapValues { (_, all) ->
-            Method(all.first().name, all.maxOf { it.insns }, all.maxOf { it.registers }, all.maxOf { it.outs })
+            Method(
+                all.first().name, all.maxOf { it.insns }, all.maxOf { it.dexInsns },
+                all.maxOf { it.registers }, all.maxOf { it.outs },
+            )
         }
         val budget = budgetFile.get().asFile.readLines()
             .map { it.substringBefore('#').trim() }
@@ -848,25 +871,32 @@ abstract class CheckDexMethodsTask : DefaultTask() {
             }
         val failures = mutableListOf<String>()
         for (m in byName.values.sortedByDescending { it.insns }) {
-            val over = m.insns > INSNS_HEADROOM || m.frame > NTERP_MAX_FRAME
+            val over = isOver(m)
             val allowed = budget[m.name]
             when {
                 allowed != null && (m.insns > allowed.first || m.frame > allowed.second) ->
                     failures += "${m.name}: ${m.insns} insns / ${m.frame} B frame, past its budget of " +
                         "${allowed.first} / ${allowed.second}"
+                // A ceiling under ART's limit is for a method that still gets compiled.
+                allowed != null && m.neverCompiled && allowed.first < INSNS_LIMIT ->
+                    failures += "${m.name}: ${m.dexInsns} insns in the dex, past the $INSNS_LIMIT at which ART " +
+                        "never compiles it (${m.insns} / ${m.frame} B frame by its budget of ${allowed.first} / ${allowed.second})"
                 allowed == null && over ->
                     failures += "${m.name}: ${m.insns} insns / ${m.frame} B frame " +
-                        "(${m.registers} registers, ${m.outs} outs)"
+                        "(${m.dexInsns} insns in the dex, ${m.registers} registers, ${m.outs} outs)"
             }
         }
         val stale = budget.keys.filter { name ->
             val m = byName[name]
-            m == null || (m.insns <= INSNS_HEADROOM && m.frame <= NTERP_MAX_FRAME)
+            m == null || !isOver(m)
         }
         val lines = byName.values
             .filter { it.insns > INSNS_HEADROOM / 2 || it.frame > NTERP_MAX_FRAME * 3 / 4 }
             .sortedByDescending { it.insns }
-            .map { "%6d insns  %4d regs  %3d outs  %5d B frame  %s".format(it.insns, it.registers, it.outs, it.frame, it.name) }
+            .map {
+                "%6d insns  %6d in dex  %4d regs  %3d outs  %5d B frame  %s"
+                    .format(it.insns, it.dexInsns, it.registers, it.outs, it.frame, it.name)
+            }
         report.get().asFile.writeText(lines.joinToString("\n", postfix = "\n"))
         stale.forEach { logger.warn("dex-method-budget.txt: $it is back under both limits (or gone); drop its line") }
         if (failures.isNotEmpty()) {
@@ -883,7 +913,10 @@ abstract class CheckDexMethodsTask : DefaultTask() {
         }
     }
 
-    /** Every method with code in one dex file: its name and the sizes from its code_item header. */
+    private fun isOver(m: Method): Boolean =
+        m.insns > INSNS_HEADROOM || m.neverCompiled || m.frame > NTERP_MAX_FRAME
+
+    /** Every method with code in one dex file: its name, the sizes from its code_item header, and its long string loads. */
     private fun readMethods(bytes: ByteArray): List<Method> {
         val dex = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         var pos = 0
@@ -940,10 +973,13 @@ abstract class CheckDexMethodsTask : DefaultTask() {
             for ((index, codeOff) in entries) {
                 val id = methodIds + index * 8
                 val owner = typeName(dex.getShort(id).toInt() and 0xFFFF)
+                if (!owner.startsWith(APP_PACKAGE)) continue
                 val name = string(dex.getInt(id + 4))
+                val dexInsns = dex.getInt(codeOff + 12)
                 out += Method(
                     name = "$owner.$name",
-                    insns = dex.getInt(codeOff + 12),
+                    insns = dexInsns - longStringLoads(dex, codeOff + 16, dexInsns),
+                    dexInsns = dexInsns,
                     registers = dex.getShort(codeOff).toInt() and 0xFFFF,
                     outs = dex.getShort(codeOff + 4).toInt() and 0xFFFF,
                 )
@@ -952,8 +988,45 @@ abstract class CheckDexMethodsTask : DefaultTask() {
         return out
     }
 
+    /** How many of the [size] code units of instructions at [start] are a `const-string/jumbo`. */
+    private fun longStringLoads(dex: ByteBuffer, start: Int, size: Int): Int {
+        fun unit(at: Int): Int = dex.getShort(start + at * 2).toInt() and 0xFFFF
+        var loads = 0
+        var at = 0
+        while (at < size) {
+            val unit = unit(at)
+            at += when (unit) {
+                // The tables a switch or an array fill reads, which sit among the instructions.
+                0x0100 -> unit(at + 1) * 2 + 4
+                0x0200 -> unit(at + 1) * 4 + 2
+                0x0300 -> (unit(at + 1) * (unit(at + 2) or (unit(at + 3) shl 16)) + 1) / 2 + 4
+                else -> {
+                    val opcode = unit and 0xFF
+                    if (opcode == CONST_STRING_JUMBO) loads++
+                    unitsOf(opcode)
+                }
+            }
+        }
+        check(at == size) { "read $at of $size code units: an instruction's length in unitsOf is wrong" }
+        return loads
+    }
+
+    /** An instruction's length in code units, from the Dalvik bytecode reference. */
+    private fun unitsOf(opcode: Int): Int = when (opcode) {
+        0x18 -> 5
+        0xFA, 0xFB -> 4
+        0x03, 0x06, 0x09, 0x14, 0x17, CONST_STRING_JUMBO, in 0x24..0x26, in 0x2A..0x2C,
+        in 0x6E..0x72, in 0x74..0x78, 0xFC, 0xFD,
+        -> 3
+        0x02, 0x05, 0x08, 0x13, 0x15, 0x16, 0x19, 0x1A, 0x1C, 0x1F, 0x20, 0x22, 0x23, 0x29,
+        in 0x2D..0x3D, in 0x44..0x6D, in 0x90..0xAF, in 0xD0..0xE2, 0xFE, 0xFF,
+        -> 2
+        else -> 1
+    }
+
     private companion object {
         const val APP_PACKAGE = "com.wasimaster.wmkeyboard."
+        const val CONST_STRING_JUMBO = 0x1B
         /** ART's CompilerOptions huge-method threshold: at or past it, never compiled. */
         const val INSNS_LIMIT = 10_000
         /** Where the check starts complaining: a tenth under the hard limit. */
@@ -1113,6 +1186,15 @@ androidComponents {
 // the dex still carries the source's names. See [CheckDexMethodsTask].
 androidComponents {
     onVariants(selector().withBuildType("fast")) { variant ->
+        // Dex stored, not deflated. Without R8 the dex is ~156 MB, and a
+        // compressed dex is inflated again into the install's .vdex, so the
+        // phone held it twice: ~53 MB deflated in the APK plus all 156 MB in
+        // the vdex (~230 MB "app size"). Stored and aligned, ART maps it out
+        // of the APK and writes no copy (Android 10 and up, sideloads too).
+        // The APK grows to ~175 MB; the install shrinks by ~53 MB. Packaging
+        // gets faster, since nothing deflates 156 MB any more. Release keeps
+        // the default (compressed below minSdk 28) for its download size.
+        variant.packaging.dex.useLegacyPackaging.set(false)
         val name = variant.name.replaceFirstChar { it.uppercase() }
         tasks.register<CheckDexMethodsTask>("checkDexMethods$name") {
             group = "verification"
@@ -1534,6 +1616,11 @@ dependencies {
     // WordKeyParityTest holds the Rust word key to ART's fold, answered by
     // ICU4J at the Unicode version ICU4X carries (`android.icu` is a stub here).
     testImplementation(libs.icu4j)
+    // RemoteFilesLiveTest, RemoteFilesTwinsTest and DateTimesIcuTest run under
+    // Robolectric (a real Context, Android's ICU); ApplicationProvider comes
+    // with androidx.test.ext:junit. Robolectric starts only for those classes.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))
@@ -1659,12 +1746,11 @@ if (docShots) {
     }
 
     dependencies {
-        testImplementation(libs.robolectric)
+        // Robolectric and androidx.test.ext:junit are ordinary test dependencies (above).
         testImplementation(libs.roborazzi)
         testImplementation(libs.roborazzi.compose)
         testImplementation(platform(libs.androidx.compose.bom))
         testImplementation(libs.androidx.compose.ui.test.junit4)
-        testImplementation(libs.androidx.junit)
     }
 
     tasks.withType<Test>().configureEach {

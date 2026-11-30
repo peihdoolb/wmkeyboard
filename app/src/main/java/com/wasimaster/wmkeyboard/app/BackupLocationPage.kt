@@ -194,7 +194,7 @@ internal fun BackupLocationSettings(repository: SettingsRepository, settings: Li
             }
             // A folder is storage on this device: a network condition there
             // would only ever delay a backup that costs nothing.
-            item(visible = location.type.needsNetwork) {
+            item(visible = location.type.needsNetwork, waitsOnSetting = false) {
                 ToggleSetting(
                     R.string.backup_auto_unmetered_title,
                     stringResource(R.string.backup_auto_unmetered_subtitle),
@@ -257,6 +257,7 @@ internal fun BackupLocationSettings(repository: SettingsRepository, settings: Li
                 } else {
                     R.string.backup_secrets_unprotected_subtitle
                 },
+                onSetAll = { all -> contents { c -> c.copy(sections = all.mapTo(LinkedHashSet()) { it.id }) } },
             ) { section, on ->
                 contents { c ->
                     val ids = if (on) c.sections + section.id else c.sections - section.id

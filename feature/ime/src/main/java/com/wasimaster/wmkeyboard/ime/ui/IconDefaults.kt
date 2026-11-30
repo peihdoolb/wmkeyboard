@@ -89,6 +89,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.LocationOn
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Mic
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.MusicNote
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Palette
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Tv
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Password
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Pets
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Phonelink
@@ -121,6 +122,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Tune
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.VerticalSplit
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Vibration
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ViewCarousel
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.VpnKey
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ViewHeadline
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.VisibilityOff
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
@@ -224,6 +226,9 @@ object IconDefaults {
         ToolbarTool.NOTES -> Icons.AutoMirrored.Outlined.StickyNote2
         ToolbarTool.TODO -> Icons.Outlined.Checklist
         ToolbarTool.WM_PASS -> Icons.Outlined.Key
+        ToolbarTool.WM_CHROMA -> Icons.Outlined.Palette
+        ToolbarTool.REMOTE -> Icons.Outlined.Tv
+        ToolbarTool.PASSWORD_MANAGER -> Icons.Outlined.VpnKey
         ToolbarTool.LOCATION -> Icons.Outlined.LocationOn
         ToolbarTool.CLOCK -> Icons.Outlined.Schedule
         ToolbarTool.HOME_ASSISTANT -> Icons.Outlined.HomeIotDevice
@@ -369,6 +374,7 @@ object IconDefaults {
         put(IconSlots.EMOJI_TAB_SEARCH, Icons.Outlined.Search)
         put(IconSlots.EMOJI_TAB_RECENT, Icons.Outlined.Schedule)
         put(IconSlots.EMOJI_TAB_MOST_USED, Icons.Outlined.BarChart)
+        put(IconSlots.EMOJI_TAB_SUGGESTED, Icons.Outlined.AutoAwesome)
         for (category in IconSlots.EMOJI_CATEGORIES) {
             put(IconSlots.forEmojiCategory(category), forEmojiCategory(category))
         }

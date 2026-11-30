@@ -1,6 +1,8 @@
 package com.wasimaster.wmkeyboard.app
 
 import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Dns
+import com.wasimaster.wmkeyboard.core.settings.remote.RemoteAdapters
 import com.wasimaster.wmkeyboard.core.settings.key
 import com.wasimaster.wmkeyboard.core.netlog.InternetPermission
 import android.content.ComponentName
@@ -30,6 +32,7 @@ import com.wasimaster.wmkeyboard.app.media.MusicApps
 import com.wasimaster.wmkeyboard.app.launcher.LauncherAppIcons
 import com.wasimaster.wmkeyboard.app.launcher.LauncherCombos
 import com.wasimaster.wmkeyboard.core.settings.SearchResultTap
+import com.wasimaster.wmkeyboard.core.settings.WikiSource
 import com.wasimaster.wmkeyboard.core.settings.PrivacyShadeSettings
 import com.wasimaster.wmkeyboard.core.settings.PrivacyShadeStyle
 import com.wasimaster.wmkeyboard.core.settings.LauncherOpenMode
@@ -67,6 +70,7 @@ import com.wasimaster.wmkeyboard.core.tools.TextRepeat
 import com.wasimaster.wmkeyboard.core.tools.CurrencyLabel
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.CheckCircle
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Download
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.OpenInNew
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Lock
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Delete
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Settings
@@ -120,7 +124,7 @@ import com.wasimaster.wmkeyboard.core.handwriting.HandwritingModels
 import com.wasimaster.wmkeyboard.core.handwriting.InkPackImports
 import com.wasimaster.wmkeyboard.core.icons.IconSlots
 import com.wasimaster.wmkeyboard.core.util.runCancellable
-import com.wasimaster.wmkeyboard.ime.KeyboardAutomation
+import com.wasimaster.wmkeyboard.ime.floating.ToolScreens
 import com.wasimaster.wmkeyboard.ime.WMKeyboardService
 import com.wasimaster.wmkeyboard.ime.ui.SlotIcon
 import com.wasimaster.wmkeyboard.core.settings.GifContentFilter
@@ -137,6 +141,8 @@ import com.wasimaster.wmkeyboard.core.settings.MediaSendMode
 import com.wasimaster.wmkeyboard.core.settings.QrEccLevel
 import com.wasimaster.wmkeyboard.core.settings.StickerSuggestStyle
 import com.wasimaster.wmkeyboard.core.settings.StickerTriggerAction
+import com.wasimaster.wmkeyboard.core.settings.offersStickerTray
+import com.wasimaster.wmkeyboard.core.settings.offersStickersWhileTyping
 import com.wasimaster.wmkeyboard.core.tools.AltCalendar
 import com.wasimaster.wmkeyboard.core.tools.DeviceCalendar
 import com.wasimaster.wmkeyboard.core.settings.CalendarSaveMode
@@ -308,6 +314,77 @@ private fun ToolHoldRow(
         )
     }
 }
+/**
+ * What a swipe up or down on this tool does while it is pinned to the
+ * toolbar or the second toolbar (#1525), with the hold's own picker. Unset is
+ * the swipe as it was: up floats a tool that floats (with Swipe up to float
+ * on), down is the bar's, where Swipe down to hide answers it. A binding takes
+ * that direction on this tool only.
+ */
+@Composable
+private fun ToolSwipeRow(
+    repository: SettingsRepository,
+    settings: LiveSettings,
+    tool: ToolbarTool,
+    up: Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf(false) }
+    val bound = settings.watch {
+        if (up) it.toolbarBehavior.swipeUpActions[tool] else it.toolbarBehavior.swipeDownActions[tool]
+    }
+    val title = if (up) R.string.tooldetail_swipe_up_title else R.string.tooldetail_swipe_down_title
+    fun bind(action: ToolHoldAction?) {
+        editing = false
+        scope.launch { repository.setToolSwipeAction(tool, up, action) }
+    }
+    NavRow(
+        title = title,
+        subtitle = stringResource(R.string.tooldetail_swipe_subtitle),
+        value = when (bound) {
+            null -> stringResource(R.string.tooldetail_hold_default_title)
+            ToolHoldAction.OpenSettings -> stringResource(R.string.tooldetail_hold_settings_value)
+            ToolHoldAction.None -> stringResource(R.string.tooldetail_hold_nothing_value)
+            ToolHoldAction.Floating -> stringResource(R.string.tooldetail_hold_floating_title)
+            is ToolHoldAction.Run -> stringResource(toolTitle(bound.tool))
+            is ToolHoldAction.RunCustom -> customButtonName(bound.id)
+        },
+    ) { editing = true }
+    if (editing) {
+        ToolPickerDialog(
+            title = stringResource(
+                if (up) R.string.tooldetail_swipe_up_pick_title else R.string.tooldetail_swipe_down_pick_title,
+                stringResource(toolTitle(tool)),
+            ),
+            current = (bound as? ToolHoldAction.Run)?.tool,
+            // Every tool but this one: a swipe that runs the tool itself is a tap.
+            options = ToolbarTool.entries.filter { isSupportedTool(it) && it != tool },
+            noneTitle = stringResource(R.string.tooldetail_hold_default_title),
+            noneSubtitle = stringResource(
+                when {
+                    !up -> R.string.tooldetail_swipe_down_default_subtitle
+                    tool.floats -> R.string.tooldetail_swipe_up_default_float_subtitle
+                    else -> R.string.tooldetail_swipe_up_default_subtitle
+                },
+            ),
+            nothingSubtitle = stringResource(R.string.tooldetail_swipe_nothing_subtitle),
+            nothingSelected = bound == ToolHoldAction.None,
+            settingsSubtitle = stringResource(R.string.tooldetail_swipe_settings_subtitle),
+            settingsSelected = bound == ToolHoldAction.OpenSettings,
+            onPickSettings = { bind(ToolHoldAction.OpenSettings) },
+            floatingSubtitle = if (tool.floats) stringResource(R.string.tooldetail_hold_floating_subtitle) else null,
+            floatingSelected = bound == ToolHoldAction.Floating,
+            onPickFloating = { bind(ToolHoldAction.Floating) },
+            onDismiss = { editing = false },
+            onPick = { picked -> bind(picked?.let(ToolHoldAction::Run)) },
+            onPickNothing = { bind(ToolHoldAction.None) },
+            customCurrent = (bound as? ToolHoldAction.RunCustom)?.id,
+            onPickCustom = { id -> bind(ToolHoldAction.RunCustom(id)) },
+            memoryKey = "tool-hold",
+        )
+    }
+}
+
 /**
  * Picks one tool out of every tool, or none. Its own dialog rather than a
  * [ChoiceSetting] because the list is forty entries long and has to scroll.
@@ -582,12 +659,56 @@ internal fun ToolDetailSettings(
                 default = usable && tool in SettingsDefaults.enabledTools,
             ) { scope.launch { repository.setToolEnabled(tool, it) } }
         }
+        // The tool as an app: full screen where the keyboard can run it so,
+        // over a text box of its own otherwise, its own screen for the clock,
+        // the notes and the to-do list.
+        val launchable = ToolLaunch.launchable(tool)
+        item(visible = launchable, waitsOnSetting = false) {
+            val context = LocalContext.current
+            ActionRow(
+                R.string.tool_open_title,
+                subtitle = stringResource(
+                    when {
+                        tool in ToolLaunch.appScreens -> R.string.tool_open_page_subtitle
+                        ToolScreens.runs(tool) -> R.string.tool_open_screen_subtitle
+                        else -> R.string.tool_open_box_subtitle
+                    },
+                ),
+                action = stringResource(R.string.tool_open_action),
+            ) { runCatching { context.startActivity(ToolLaunch.intent(context, tool)) } }
+        }
         // Any tool with a panel can go on the home screen (#970). The clock,
         // notes and to-do list pin their own screens instead, further down.
-        item(
-            visible = KeyboardAutomation.panelTool(tool.name) != null && tool !in ScreenShortcutTools,
-            level = SettingLevel.STANDARD,
-        ) { ToolHomeScreenShortcutRow(tool) }
+        item(visible = launchable && tool !in ScreenShortcutTools, level = SettingLevel.STANDARD, waitsOnSetting = false) {
+            ToolHomeScreenShortcutRow(tool)
+        }
+        // An entry of its own in the app list, and a line in the menu a press
+        // and hold on the app icon opens: Tools › Shortcuts to tools has them
+        // for every tool at once.
+        item(visible = launchable, level = SettingLevel.STANDARD, waitsOnSetting = false) {
+            val context = LocalContext.current
+            var listed by remember(tool) { mutableStateOf(ToolAppList.isShown(context, tool)) }
+            ToggleSetting(
+                R.string.tool_app_list_title,
+                stringResource(R.string.tool_app_list_subtitle),
+                listed,
+            ) { on ->
+                ToolAppList.setShown(context, tool, on)
+                listed = on
+            }
+        }
+        item(visible = launchable, level = SettingLevel.STANDARD, waitsOnSetting = false) {
+            val context = LocalContext.current
+            var inMenu by remember(tool) { mutableStateOf(AppIconMenu.contains(context, tool)) }
+            ToggleSetting(
+                R.string.tool_icon_menu_title,
+                stringResource(R.string.tool_icon_menu_subtitle),
+                inMenu,
+            ) { on ->
+                AppIconMenu.setTool(context, tool, on)
+                inMenu = on
+            }
+        }
     }
     when (tool) {
         ToolbarTool.KDE_CONNECT ->
@@ -740,6 +861,7 @@ internal fun ToolDetailSettings(
                 item(
                     visible = ChannelFeatures.SPLIT_SCREEN_HELPER && AppLaunchModes.splitHelperApplies,
                     level = SettingLevel.ADVANCED,
+                    waitsOnSetting = false,
                 ) {
                     NavRow(
                         R.string.tooldetail_launcher_split_helper_title,
@@ -788,7 +910,7 @@ internal fun ToolDetailSettings(
                 item(level = SettingLevel.ADVANCED) {
                     LauncherShizukuRow()
                 }
-                item(visible = ShellAccess.suPresent, level = SettingLevel.ADVANCED) {
+                item(visible = ShellAccess.suPresent, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
                     ToggleSetting(
                         R.string.tooldetail_launcher_root_title,
                         stringResource(R.string.tooldetail_launcher_root_subtitle),
@@ -1234,6 +1356,15 @@ internal fun ToolDetailSettings(
                         default = SettingsDefaults.weather.autoFetch,
                     ) { scope.launch { repository.setWeatherAutoFetch(it) } }
                 }
+                item(level = SettingLevel.STANDARD) {
+                    ToggleSetting(
+                        R.string.tooldetail_weather_moon_title,
+                        stringResource(R.string.tooldetail_weather_moon_subtitle),
+                        settings.watch { it.weather.showMoon },
+                        info = stringResource(R.string.tooldetail_weather_moon_info),
+                        default = SettingsDefaults.weather.showMoon,
+                    ) { scope.launch { repository.setWeatherShowMoon(it) } }
+                }
                 item(level = SettingLevel.ADVANCED) {
                     val weatherMinutesFormat = stringResource(R.string.values_minutes)
                     SliderSetting(
@@ -1322,7 +1453,10 @@ internal fun ToolDetailSettings(
                     ) { scope.launch { repository.setHijriAdjustDays(it.roundToInt()) } }
                 }
             }
+            CalendarHolidaysGroup(repository, settings)
+            CalendarOnThisDayGroup(repository, settings)
             CalendarNewEventRows(repository, settings)
+            WmCalendarLinkGroup()
             // The forecast is fetched, so the offline build leaves the group out.
             if (!OfflineBuild.isThisBuild) SettingsGroup(stringResource(R.string.tooldetail_calendar_weather_group), level = SettingLevel.STANDARD) {
                 item {
@@ -1506,7 +1640,7 @@ internal fun ToolDetailSettings(
                         },
                     ) { scope.launch { repository.setCameraSearchWith(it) } }
                 }
-                item(visible = onWeb && !OfflineBuild.isThisBuild) {
+                item(visible = onWeb && !OfflineBuild.isThisBuild, waitsOnSetting = !OfflineBuild.isThisBuild) {
                     ChoiceSetting(
                         R.string.tooldetail_camera_search_engine_title,
                         info = stringResource(R.string.tooldetail_camera_search_engine_info),
@@ -1849,6 +1983,8 @@ internal fun ToolDetailSettings(
             }
         }
         ToolbarTool.INCOGNITO -> {
+            // Read up here: the group's builder is not composable.
+            val incognitoTint = settings.watch { it.incognitoTint }
             SettingsGroup(stringResource(R.string.tooldetail_incognito_group), level = SettingLevel.STANDARD) {
                 item(level = SettingLevel.ADVANCED) {
                     ToggleSetting(
@@ -1894,6 +2030,41 @@ internal fun ToolDetailSettings(
                         default = SettingsDefaults.incognitoBadge,
                         info = stringResource(R.string.tooldetail_incognito_badge_info),
                     ) { scope.launch { repository.setIncognitoBadge(it) } }
+                }
+                // A colour behind the keys while incognito (#1570): the whole
+                // keyboard looks different, not just a faint sign on it.
+                item {
+                    ToggleSetting(
+                        R.string.tooldetail_incognito_tint_title,
+                        stringResource(R.string.tooldetail_incognito_tint_subtitle),
+                        incognitoTint != null,
+                        default = false,
+                        info = stringResource(R.string.tooldetail_incognito_tint_info),
+                    ) { on -> scope.launch { repository.setIncognitoTint(if (on) INCOGNITO_TINT_DEFAULT else null) } }
+                }
+                item(visible = incognitoTint != null) {
+                    val title = stringResource(R.string.tooldetail_incognito_tint_color_title)
+                    var picking by remember { mutableStateOf(false) }
+                    WmRow(
+                        title = title,
+                        icon = SettingsRowIcons[R.string.tooldetail_incognito_tint_color_title],
+                        trailing = { Swatch(incognitoTint ?: INCOGNITO_TINT_DEFAULT) },
+                        onClick = { picking = true },
+                    )
+                    if (picking) {
+                        ColorPickerDialog(
+                            title = title,
+                            initial = incognitoTint ?: INCOGNITO_TINT_DEFAULT,
+                            supportsAlpha = true,
+                            showReset = false,
+                            onPick = { picked ->
+                                scope.launch { repository.setIncognitoTint(picked) }
+                                picking = false
+                            },
+                            onReset = {},
+                            onDismiss = { picking = false },
+                        )
+                    }
                 }
                 item {
                     NavRow(
@@ -1943,6 +2114,16 @@ internal fun ToolDetailSettings(
                         default = SettingsDefaults.privacyShade.opacity * 100f,
                         info = stringResource(R.string.tooldetail_privacy_shade_opacity_info),
                     ) { scope.launch { repository.setPrivacyShadeOpacity(it / 100f) } }
+                }
+                // The same opacity, set on the shade itself while it is up (#1564).
+                item {
+                    ToggleSetting(
+                        R.string.tooldetail_privacy_shade_opacity_slider_title,
+                        stringResource(R.string.tooldetail_privacy_shade_opacity_slider_subtitle),
+                        settings.watch { it.privacyShade.opacitySlider },
+                        default = SettingsDefaults.privacyShade.opacitySlider,
+                        info = stringResource(R.string.tooldetail_privacy_shade_opacity_slider_info),
+                    ) { scope.launch { repository.setPrivacyShadeOpacitySlider(it) } }
                 }
                 item {
                     ToggleSetting(
@@ -2443,7 +2624,7 @@ internal fun ToolDetailSettings(
                 }
                 // Only a choice where ML Kit is in the build: without it
                 // zinnia is all Chinese and Japanese have.
-                item(visible = HandwritingModels.mlKitInBuild, level = SettingLevel.ADVANCED) {
+                item(visible = HandwritingModels.mlKitInBuild, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
                     ToggleSetting(
                         R.string.tooldetail_handwriting_zinnia_title,
                         stringResource(R.string.tooldetail_handwriting_zinnia_subtitle),
@@ -2534,7 +2715,7 @@ internal fun ToolDetailSettings(
                 // Issue #386. Automatic rides on Android's own stylus
                 // handwriting, which only exists from Android 14; below that
                 // the row would offer a choice of one.
-                item(visible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                item(visible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE, waitsOnSetting = false) {
                     ChoiceSetting(
                         title = R.string.tooldetail_handwriting_full_screen_title,
                         subtitle = stringResource(R.string.tooldetail_handwriting_full_screen_subtitle),
@@ -2635,8 +2816,28 @@ internal fun ToolDetailSettings(
                 )
             }
             val manualTranslate = settings.watch { it.translate.manual }
+            WmTranslateLinkGroup()
             SettingsGroup(stringResource(R.string.tooldetail_options_group)) {
                 item { TranslateLanguageSetting(repository, settings) }
+                // Issue #1624: no Insert to press, and half the height while typing.
+                item {
+                    ToggleSetting(
+                        R.string.tooldetail_translate_type_into_field_title,
+                        stringResource(R.string.tooldetail_translate_type_into_field_subtitle),
+                        settings.watch { it.translate.typeIntoField },
+                        default = SettingsDefaults.translate.typeIntoField,
+                        info = stringResource(R.string.tooldetail_translate_type_into_field_info),
+                    ) { scope.launch { repository.setTranslateTypeIntoField(it) } }
+                }
+                item {
+                    ToggleSetting(
+                        R.string.tooldetail_translate_small_panel_title,
+                        stringResource(R.string.tooldetail_translate_small_panel_subtitle),
+                        settings.watch { it.translate.smallPanel },
+                        default = SettingsDefaults.translate.smallPanel,
+                        info = stringResource(R.string.tooldetail_translate_small_panel_info),
+                    ) { scope.launch { repository.setTranslateSmallPanel(it) } }
+                }
                 item {
                     ToggleSetting(
                         R.string.tooldetail_translate_clear_on_insert_title,
@@ -2771,6 +2972,7 @@ internal fun ToolDetailSettings(
                 // Decides which rows the suggest group holds; the rows read
                 // everything else.
                 val stickerSuggest = settings.watch { it.gif.stickerSuggest }
+                val stickerTiming = settings.watch { it.offersStickersWhileTyping to it.offersStickerTray }
                 SettingsGroup(stringResource(R.string.tooldetail_sticker_packs_group)) {
                     item {
                         NavRow(
@@ -2778,6 +2980,15 @@ internal fun ToolDetailSettings(
                             stringResource(R.string.tooldetail_sticker_packs_subtitle),
                             route = "sticker_packs",
                             onClick = { onNavigate("sticker_packs") },
+                        )
+                    }
+                    // Templates the words typed are drawn into: the panel's Text chip.
+                    item {
+                        NavRow(
+                            R.string.dynsticker_screen_title,
+                            stringResource(R.string.dynsticker_row_subtitle),
+                            route = "dynamic_stickers",
+                            onClick = { onNavigate("dynamic_stickers") },
                         )
                     }
                 }
@@ -2860,6 +3071,7 @@ internal fun ToolDetailSettings(
                             ) { scope.launch { repository.setStickerSuggestMagnify(it) } }
                         }
                     }
+                    stickerTimingRows(repository, settings, scope, waits = stickerTiming.first, tray = stickerTiming.second)
                 }
             }
             SettingsGroup(stringResource(R.string.tooldetail_media_layout_group), level = SettingLevel.STANDARD) {
@@ -3442,7 +3654,7 @@ internal fun ToolDetailSettings(
                             onClick = { openSpellCheckerSettings(context) },
                         )
                     }
-                    item(visible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, level = SettingLevel.ADVANCED) {
+                    item(visible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
                         ToggleSetting(
                             R.string.tooldetail_grammar_no_suggestions_title,
                             stringResource(
@@ -3465,7 +3677,22 @@ internal fun ToolDetailSettings(
                 stringResource(R.string.tooldetail_options_group),
                 info = stringResource(R.string.tooldetail_wiki_info),
             ) {
-                item {
+                item(visible = !OfflineBuild.isThisBuild, waitsOnSetting = false) {
+                    ChoiceSetting(
+                        R.string.tooldetail_wiki_source_title,
+                        subtitle = stringResource(R.string.tooldetail_wiki_source_subtitle),
+                        options = listOf(
+                            WikiSource.ONLINE to stringResource(R.string.tooldetail_wiki_source_online),
+                            WikiSource.ONLINE_THEN_FILES to stringResource(R.string.tooldetail_wiki_source_online_files),
+                            WikiSource.FILES_THEN_ONLINE to stringResource(R.string.tooldetail_wiki_source_files_online),
+                            WikiSource.FILES to stringResource(R.string.tooldetail_wiki_source_files),
+                        ),
+                        selected = settings.watch { it.webSearch.wikiSource },
+                        default = SettingsDefaults.webSearch.wikiSource,
+                        info = stringResource(R.string.tooldetail_wiki_source_info),
+                    ) { scope.launch { repository.setWikiSource(it) } }
+                }
+                item(visible = !OfflineBuild.isThisBuild, waitsOnSetting = false) {
                     TextFieldSetting(
                         label = stringResource(R.string.tooldetail_wiki_language_label),
                         value = settings.watch { it.webSearch.wikiLanguage },
@@ -3498,6 +3725,7 @@ internal fun ToolDetailSettings(
                     }
                 }
             }
+            ZimFilesGroup()
         }
         ToolbarTool.SYMBOLS -> {
             SettingsGroup(
@@ -3552,6 +3780,15 @@ internal fun ToolDetailSettings(
                     default = SettingsDefaults.calcPhoneLayout,
                     info = stringResource(R.string.tooldetail_calc_phone_layout_info),
                 ) { scope.launch { repository.setCalcPhoneLayout(it) } }
+            }
+            item(level = SettingLevel.STANDARD) {
+                ToggleSetting(
+                    R.string.tooldetail_calc_paper_title,
+                    stringResource(R.string.tooldetail_calc_paper_subtitle),
+                    settings.watch { it.toolbox.calcPaper },
+                    default = SettingsDefaults.toolbox.calcPaper,
+                    info = stringResource(R.string.tooldetail_calc_paper_info),
+                ) { scope.launch { repository.setCalcPaper(it) } }
             }
             item(level = SettingLevel.ADVANCED) {
                 SliderSetting(
@@ -3618,7 +3855,7 @@ internal fun ToolDetailSettings(
                         onClick = { onNavigate("typing/chips") },
                     )
                 }
-                item(level = SettingLevel.STANDARD) {
+                item(visible = !OfflineBuild.isThisBuild, level = SettingLevel.STANDARD, waitsOnSetting = false) {
                     ToggleSetting(
                         R.string.tooldetail_currency_auto_fetch_title,
                         stringResource(R.string.tooldetail_currency_auto_fetch_subtitle),
@@ -3663,7 +3900,7 @@ internal fun ToolDetailSettings(
                         default = SettingsDefaults.currencyLabel,
                     ) { scope.launch { repository.setCurrencyLabel(it) } }
                 }
-                item(level = SettingLevel.ADVANCED) {
+                item(visible = !OfflineBuild.isThisBuild, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
                     SliderSetting(
                         R.string.tooldetail_currency_refresh_title,
                         subtitle = stringResource(R.string.tooldetail_currency_refresh_subtitle),
@@ -3675,6 +3912,7 @@ internal fun ToolDetailSettings(
                     ) { scope.launch { repository.setCurrencyCacheHours(it.toInt()) } }
                 }
             }
+            RatesPasteGroup()
             // Where rates come from, best first; the next is asked when one fails.
             ProvidersGroup(
                 repository,
@@ -3714,7 +3952,7 @@ internal fun ToolDetailSettings(
                             info = stringResource(R.string.tooldetail_crypto_decimals_info),
                         ) { scope.launch { repository.setCryptoDecimals(it.toInt()) } }
                     }
-                    item(level = SettingLevel.ADVANCED) {
+                    item(visible = !OfflineBuild.isThisBuild, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
                         SliderSetting(
                             R.string.tooldetail_crypto_refresh_title,
                             subtitle = stringResource(R.string.tooldetail_crypto_refresh_subtitle),
@@ -3955,6 +4193,7 @@ internal fun ToolDetailSettings(
         ToolbarTool.READ_BACK -> ReadBackToolSettings(settings)
         ToolbarTool.TYPING_TEST -> TypingTestToolSettings(repository, settings)
         ToolbarTool.SPEED_TEST -> SpeedTestToolSettings(repository, settings)
+        ToolbarTool.REMOTE -> RemoteToolSettings()
         ToolbarTool.AI -> AiToolSettings(repository, settings, onNavigate)
         ToolbarTool.AI_REPLY -> AiReplyToolSettings(repository, settings, onNavigate)
         ToolbarTool.VOCABULARY -> VocabularyToolSettings(repository, settings, onNavigate)
@@ -3972,6 +4211,28 @@ internal fun ToolDetailSettings(
                             stringResource(R.string.tooldetail_wmpass_get_subtitle),
                             icon = Icons.Outlined.Download,
                         ) { com.wasimaster.wmkeyboard.ime.wmpass.WmPassBridge.openStore(context) }
+                    }
+                }
+            }
+        }
+        ToolbarTool.WM_CHROMA -> {
+            // The palettes and the link's switch are WM Chroma's; here is only the way there.
+            val context = LocalContext.current
+            val installed = remember { com.wasimaster.wmkeyboard.ime.wmchroma.WmChromaBridge.installed(context) }
+            SettingsGroup {
+                item {
+                    if (installed) {
+                        NavRow(
+                            R.string.tooldetail_wmchroma_open_title,
+                            stringResource(R.string.tooldetail_wmchroma_open_subtitle),
+                            icon = Icons.Outlined.OpenInNew,
+                        ) { com.wasimaster.wmkeyboard.ime.wmchroma.WmChromaBridge.open(context) }
+                    } else {
+                        NavRow(
+                            R.string.tooldetail_wmchroma_get_title,
+                            stringResource(R.string.tooldetail_wmchroma_get_subtitle),
+                            icon = Icons.Outlined.Download,
+                        ) { com.wasimaster.wmkeyboard.ime.wmchroma.WmChromaBridge.openStore(context) }
                     }
                 }
             }
@@ -4003,15 +4264,76 @@ internal fun ToolDetailSettings(
         ToolbarTool.HOME_ASSISTANT -> com.wasimaster.wmkeyboard.app.homeassistant.SmartHomeToolSettings(repository, settings, onNavigate)
         ToolbarTool.GALLERY -> GalleryToolSettings(repository, settings)
         // The panel's own header switches it too; this is the same setting (#1267).
-        ToolbarTool.FILES -> SettingsGroup {
-            item {
-                ToggleSetting(
-                    R.string.files_tool_two_panes_title,
-                    stringResource(R.string.files_tool_two_panes_subtitle),
-                    settings.watch { it.filesTwoPanes },
-                    default = SettingsDefaults.filesTwoPanes,
-                    info = stringResource(R.string.files_tool_two_panes_info),
-                ) { scope.launch { repository.setFilesTwoPanes(it) } }
+        ToolbarTool.FILES -> {
+            // Servers and clouds: the offline build can reach none of them.
+            if (!OfflineBuild.isThisBuild) {
+                val servers = settings.watch { s -> s.autoBackup.locations.count { it.type in RemoteAdapters.BROWSABLE } }
+                SettingsGroup {
+                    item {
+                        NavRow(
+                            R.string.files_servers_title,
+                            stringResource(R.string.files_servers_subtitle),
+                            value = servers.takeIf { it > 0 }?.toString(),
+                            icon = Icons.Outlined.Dns,
+                        ) { onNavigate("files/servers") }
+                    }
+                }
+            }
+            SettingsGroup {
+                item {
+                    ToggleSetting(
+                        R.string.files_tool_two_panes_title,
+                        stringResource(R.string.files_tool_two_panes_subtitle),
+                        settings.watch { it.filesTool.twoPanes },
+                        default = SettingsDefaults.filesTool.twoPanes,
+                        info = stringResource(R.string.files_tool_two_panes_info),
+                    ) { scope.launch { repository.setFilesTwoPanes(it) } }
+                }
+                item {
+                    ToggleSetting(
+                        R.string.files_tool_grid_title,
+                        stringResource(R.string.files_tool_grid_subtitle),
+                        settings.watch { it.filesTool.grid },
+                        default = SettingsDefaults.filesTool.grid,
+                        info = stringResource(R.string.files_tool_grid_info),
+                    ) { scope.launch { repository.setFilesGrid(it) } }
+                }
+                item {
+                    ToggleSetting(
+                        R.string.files_tool_tap_previews_title,
+                        stringResource(R.string.files_tool_tap_previews_subtitle),
+                        settings.watch { it.filesTool.tapPreviews },
+                        default = SettingsDefaults.filesTool.tapPreviews,
+                        info = stringResource(R.string.files_tool_tap_previews_info),
+                    ) { scope.launch { repository.setFilesTapPreviews(it) } }
+                }
+                item {
+                    ToggleSetting(
+                        R.string.files_tool_thumbnails_title,
+                        stringResource(R.string.files_tool_thumbnails_subtitle),
+                        settings.watch { it.filesTool.thumbnails },
+                        default = SettingsDefaults.filesTool.thumbnails,
+                        info = stringResource(R.string.files_tool_thumbnails_info),
+                    ) { scope.launch { repository.setFilesThumbnails(it) } }
+                }
+                item {
+                    ToggleSetting(
+                        R.string.files_tool_folders_first_title,
+                        stringResource(R.string.files_tool_folders_first_subtitle),
+                        settings.watch { it.filesTool.foldersFirst },
+                        default = SettingsDefaults.filesTool.foldersFirst,
+                        info = stringResource(R.string.files_tool_folders_first_info),
+                    ) { scope.launch { repository.setFilesFoldersFirst(it) } }
+                }
+                item {
+                    ToggleSetting(
+                        R.string.files_tool_show_hidden_title,
+                        stringResource(R.string.files_tool_show_hidden_subtitle),
+                        settings.watch { it.filesTool.showHidden },
+                        default = SettingsDefaults.filesTool.showHidden,
+                        info = stringResource(R.string.files_tool_show_hidden_info),
+                    ) { scope.launch { repository.setFilesShowHidden(it) } }
+                }
             }
         }
         ToolbarTool.SEND_FILES -> com.wasimaster.wmkeyboard.app.send.SendToolSettings(repository, settings, onNavigate)
@@ -4084,8 +4406,11 @@ internal fun ToolDetailSettings(
             }
         }
         item { ToolHoldRow(repository, settings, tool) }
+        // Two more gestures on the same button (#1525), off unless set.
+        item { ToolSwipeRow(repository, settings, tool, up = true) }
+        item { ToolSwipeRow(repository, settings, tool, up = false) }
         // A tap that opens the tool in its floating box (#1259), for a tool that has one.
-        item(visible = tool.floats) {
+        item(visible = tool.floats, waitsOnSetting = false) {
             ToggleSetting(
                 title = R.string.tooldetail_float_on_tap_title,
                 subtitle = stringResource(R.string.tooldetail_float_on_tap_subtitle),
@@ -4096,7 +4421,7 @@ internal fun ToolDetailSettings(
             )
         }
         // This tool's box on a tap outside it (#1262), set apart from every other box's.
-        item(visible = tool.floats) {
+        item(visible = tool.floats, waitsOnSetting = false) {
             ToggleSetting(
                 title = R.string.tooldetail_box_close_outside_title,
                 subtitle = stringResource(R.string.tooldetail_box_close_outside_subtitle),
@@ -4687,7 +5012,7 @@ private fun ToolKeywordSetting(
                 ),
             ) { scope.launch { repository.setToolKeywordCaseSensitive(tool, it) } }
         }
-        item(visible = saved != defaults) {
+        item(visible = saved != defaults, waitsOnSetting = false) {
             WmRow(
                 title = stringResource(CommonR.string.common_reset_defaults),
                 subtitle = defaults.joinToString(", "),
@@ -5926,7 +6251,7 @@ private fun TrackpadMouseSettings(repository: SettingsRepository, settings: Live
         }
         // Shizuku's door, for anyone who has it: the master switch and the
         // row that gets, starts or allows it, as on the permissions page.
-        item(visible = enabled && ShellFeatures.offered) {
+        item(visible = enabled && ShellFeatures.offered, waitsOnSetting = ShellFeatures.offered) {
             ToggleSetting(
                 R.string.tooldetail_trackpad_mouse_shizuku_title,
                 stringResource(R.string.tooldetail_trackpad_mouse_shizuku_subtitle),
@@ -5937,7 +6262,7 @@ private fun TrackpadMouseSettings(repository: SettingsRepository, settings: Live
                 ShellFeatures.setEnabled(context, it)
             }
         }
-        item(visible = enabled && ShellFeatures.offered && shellOn) { LauncherShizukuRow() }
+        item(visible = enabled && ShellFeatures.offered && shellOn, waitsOnSetting = ShellFeatures.offered) { LauncherShizukuRow() }
         item(visible = enabled) {
             SliderSetting(
                 R.string.tooldetail_trackpad_pointer_speed_title,
@@ -5976,3 +6301,10 @@ private fun TrackpadMouseSettings(repository: SettingsRepository, settings: Live
         }
     }
 }
+
+/**
+ * The colour incognito's tint starts with when it is switched on (#1570): a
+ * deep purple at 40%, enough to tell the board apart under any theme while
+ * the keys and their labels stay as they were.
+ */
+private const val INCOGNITO_TINT_DEFAULT = 0x66512DA8L

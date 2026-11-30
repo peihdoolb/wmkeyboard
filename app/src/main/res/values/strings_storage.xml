@@ -80,6 +80,8 @@
     <string name="storage_voice_models_subtitle">Speech recognition that runs on your device</string>
     <string name="storage_glide_models_title">Glide models</string>
     <string name="storage_glide_models_subtitle">FUTO Swipe, when it reads your glides</string>
+    <string name="storage_next_word_model_title">Next-word models</string>
+    <string name="storage_next_word_model_subtitle">What the Larger next-word model setting predicts with. Once deleted, download them again from that setting.</string>
     <string name="storage_punct_model_title">Smart punctuation model</string>
     <string name="storage_punct_model_subtitle">What the Smart punctuation key reads your sentence with. Once deleted, download it again from that setting.</string>
     <string name="storage_ai_models_title">AI models</string>
@@ -136,6 +138,7 @@
     <string name="storage_lib_llama">On-device AI, for GGUF models</string>
     <string name="storage_lib_docscan">The built-in document scanner</string>
     <string name="storage_lib_zxing">The built-in QR code scanner</string>
+    <string name="storage_lib_skottie">The sticker template player</string>
     <string name="storage_lib_numbat">Numbat, for sums with units, constants and dates in the calculator</string>
     <string name="storage_lib_imagegen">The sticker generator, and text scanning with PaddleOCR</string>
     <string name="storage_lib_npu">On-device AI on the phone\'s NPU</string>
@@ -294,6 +297,7 @@
     <!-- your own data -->
     <string name="storage_file_typing_stats_label">Your typing counts</string>
     <string name="storage_file_typing_stats_devices_label">Typing counts from your other devices</string>
+    <string name="storage_file_typing_stats_owner_label">Which device the typing counts are from</string>
     <string name="storage_file_clip_history_label">Clip history</string>
     <string name="storage_file_clip_images_label">Images you copied</string>
     <string name="storage_file_snippets_label">Saved phrases</string>

@@ -53,6 +53,10 @@ open class WMApplication : Application() {
         // a failure while showing a crash report would launch another crash
         // report, forever. See CrashReportActivity.
         if (DebugLog.isCrashProcess()) return
+        // How much of Google's code may run (Privacy › Google libraries), read
+        // before anything below asks: the gates, Play services and the
+        // provider lists all answer by it for the life of the process.
+        com.wasimaster.wmkeyboard.core.modules.GoogleLibraries.attach(this)
         // Search by meaning's own process runs the model and nothing else: no
         // sync, no alarms, no second copy of anything the keyboard's process
         // owns. It needs the log, the network log, and the gate that says
@@ -67,6 +71,7 @@ open class WMApplication : Application() {
             NetLog.attach(this)
             com.wasimaster.wmkeyboard.core.net.DataSaverDownloadGate.attach(this)
             installOnDemandDelivery(this)
+            com.wasimaster.wmkeyboard.core.modules.GoogleLibraries.applyToGates()
             return
         }
         // Which of the two flavours this is, said here because here is the
@@ -121,6 +126,9 @@ open class WMApplication : Application() {
         // LocalSubjectCutout), ML Kit's ink recogniser (HandwritingModels) and
         // the whisper.cpp, ExecuTorch, Whistle, Harper and Tesseract libraries.
         installOnDemandDelivery(this)
+        // And with Google's libraries switched off, theirs say "not here", as
+        // in F-Droid's build.
+        com.wasimaster.wmkeyboard.core.modules.GoogleLibraries.applyToGates()
         // Builds without Harper used to switch the spell checker off, and that
         // state outlives the update; the merged checker answers everywhere.
         com.wasimaster.wmkeyboard.spell.SpellCheckerComponent.restore(this)
@@ -190,6 +198,17 @@ open class WMApplication : Application() {
         com.wasimaster.wmkeyboard.core.voice.executorch.EtNative.qnnSoc = {
             com.wasimaster.wmkeyboard.core.localllm.NpuSupport.qnnSoc
         }
+        // And the NPU builds of the single LiteRT models (Whisper Tiny in
+        // :core:voice), on the runtime Compute = NPU unpacks for on-device AI.
+        com.wasimaster.wmkeyboard.core.modules.LitertNpu.attach(
+            this,
+            soc = { com.wasimaster.wmkeyboard.core.localllm.NpuSupport.soc },
+            runtime = {
+                com.wasimaster.wmkeyboard.core.localllm.NpuSupport.soc?.let {
+                    com.wasimaster.wmkeyboard.core.localllm.NpuRuntime.directory(this, it)
+                }
+            },
+        )
         // Sync between devices: keeps its jobs in step with the settings and
         // pushes shortly after a synced setting changes. Here because the
         // keyboard and the settings app share this process, and either may be
@@ -197,10 +216,23 @@ open class WMApplication : Application() {
         com.wasimaster.wmkeyboard.core.layout.KeymanLayoutPack.attach(this)
         val repository = SettingsRepository(this)
         SyncWatcher.start(this, repository)
+        // The On-device AI row's temperature and top_p, for both runtimes.
+        com.wasimaster.wmkeyboard.core.localllm.LocalLlmSampling.start(repository)
         // The installed plugins' providers, as rows of the provider lists.
         com.wasimaster.wmkeyboard.ime.PluginProviderBridge.start(this, repository)
+        // WM Translate as a row of the translate list, and the setup it may read when shared.
+        com.wasimaster.wmkeyboard.ime.wmtranslate.WmTranslateBridge.start(this, repository)
+        // The AI setup WM Calendar may read, when the person shares it.
+        com.wasimaster.wmkeyboard.ime.wmcalendar.WmCalendarLink.start(repository)
+        // The notes WM Notes may read and change, when the person shares them.
+        com.wasimaster.wmkeyboard.ime.wmnotes.WmNotesLink.start(repository)
         // A Keyman layout that is on, however it got on, brings its grids down.
         KeymanLayoutPackWatcher.start(this, repository)
+        // The Files tool's preview tells a theme, a backup or another
+        // keyboard's file by the import dialog's own reading of it.
+        com.wasimaster.wmkeyboard.ime.files.ImportableFiles.reader = ::describeForKeyboard
+        // The backup locations that hold files, as places in the Files tool.
+        com.wasimaster.wmkeyboard.core.settings.remote.BackupRemotePlaces.start(this, repository)
         // "Ask AI" in other apps' selection menus follows its switch and the
         // AI tool's, wherever either is changed from (#897).
         AskAiSelectionMenu.start(this, repository)
@@ -220,6 +252,9 @@ open class WMApplication : Application() {
         com.wasimaster.wmkeyboard.core.plugins.PluginReminderAlarms.rearmOnStart(this)
         // And the to-do list's (#995). Free for anyone with no list.
         com.wasimaster.wmkeyboard.core.todo.TodoReminders.rearmOnStart(this)
+        // The app icon's menu, which the user arranges (#970): handed to the
+        // launcher off the main thread, and only when it changed since.
+        AppIconMenu.publishOnStart(this)
     }
 }
 

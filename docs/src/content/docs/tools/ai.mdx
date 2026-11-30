@@ -163,6 +163,19 @@ Some services want more in a request than a key. OpenCode Go, for one, reads a s
 - A name with a space or other character a header can't hold, or a value with a line break, is left out of the request rather than failing it.
 - A backup without secrets leaves the headers out, the same as API keys.
 
+### Temperature and top P
+
+Each AI row's setup sheet, opened by pressing its row on the AI providers list, has a **Temperature** and a **Top P** field below the model, both blank to start (since 0.6.8). Blank leaves the value to the service, which is how every request went before. A lower temperature keeps answers steady and repeatable, and a higher one makes them more varied, from 0 to 2. Top P, from 0 to 1, keeps sampling to the likeliest words that add up to that share, so 0.9 drops the long tail. A value out of range is marked under the field and isn't sent.
+
+The values go with every request through that row: the panel's actions, the [chat](/tools/ai-chat/), [Tidy dictation with AI](/tools/voice/#tidying-dictation-with-ai) and the rest. Some models refuse them, so they're left out there rather than failing the request:
+
+- Claude takes one of the two: the temperature when there is one, else top P. A Claude model that always thinks, and any Claude request with thinking on, takes neither.
+- OpenAI's reasoning models (o-series, GPT-5) take neither.
+- Gemini, Ollama, LM Studio, DeepSeek, xAI and other OpenAI-compatible services take both.
+- Brave's answers take neither, so its sheet has no fields for them.
+
+The **On-device AI** row's values go to the model on your phone, for llama.cpp and LiteRT-LM alike. Blank there means 0.7 and 0.95, what the phone's model always used. The strip's [Creativity](#suggestions-in-the-strip) setting, when it isn't **Service default**, still decides the temperature of the strip's own requests.
+
 ### Pictures, and models that can't see them
 
 Whether a model reads pictures is decided model by model, not only by its service. A service with somewhere to put a picture (Claude, OpenAI, Gemini, Grok, Ollama, LM Studio, an OpenAI-compatible service) is sent one unless the keyboard knows its model can't read it. It finds out three ways:
@@ -224,7 +237,7 @@ Two of the eleven are gated and need a Hugging Face account. Paste a token into 
 
 #### GGUF models on llama.cpp
 
-Below them sits a second list, **GGUF models (llama.cpp)**. These run on [llama.cpp](https://github.com/ggml-org/llama.cpp), a second engine that loads any GGUF file, the format most open models are published in. Each row says **Runs on llama.cpp**, and its name ends in "(GGUF)", which keeps it apart from a LiteRT-LM model of the same name in the panel's and the chat's model pickers. Picking one of these models is how you pick the engine: the keyboard routes every request to whichever engine runs the model in use. A model that reads pictures, in either list, has a **Reads pictures** chip beside its name. On the F-Droid build this is the only list: it has llama.cpp but not LiteRT-LM.
+Below them sits a second list, **GGUF models (llama.cpp)**. These run on [llama.cpp](https://github.com/ggml-org/llama.cpp), a second engine that loads any GGUF file, the format most open models are published in. Each row says **Runs on llama.cpp**, and its name ends in "(GGUF)" with the file's format, such as "(GGUF, Q4_K_M)", which keeps it apart from a LiteRT-LM model of the same name in the panel's and the chat's model pickers. Picking one of these models is how you pick the engine: the keyboard routes every request to whichever engine runs the model in use. A model that reads pictures, in either list, has a **Reads pictures** chip beside its name. On the F-Droid build this is the only list: it has llama.cpp but not LiteRT-LM. With <SettingsPath path="Privacy / Google libraries" /> set to **Off**, the LiteRT-LM list and Gemini Nano are gone, since both are Google's, and this list is the whole catalog.
 
 | Model | Params | Size | Tier | Licence |
 |---|---|---|---|---|
@@ -267,13 +280,29 @@ A GGUF vision model you import reads pictures when its projector is imported wit
 
 A **Compute** row picks **CPU** or **GPU** for inference, and CPU is the default. GPU is best-effort. If it fails to initialize, runs out of GPU memory partway through an answer, or takes the keyboard down with it, the engine falls back to CPU on its own and keeps that model on the CPU from then on. It tries the GPU again after a system update, an app update or a fresh download of the model. Some GPU drivers keep a failed model's memory after the model is closed, which can leave the whole phone slow. When that happens, the keyboard restarts itself a few seconds after you close it, so the memory is freed. It doesn't do this while a screen of the app is open or a model is downloading.
 
+##### Versions of a model
+
+Most GGUF models come in more than one version, the same model with its weights stored a different way (quantized). A row shows one of them, with a **Version** chip for each under it, the file's size beside each, and a line saying what the picked one is for. **Download** fetches the version picked. Each version is a model of its own once it is on the phone, with its own row and a name that says its format, so you can keep two and compare them.
+
+- **Q4_K_M** (4-bit) keeps more detail where it matters most. It gives the best answers for its size on the CPU and the GPU, and is the usual choice.
+- **Q4_0** (4-bit) uses the simplest layout. On the CPU or GPU it writes a little worse than Q4_K_M at about the same size, but it is the 4-bit format a Snapdragon NPU runs. The Q4_0 files of LFM2.5 were trained by Liquid AI for that format, so they lose less.
+- **Q8_0** (8-bit) is close to the original model, about twice the size of a 4-bit file and slower on the CPU. A Snapdragon NPU runs it too. It needs more memory: 12 GB of RAM for Qwen3-VL 4B, Ministral 3 and Qwen 2.5 VL, 8 GB for Qwen3-VL 2B and MiniCPM-V, 6 GB for LFM2.5 1.2B, Llama 3.2 1B and Gemma 3 1B.
+
+| Model | Versions |
+|---|---|
+| Qwen3-VL 4B, Ministral 3 3B, Qwen 2.5 VL 3B, Qwen3-VL 2B, Gemma 3 1B | Q4_K_M, Q8_0 |
+| LFM2.5 1.2B, Llama 3.2 1B, MiniCPM-V 4.7 1B, Qwen 2.5 0.5B, LFM2.5 350M | Q4_0, Q4_K_M, Q8_0 |
+| Qwen 3 1.7B, Qwen 3 0.6B, SmolVLM 500M, SmolLM2 360M, Gemma 3 270M | Q8_0 only |
+
+The sizes in the first table are those of the version each row shows first: Q4_K_M, except for LFM2.5 350M and the models that come only as Q8_0. A model you downloaded before versions existed keeps that version (since 0.6.8). With **Compute** on **NPU** on a Snapdragon whose NPU runs GGUF models, the row first shows a version the NPU runs, and those chips say **NPU**.
+
 #### Compute and GGUF models
 
-**GPU** applies to a GGUF model on a phone with an Adreno GPU, the GPU in Snapdragon chips, or with any other GPU whose driver speaks Vulkan 1.2 (Mali, PowerVR, Samsung's Xclipse). On an Adreno it runs llama.cpp's OpenCL code, which Qualcomm tuned for the Snapdragon 8 Gen 1 and newer; older Adreno GPUs that support OpenCL 2.0 run it too, with less gain. On the other GPUs it runs llama.cpp's Vulkan code. How that compares with the CPU depends on the GPU and its driver: public measurements range from much faster on recent Mali and Xclipse GPUs to slower than the CPU on older Mali ones, so try both on your phone. **NPU** runs a GGUF model on the NPU of a Snapdragon 8 Gen 3, 8 Elite or 8 Elite Gen 5 through llama.cpp's Hexagon code, a download of its own of about 6 MB (11 MB on the phone), in place of the GPU build. The NPU works best with models quantized as Q4_0 or Q8_0; the parts of a model it cannot run go to the CPU. It is new in llama.cpp and has not been measured on a phone here, so compare it with **GPU** on yours. On any other phone **NPU** means **GPU** for a GGUF model. Each GPU build of llama.cpp is a download of its own, fetched only on a phone it runs on: the OpenCL build, about 10 MB, on a Snapdragon, and the Vulkan build, about 13 MB to download and 42 MB on the phone because it carries its compiled shaders, on the others. It comes when you pick **GPU** with a GGUF model on the phone, or the first time a GGUF model answers with **GPU** picked. Until it's there, GGUF models run on the CPU. It's loaded the first time a GGUF model runs after the keyboard starts, so if one already ran on the CPU, the GPU takes over after the keyboard restarts, which it does by itself a few seconds after you close it, as above. Failures are handled the same way as for LiteRT-LM models: a model that fails on the GPU moves to the CPU and stays there until the next system or app update, and a GPU driver that takes the keyboard down while starting is not used again until then.
+**GPU** applies to a GGUF model on a phone with an Adreno GPU, the GPU in Snapdragon chips, or with any other GPU whose driver speaks Vulkan 1.2 (Mali, PowerVR, Samsung's Xclipse). On an Adreno it runs llama.cpp's OpenCL code, which Qualcomm tuned for the Snapdragon 8 Gen 1 and newer; older Adreno GPUs that support OpenCL 2.0 run it too, with less gain. On the other GPUs it runs llama.cpp's Vulkan code. How that compares with the CPU depends on the GPU and its driver: public measurements range from much faster on recent Mali and Xclipse GPUs to slower than the CPU on older Mali ones, so try both on your phone. **NPU** runs a GGUF model on the NPU of a Snapdragon 8 Gen 2, 8 Gen 3, 8 Elite, 8 Gen 5 or 8 Elite Gen 5 through llama.cpp's Hexagon code, a download of its own of about 6 MB (11 MB on the phone), in place of the GPU build. Any GGUF model loads, but only weights quantized as Q4_0 or Q8_0 run on the NPU: the rest of a model, and all of one in another format such as Q4_K_M, runs on the CPU, so pick a Q4_0 or Q8_0 [version](#versions-of-a-model) for it. With **NPU** picked, each GGUF row says **Runs on the NPU**, or warns in red that its format runs on the CPU, and the same warning shows under **Compute** while such a model is in use. The keyboard reads the format from the file itself, so this works for a GGUF you imported too, whatever its name says. Unlike the LiteRT models below, a GGUF model needs no build of its own for the chip. It is new in llama.cpp and has not been measured on a phone here, so compare it with **GPU** on yours. On any other phone **NPU** means **GPU** for a GGUF model. Each GPU build of llama.cpp is a download of its own, fetched only on a phone it runs on: the OpenCL build, about 10 MB, on a Snapdragon, and the Vulkan build, about 13 MB to download and 42 MB on the phone because it carries its compiled shaders, on the others. It comes when you pick **GPU** with a GGUF model on the phone, or the first time a GGUF model answers with **GPU** picked. Until it's there, GGUF models run on the CPU. It's loaded the first time a GGUF model runs after the keyboard starts, so if one already ran on the CPU, the GPU takes over after the keyboard restarts, which it does by itself a few seconds after you close it, as above. Failures are handled the same way as for LiteRT-LM models: a model that fails on the GPU moves to the CPU and stays there until the next system or app update, and a GPU driver that takes the keyboard down while starting is not used again until then.
 
 The GPU makes the biggest difference to reading a long prompt, such as a chat screenshot or a long text to rewrite. Writing the answer is limited by memory speed, so it gains less, and for the smallest models the CPU can be as fast. Qualcomm tuned models quantized as Q4_0 first. The catalog's Q4_K_M and Q8_0 files also run on the GPU, and with some Snapdragon 8 Gen 2 and Gen 3 drivers llama.cpp keeps the last layer of a K-quant model on the CPU, where those drivers compile it badly.
 
-On a phone running Android 12 or later with one of these chips, the row has a third choice, **NPU**, which runs a model on the phone's AI accelerator. The NPU needs a build of the model compiled for that exact chip, so which models have one depends on the chip:
+On a phone running Android 12 or later with one of these chips, or a Snapdragon 8 Gen 5, the row has a third choice, **NPU**, which runs a model on the phone's AI accelerator. The NPU needs a build of the model compiled for that exact chip, so which models have one depends on the chip:
 
 | Chip | Phones, for example | Models with an NPU build |
 |---|---|---|
@@ -286,11 +315,19 @@ On a phone running Android 12 or later with one of these chips, the row has a th
 | Tensor G3 and G4 | Pixel 8 and Pixel 9 series | Gemma 3 1B |
 | Tensor G5 and G6 | Pixel 10 and Pixel 11 series | Gemma 3 1B, Gemma 4 E2B |
 
+The Snapdragon 8 Gen 5 (SM8845) has no LiteRT builds yet. A build for the 8 Elite Gen 5 does not load on it, though both have the same NPU generation, so on an 8 Gen 5 **NPU** reaches the NPU with GGUF models only and runs the catalog's LiteRT models on the GPU. It needs neither Qualcomm's runtime nor its licence for that.
+
 The Tensor G3 and G4 builds of Gemma 3 1B come from a community repository on Hugging Face, the only place that compiles one for those chips; its page reports both working on a Pixel 8 Pro and a Pixel 9. Every other build is from the model's own repository. Gemma 4 E2B's Tensor build answers text only: with a picture, it runs its standard file as **GPU** would.
 
 With **NPU** selected, **Download** on a row with a build for your chip fetches that build (Gemma 3 1B is 689 MB on a Snapdragon 8 Elite, about 1 GB on a Dimensity and 2 GB on a Tensor G5) instead of the standard file. A model you already have gets a **Get the NPU build** button. Every other model runs as it does with **GPU**. So does a model whose NPU build fails to start, and the app keeps that model off the NPU until the next system or app update. A failure partway through an answer only moves the next try in that session to the GPU, because a prompt longer than the build's window fails the same way. The NPU build runs only on the NPU, so a model whose only file is its NPU build offers **Get the standard build** when Compute is CPU or GPU. On a Snapdragon the NPU runtime is Qualcomm's QNN. The Google Play edition downloads it from Play the first time you pick **NPU**. The GitHub edition first asks you to accept Qualcomm's licence, then fetches only your chip's files from Qualcomm's own package on Maven Central, about 30 MB. On a Dimensity or a Tensor the phone already has the NPU's drivers, and the keyboard adds only LiteRT's small bridge to them (under 1 MB, Apache-2.0, from Google's Maven repository), with no licence to accept. None of these NPU builds has been measured on a phone here yet: if one fails to start on yours, that model goes back to the GPU as described above. The F-Droid edition has no NPU at all.
 
 A **Context size** row sets how much text the model is loaded with, prompt and answer together, in tokens. It defaults to the model's own value, or 4,096 tokens for a GGUF model, whose own value is often far more than a phone can hold. This is the only length lever on-device. Unlike a cloud API there's no per-response ceiling to set, so the window is what bounds an answer. A larger window costs memory, and changing it reloads the model.
+
+### Gemini Nano, in the app only
+
+<Flavor edition="google" />
+
+On a phone whose Android AICore service has Gemini Nano (recent Pixels and Galaxy flagships, among others), the app's [AI chat](/tools/ai-chat/#gemini-nano-on-this-phone) and Settings assistant offer it as one more model, with nothing to download or set up. It is not a provider on this list and the keyboard never uses it: AICore answers an app only while that app is in front, and the keyboard always runs over another app. So the panel's actions, the chat on the keyboard, suggestions in the strip, AI replies and tidied dictation keep to the providers here.
 
 ## Your own actions
 
@@ -310,6 +347,8 @@ The editor holds a name, the prompt, and a handful of behaviour switches:
 - **Read the text before the cursor**: the action reads only what's in front of the cursor rather than the whole field. A selection always wins over this.
 - **Add the result to the end**: Replace appends rather than overwriting. Pair it with the switch above and you have **Continue**. Keeping them separate is what makes "append but read the whole field" something you can build.
 - **Answer with the text only**: on for everything except **Explain**, whose answer is prose about your text rather than a replacement for it. Hidden once **Write the whole prompt** is on, since a raw prompt has nothing left for the switch to act on.
+
+With [WM Translate](/tools/wm-translate/#ai-actions-from-wm-translate) installed, **Import from WM Translate** under the list brings that app's actions over as actions of your own.
 
 ### About the prompt field
 
@@ -550,6 +589,8 @@ Off by default. Turn on **AI suggestions** and the provider you set up here offe
 
 A request goes only after a word ends (a space or a punctuation mark) and you stop typing for about 0.6 seconds. In Chinese and Japanese, which put no space between words, a committed Han or kana character counts as a word end too, so the chip can follow 你好 with nothing typed after it. On a pinyin, kana or other conversion layout it waits until the reading is committed and the candidates have left the strip. Any key you press cancels it. The answer has 1.5 seconds to arrive; after that the chip doesn't appear and nothing tells you, since a late suggestion is for text you've already moved past. A model on your phone gets at least 8 seconds, since loading it and reading your text take longer than that on a phone; a key pressed meanwhile still cancels it. The chip shows an answer only if it is one line of at most 48 characters that doesn't just repeat your text.
 
+With a model on your phone, the first request after a pause loads it into memory, so [Resources](/reference/settings/about/#seeing-what-the-keyboard-holds-in-memory) lists it as loaded while you type, even if you never opened the AI panel. [Tidy dictation with AI](/tools/voice/#tidying-dictation-with-ai) loads it the same way when it tidies a phrase. The model is unloaded after three minutes with no request, and two minutes after the keyboard hides.
+
 The request asks the model not to think first, where the provider has a way to say so. A model that reasons anyway, such as DeepSeek's default or OpenAI's reasoning models, gets up to 512 tokens and 5 seconds instead, since its reasoning comes out of the same budget as the answer.
 
 It normally asks once a word has ended. **Ask while typing a word** (off by default, because it sends many more requests) also asks mid-word. While a Chinese or Japanese reading is still unconverted it asks a different question: what the reading most likely spells in your sentence. The chip then shows those characters, and tapping it puts them in place of the reading, like picking a candidate. If the model takes the reading for Latin text there is no chip, and shape codes such as Wubi, Cangjie and strokes aren't sent at all. **Ask after a word ends** can then be turned off. Each has its own **Wait before asking** and **Give up after** time, and a model that always thinks first is skipped mid-word, though a reading waits for it, up to the same 5 seconds. Thai, Lao, Khmer, Burmese, Tibetan, Javanese and Balinese count as spaceless, like Chinese and Japanese: their letters can end a word, and answers in them stop at 16 characters.
@@ -562,7 +603,7 @@ Since 0.6.8 there's more to tune under the same group:
 
 - **Only when the keyboard is unsure** (off by default) asks only where the keyboard has little of its own: after a word, when the strip has no next-word prediction; mid-word, when no dictionary word carries on what you typed; on a reading, when it can be written more than one way. Far fewer requests, and the chip turns up where it helps.
 - **Provider for suggestions** picks a row from the AI providers list for the strip alone, so a fast, cheap model can answer here while a better one serves the panel and the chat. **Same as the AI tool** is the default. A row removed later falls back to the tool's own.
-- **Creativity** sets the sampling temperature: **Service default**, **Focused** (0.2), **Balanced** (0.7) or **Varied** (1.0). A model that refuses a temperature, such as OpenAI's reasoning models, is sent none. It applies to cloud services; a model on your phone keeps its own.
+- **Creativity** sets the sampling temperature: **Service default**, **Focused** (0.2), **Balanced** (0.7) or **Varied** (1.0). **Service default** uses the row's own [temperature](#temperature-and-top-p) when it has one. A model that refuses a temperature, such as OpenAI's reasoning models, is sent none. It applies to cloud services; a model on your phone keeps the On-device AI row's.
 - **Instructions** replaces the built-in request with your own words: a tone, a register, a subject. The rules on what comes back (one short line, no quotes) are added after yours whatever they say, since an answer outside them never shows. Leave it blank for the built-in one. A reading's conversion always uses the built-in request.
 - **Suggestions by language**, with more than one keyboard language, has a switch per language. A language turned off sends nothing while its keyboard is in use.
 
@@ -671,6 +712,7 @@ Ollama had never been sent a limit at all before this. It gets one now, and **Pr
 The panel itself sends nothing until you actually tap an action chip: opening the tool, or typing in the field behind it, sends nothing anywhere on its own.
 
 - **On-device**: the text you run an action on never leaves the phone. Response length is bounded by the local model's own context window instead of a server-side limit.
+- **Gemini Nano**, in the app's chat and Settings assistant only: the conversation goes to Android's AICore service, which answers on the phone, under Google's terms for AICore.
 - **Privatemode**: the text is encrypted on your phone before it's sent, or by your own proxy. See [Privatemode](#privatemode) for what the phone does and doesn't check.
 - **Any other provider** (cloud or self-hosted): the text you run an action on is sent to that provider, only at the moment you tap the action. API keys and server addresses are stored on the device, not in any WM Keyboard service. See [Privacy at a glance](/privacy/overview/) for how this fits the keyboard's broader per-tool approach to anything that leaves the device.
 - **AI suggestions, when [Suggestions in the strip](#suggestions-in-the-strip) is on**: every time you stop typing after a word, the last 120 characters before the cursor (or the number you set, or only the last word) go to the same provider, with no tap. Never from a password field, a field that turns suggestions off, or incognito. Off by default, and an on-device model keeps it on the phone.

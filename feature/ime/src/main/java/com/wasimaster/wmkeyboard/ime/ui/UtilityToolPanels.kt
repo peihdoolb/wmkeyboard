@@ -9,6 +9,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.annotation.StringRes
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -32,19 +34,19 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.Backspace
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Close
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ContentPaste
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Refresh
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Search
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import kotlin.math.roundToInt
@@ -77,6 +79,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -86,24 +89,37 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wasimaster.wmkeyboard.core.tools.CalcEngine
 import com.wasimaster.wmkeyboard.core.tools.CalcRouting
+import com.wasimaster.wmkeyboard.core.modules.ModuleFailure
 import com.wasimaster.wmkeyboard.core.modules.ModuleState
 import com.wasimaster.wmkeyboard.tools.R as ToolsR
 import com.wasimaster.wmkeyboard.core.tools.Numbat
 import com.wasimaster.wmkeyboard.core.tools.CompoundUnits
 import com.wasimaster.wmkeyboard.core.tools.CryptoCatalog
+import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
 import com.wasimaster.wmkeyboard.core.tools.CurrencyClient
+import com.wasimaster.wmkeyboard.core.tools.RatesText
 import com.wasimaster.wmkeyboard.core.tools.SymbolCatalog
 import com.wasimaster.wmkeyboard.core.tools.UnicodeSearch
 import androidx.compose.ui.graphics.Color
 import com.wasimaster.wmkeyboard.core.tools.ToolPrefill
 import com.wasimaster.wmkeyboard.core.tools.UnitConvert
 import com.wasimaster.wmkeyboard.common.R as CommonR
+import com.wasimaster.wmkeyboard.ime.CaptureTarget
 import com.wasimaster.wmkeyboard.ime.CurrencyUi
 import com.wasimaster.wmkeyboard.ime.FocusRegion
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.PanelMode
 import com.wasimaster.wmkeyboard.core.theme.FrostSurface
 import com.wasimaster.wmkeyboard.ime.R
+import com.wasimaster.wmkeyboard.ime.ui.kit.KitIconButton
+import com.wasimaster.wmkeyboard.ime.ui.kit.LocalPanelChipSize
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelChipSize
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelField
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelFieldButton
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelHeaderChips
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelMetrics
+import com.wasimaster.wmkeyboard.ime.ui.kit.panelChipHeight
+import com.wasimaster.wmkeyboard.ime.ui.kit.panelHeaderField
 import com.wasimaster.wmkeyboard.core.ui.DisabledReason
 
 // Shared building blocks for the utility tool panels (symbols, calculator,
@@ -130,26 +146,40 @@ internal fun ToolPanelChip(
     // defines a "disabled" colour pair that would stay legible across all of them.
     fun Color.dim() = if (enabled) this else copy(alpha = alpha * DISABLED_ALPHA)
     val shape = kb.chipShape()
+    // A fixed height with a set line height, as the clipboard's filter chips
+    // have (#1536): sized by the text alone, a theme font with tall ascents
+    // made these the larger of the two. Smaller while the panel is short, and
+    // a header's size in a header or a row of tabs.
+    val chipSize = LocalPanelChipSize.current
+    val compact = chipSize == PanelChipSize.COMPACT
+    val fontSize = if (compact) 11.sp else 12.sp
+    val lineHeight = if (compact) 13.sp else 14.sp
     IconHint(null, modifier, disabledReason = disabledReason.takeUnless { enabled }) {
         Box(
             modifier = Modifier
+                .height(panelChipHeight(chipSize))
+                .widthIn(min = if (chipSize == PanelChipSize.TAB && icon == null) PanelMetrics.TabMinWidth else 0.dp)
                 .clip(shape)
                 .frostGlass(kb, shape, FrostSurface.CHIPS)
                 .background((if (selected) kb.chipActive else kb.chip).dim())
                 .chipBorder(kb, shape)
                 .clickable(enabled = enabled, onClick = onClick)
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .padding(horizontal = if (compact) 8.dp else 10.dp),
+            contentAlignment = Alignment.Center,
         ) {
             val content = (if (selected) kb.chipActiveText else kb.chipText).dim()
             if (icon != null) {
-                Icon(icon, contentDescription = label, tint = content, modifier = Modifier.size(16.dp))
+                Icon(icon, contentDescription = label, tint = content, modifier = Modifier.size(if (compact) 14.dp else 16.dp))
             } else if (mark != null) {
                 androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     Text(
                         label,
                         color = content,
-                        fontSize = 12.sp,
+                        fontSize = fontSize,
+                        lineHeight = lineHeight,
                         fontWeight = FontWeight.Medium,
+                        // No weight: in a row that scrolls sideways there is no
+                        // width to share, and it would get none.
                         maxLines = 1,
                     )
                     Icon(
@@ -163,9 +193,11 @@ internal fun ToolPanelChip(
                 Text(
                     label,
                     color = content,
-                    fontSize = 12.sp,
+                    fontSize = fontSize,
+                    lineHeight = lineHeight,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -174,6 +206,33 @@ internal fun ToolPanelChip(
 
 /** How far [ToolPanelChip] fades a chip that cannot be tapped. */
 private const val DISABLED_ALPHA = 0.4f
+
+/**
+ * Lays out a panel whose chip rows sit over a keypad (#1536). The keypad
+ * takes what the rows leave, so in a short panel (the key rows back under a
+ * tool while its focus switch is on, a short keyboard, landscape) it alone
+ * shrank, down to keys too small to hit, while the chips kept their size.
+ * When [chrome], the room the rows above it take at full size, would leave
+ * the keypad's [keypadRows] less than [KeypadRowMin] each, the chips and the
+ * gaps between their rows draw compact, so the two share the squeeze.
+ */
+@Composable
+private fun ChipsShareTheSqueeze(chrome: Dp, keypadRows: Int, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = maxHeight - chrome < KeypadRowMin * keypadRows
+        CompositionLocalProvider(
+            LocalPanelChipSize provides if (compact) PanelChipSize.COMPACT else PanelChipSize.CHIP,
+            content = content,
+        )
+    }
+}
+
+/** The keypad row height below which a panel's chips go compact; see [ChipsShareTheSqueeze]. */
+private val KeypadRowMin = 36.dp
+
+/** The gap above a chip row and around the amount row, smaller while the chips are compact. */
+@Composable
+private fun chipRowGap(): Dp = if (LocalPanelChipSize.current == PanelChipSize.COMPACT) 1.dp else 3.dp
 
 @Composable
 private fun KeypadButton(
@@ -277,18 +336,13 @@ internal fun RowScope.SymbolCategoryChips(
 ) {
     val categoryIds = symbolCategoryIds(state.settings.symbolRecents.isNotEmpty())
     val focusedChip = state.focusedIndex(FocusRegion.CHIPS)
-    Row(
-        modifier = Modifier
-            .weight(1f)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    val shape = LocalKbTheme.current.chipShape()
+    PanelHeaderChips {
         categoryIds.forEachIndexed { index, id ->
             ToolPanelChip(
                 symbolCategoryName(id),
                 selected = id == selected,
-                modifier = Modifier.focusRing(index == focusedChip, RoundedCornerShape(12.dp)),
+                modifier = Modifier.focusRing(index == focusedChip, shape),
             ) { onSelect(id) }
         }
     }
@@ -629,36 +683,23 @@ private const val UNICODE_SEARCH_DELAY_MS = 150L
 @Composable
 internal fun RowScope.UnicodeSearchBar(state: KeyboardUiState, onClose: () -> Unit) {
     val kb = LocalKbTheme.current
-    Row(
-        modifier = Modifier
-            .weight(1f)
-            .padding(horizontal = 6.dp)
-            .height(32.dp)
-            // The theme's search-bar outline, as every panel's search bar (#1501).
-            .clip(kb.cardShape())
-            .background(kb.modifierKey)
-            .padding(start = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    PanelField(
+        query = state.unicodeQuery.orEmpty(),
+        placeholder = stringResource(R.string.ime_symbols_unicode_search_hint),
+        active = true,
+        textColor = kb.modifierKeyText,
+        placeholderColor = kb.toolbarIcon,
+        modifier = panelHeaderField(),
+        icon = Icons.Outlined.Search,
+        fill = kb.modifierKey,
+        endInset = PanelMetrics.FieldButtonInset,
     ) {
-        Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(16.dp), tint = kb.toolbarIcon)
-        Spacer(Modifier.width(8.dp))
-        SearchQueryText(
-            query = state.unicodeQuery.orEmpty(),
-            placeholder = stringResource(R.string.ime_symbols_unicode_search_hint),
-            active = true,
-            textColor = kb.modifierKeyText,
-            placeholderColor = kb.toolbarIcon,
-            fontSize = 13.sp,
-            modifier = Modifier.weight(1f),
+        PanelFieldButton(
+            Icons.Outlined.Close,
+            stringResource(R.string.ime_symbols_unicode_search_close),
+            tint = kb.toolbarIcon,
+            onClick = onClose,
         )
-        IconButton(onClick = onClose, modifier = Modifier.size(30.dp)) {
-            Icon(
-                Icons.Outlined.Close,
-                contentDescription = stringResource(R.string.ime_symbols_unicode_search_close),
-                modifier = Modifier.size(16.dp),
-                tint = kb.toolbarIcon,
-            )
-        }
     }
 }
 
@@ -673,11 +714,32 @@ data class ConverterCallbacks(
     /** The calculator expression changed — soft keypad edits route here. */
     val onCalcEdit: (String) -> Unit = {},
     val onCalcToggleDegrees: () -> Unit = {},
+    /**
+     * A key of the calculator's keypad (#1536): typed at the expression's
+     * caret, over a selection if there is one, as a physical key would be.
+     */
+    val onCalcType: (String) -> Unit = {},
+    /** The keypad's backspace: the character before the caret, or the selection. */
+    val onCalcBackspace: () -> Unit = {},
+    /** The calculator's equation page (#1574). */
+    val onCalcSheet: (com.wasimaster.wmkeyboard.ime.calc.CalcSheetAction) -> Unit = {},
     /** The converters' typed amount changed. */
     val onConverterEdit: (String) -> Unit = {},
+    /** A digit or the point from the converters' keypad, typed at the amount's caret (#1536). */
+    val onConverterType: (String) -> Unit = {},
+    /** The converters' backspace, at the amount's caret. */
+    val onConverterBackspace: () -> Unit = {},
     val onUnitSelection: (String) -> Unit = {},
     val onCurrencyPairChange: (String, String) -> Unit = { _, _ -> },
     val onCurrencyRefresh: () -> Unit = {},
+    /**
+     * Reads the rates page on the clipboard (#1590). Called back with null
+     * once its rates are saved, or with what was wrong with it.
+     */
+    val onRatesPaste: ((String?) -> Unit) -> Unit = {},
+    /** Opens a rates page in the browser. */
+    val onRatesOpen: (String) -> Unit = {},
+    val onRatesCopyLink: (String) -> Unit = {},
 )
 
 /**
@@ -705,11 +767,20 @@ internal fun CalculatorPanel(
     val route = remember(expression, degrees) { CalcRouting.route(expression, degrees) }
     val numbatState by Numbat.gate.state.collectAsState()
     val rates = (state.currency as? CurrencyUi.Ready)?.rates
+    // The sum the library was last asked for; see below. Not state: nothing redraws on it.
+    val numbatAskedFor = remember { arrayOfNulls<String>(1) }
     val numbatOutcome by produceState<Numbat.Outcome?>(null, route, expression, numbatState, rates) {
         value = null
         if (route != CalcRouting.Route.NUMBAT) return@produceState
         if (numbatState != ModuleState.Installed) {
-            Numbat.requestLibrary()
+            // Not asked again on the failure it ends in: that would turn the
+            // reason back into "getting the library" and ask on and on
+            // (Telegram 12443). The next change to the sum asks afresh.
+            val failed = (numbatState as? ModuleState.Missing)?.failed == true
+            if (!failed || numbatAskedFor[0] != expression) {
+                numbatAskedFor[0] = expression
+                Numbat.requestLibrary()
+            }
             return@produceState
         }
         value = withContext(Dispatchers.Default) {
@@ -725,8 +796,10 @@ internal fun CalculatorPanel(
             is Numbat.Outcome.Failure -> Numbat.error(outcome)?.let { Result.failure(it) } ?: calc
             null -> when (val module = numbatState) {
                 is ModuleState.Installing -> Result.failure(CalcEngine.CalcException(ToolsR.string.core_tools_calc_error_units_fetching))
-                is ModuleState.Missing -> if (module.failed) {
-                    Result.failure(CalcEngine.CalcException(ToolsR.string.core_tools_calc_error_units_missing))
+                is ModuleState.Missing -> if (module.failed || module.consent != null) {
+                    // Why it did not come: Play's refusal, no space, the connection.
+                    val reason = ModuleFailure.message(module, ToolsR.string.core_tools_calc_error_units_missing)
+                    Result.failure(CalcEngine.CalcException(reason.res, reason.arg))
                 } else {
                     calc
                 }
@@ -736,8 +809,10 @@ internal fun CalculatorPanel(
         }
     }
 
+    // Every key goes in at the caret (#1536), the same caret a tap on the
+    // display, the arrow keys or a physical keyboard moves.
     fun append(text: String) {
-        callbacks.onCalcEdit(expression + text)
+        callbacks.onCalcType(text)
     }
 
     // The keypad has no focus region on purpose — physical keys type the
@@ -765,6 +840,9 @@ internal fun CalculatorPanel(
     ) { result?.getOrNull()?.let(onInsert) }
     val focusedChip = state.focusedIndex(FocusRegion.CHIPS)
 
+    // The display and the function row over four keypad rows; sideways the
+    // functions are keys beside the keypad and nothing needs to share.
+    ChipsShareTheSqueeze(chrome = CalcChrome, keypadRows = 4) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -786,15 +864,21 @@ internal fun CalculatorPanel(
             // into the app's field while it is on; this keypad still edits here.
             val caretHandle = LocalCaptureCaret.current
             FieldFocusSwitch(caretHandle, Modifier.padding(end = 6.dp))
-            Column(Modifier.weight(1f).then(if (caretHandle.toApp) Modifier.alpha(FieldToAppAlpha) else Modifier)) {
-                Text(
-                    expression.ifEmpty { "0" },
-                    color = kb.chipText,
+            Column(Modifier.weight(1f)) {
+                // The expression with its caret (#1536): a tap puts the caret
+                // between two characters, so a digit early in a long sum can be
+                // fixed without deleting back to it. Only while this is the
+                // field with the keys; the floating box's copy just appends.
+                SearchQueryText(
+                    query = expression,
+                    placeholder = "0",
+                    active = state.panelFieldTarget() == CaptureTarget.CALC,
+                    textColor = kb.chipText,
+                    placeholderColor = kb.chipText,
                     fontSize = 16.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
                     modifier = Modifier.fillMaxWidth(),
+                    alignEnd = true,
+                    focusSwitch = false,
                 )
                 // The engine reports a failure as a string resource plus the
                 // piece of the expression it names, so the wording follows the
@@ -817,7 +901,9 @@ internal fun CalculatorPanel(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.End,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (caretHandle.toApp) Modifier.alpha(FieldToAppAlpha) else Modifier),
                 )
             }
             if (result?.isSuccess == true) {
@@ -862,7 +948,7 @@ internal fun CalculatorPanel(
                                 accent = label == "=",
                             ) {
                                 when (label) {
-                                    "⌫" -> callbacks.onCalcEdit(expression.dropLast(1))
+                                    "⌫" -> callbacks.onCalcBackspace()
                                     "=" -> result?.onSuccess { callbacks.onCalcEdit(it) }
                                     else -> append(label)
                                 }
@@ -915,7 +1001,7 @@ internal fun CalculatorPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(vertical = 3.dp),
+                    .padding(vertical = chipRowGap()),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 ToolPanelChip("C", modifier = Modifier.focusRing(focusedChip == 0)) {
@@ -936,7 +1022,11 @@ internal fun CalculatorPanel(
             keypad(Modifier.weight(1f))
         }
     }
+    }
 }
+
+/** The calculator's display and function row at full size, over its keypad. */
+private val CalcChrome = 88.dp
 
 /**
  * Sideways, the calculator's functions sit beside its keypad in rows of this
@@ -954,14 +1044,15 @@ private const val CalcFunctionsWeight = 0.8f
 @Composable
 private fun ConverterKeypad(
     modifier: Modifier = Modifier,
-    onChange: (String) -> Unit,
-    value: String,
+    callbacks: ConverterCallbacks,
+    /** Turns the amount's sign round, on a ± key; null where no amount goes below zero. */
+    onSign: (() -> Unit)? = null,
 ) {
     val rows = listOf(
         listOf("7", "8", "9"),
         listOf("4", "5", "6"),
         listOf("1", "2", "3"),
-        listOf(".", "0", "⌫"),
+        if (onSign == null) listOf(".", "0", "⌫") else listOf("±", "0", ".", "⌫"),
     )
     Column(modifier) {
         for (row in rows) {
@@ -973,15 +1064,46 @@ private fun ConverterKeypad(
                             .weight(1f)
                             .fillMaxHeight(),
                     ) {
+                        // At the amount's caret (#1536). The service keeps the
+                        // rules: one point, and no more than the field holds.
                         when (label) {
-                            "⌫" -> onChange(value.dropLast(1))
-                            "." -> if ('.' !in value) onChange(value + ".")
-                            else -> onChange((value + label).take(14))
+                            "⌫" -> callbacks.onConverterBackspace()
+                            "±" -> onSign?.invoke()
+                            else -> callbacks.onConverterType(label)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * The converters' typed amount and its unit (#1536): the amount with a caret
+ * that a tap places, so one digit of it can be changed without retyping the
+ * rest; the unit after it, outside the field, since it is not typed.
+ */
+@Composable
+private fun ConverterAmount(state: KeyboardUiState, value: String, unit: String, modifier: Modifier = Modifier) {
+    val kb = LocalKbTheme.current
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        SearchQueryText(
+            query = value,
+            placeholder = "",
+            active = state.panelFieldTarget() == CaptureTarget.CONVERTER,
+            textColor = kb.modifierKeyText,
+            placeholderColor = kb.secondaryText,
+            fontSize = 14.sp,
+            modifier = Modifier.weight(1f),
+            alignEnd = true,
+            focusSwitch = false,
+        )
+        Text(
+            " $unit",
+            color = kb.modifierKeyText,
+            fontSize = 14.sp,
+            maxLines = 1,
+        )
     }
 }
 
@@ -1104,6 +1226,7 @@ internal fun UnitConverterPanel(
     val focusedChip = state.focusedIndex(FocusRegion.CHIPS)
     val focusedAction = state.focusedIndex(FocusRegion.ACTIONS)
 
+    ChipsShareTheSqueeze(chrome = UnitChrome, keypadRows = 4) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1140,34 +1263,19 @@ internal fun UnitConverterPanel(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 3.dp),
+                .padding(vertical = chipRowGap()),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FieldFocusSwitch(LocalCaptureCaret.current)
-            Text(
-                "$value ${from.symbol}",
-                color = kb.modifierKeyText,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.End,
+            ConverterAmount(state, value, from.symbol, Modifier.weight(1f))
+            KitIconButton(
+                Icons.Outlined.SwapHoriz,
+                stringResource(R.string.ime_units_swap_desc),
+                onClick = { val tmp = fromIndex; fromIndex = toIndex; toIndex = tmp },
+                size = 30.dp,
+                tint = kb.accent,
+                focused = focusedAction == 0,
             )
-            IconHint(stringResource(R.string.ime_units_swap_desc)) {
-                IconButton(
-                    onClick = { val tmp = fromIndex; fromIndex = toIndex; toIndex = tmp },
-                    modifier = Modifier
-                        .size(30.dp)
-                        .focusRing(focusedAction == 0, CircleShape),
-                ) {
-                    Icon(
-                        Icons.Outlined.SwapHoriz,
-                        contentDescription = stringResource(R.string.ime_units_swap_desc),
-                        tint = kb.accent,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
             Text(
                 resultText.orEmpty(),
                 color = kb.accent,
@@ -1186,15 +1294,28 @@ internal fun UnitConverterPanel(
                 }
             }
         }
+        // Still there for a minus carried over to another category, to take it off.
+        val signed = category.id == UnitConvert.TEMPERATURE || value.startsWith('-')
         ConverterKeypad(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            onChange = callbacks.onConverterEdit,
-            value = value,
+            callbacks = callbacks,
+            onSign = if (signed) {
+                { callbacks.onConverterEdit(if (value.startsWith('-')) value.drop(1) else "-$value") }
+            } else {
+                null
+            },
         )
     }
+    }
 }
+
+/** The unit converter's category, from and to rows and its amount row at full size. */
+private val UnitChrome = 134.dp
+
+/** The currency converter's from and to rows, its amount row and the rates' age at full size. */
+private val CurrencyChrome = 117.dp
 
 @Composable
 private fun UnitChipRow(
@@ -1208,7 +1329,7 @@ private fun UnitChipRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 3.dp),
+            .padding(top = chipRowGap()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = kb.secondaryText, fontSize = 10.sp, modifier = Modifier.width(34.dp))
@@ -1262,7 +1383,16 @@ internal fun CurrencyPanel(
     }
     val from = state.settings.currencyFrom
     val to = state.settings.currencyTo
+    // Where a fetch has nothing to offer, the rates come by paste (#1590).
+    var pasting by remember { mutableStateOf(false) }
+    if (pasting) {
+        RatesPasteFace(state, callbacks) { pasting = false }
+        return
+    }
+    val offline = OfflineBuild.isThisBuild
+    val context = LocalContext.current
 
+    ChipsShareTheSqueeze(chrome = CurrencyChrome, keypadRows = 4) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1275,14 +1405,15 @@ internal fun CurrencyPanel(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                // The only control on the error screen is Retry.
+                // Retry, then the way round it; only the second on the
+                // offline build, where trying again can only fail.
+                val retries = if (offline) 0 else 1
                 PanelFocusTarget(
                     panel = PanelMode.CURRENCY,
                     region = FocusRegion.ACTIONS,
-                    count = 1,
-                    columns = 1,
-                    onActivate = { onRefresh() },
-                )
+                    count = retries + 1,
+                    columns = retries + 1,
+                ) { index -> if (index < retries) onRefresh() else pasting = true }
                 Text(
                     currency.message,
                     color = kb.secondaryText,
@@ -1291,12 +1422,19 @@ internal fun CurrencyPanel(
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
                 Spacer(Modifier.height(8.dp))
-                ToolPanelChip(
-                    stringResource(CommonR.string.common_retry),
-                    modifier = Modifier.focusRing(
-                        state.focusedIndex(FocusRegion.ACTIONS) == 0,
-                    ),
-                ) { onRefresh() }
+                val focused = state.focusedIndex(FocusRegion.ACTIONS)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!offline) {
+                        ToolPanelChip(
+                            stringResource(CommonR.string.common_retry),
+                            modifier = Modifier.focusRing(focused == 0),
+                        ) { onRefresh() }
+                    }
+                    ToolPanelChip(
+                        stringResource(R.string.ime_currency_paste_action),
+                        modifier = Modifier.focusRing(focused == retries),
+                    ) { pasting = true }
+                }
             }
             is CurrencyUi.Ready -> {
                 val sections = remember(currency.rates) { codeSections(currency.rates) }
@@ -1356,6 +1494,11 @@ internal fun CurrencyPanel(
                         else -> CalcEngine.format(it, COIN_DECIMALS)
                     }
                 }
+                // The third button: newer rates, the way this build gets them.
+                val onNewRates: () -> Unit = { if (offline) pasting = true else onRefresh() }
+                val newRatesLabel = stringResource(
+                    if (offline) R.string.ime_currency_paste_desc else R.string.ime_currency_refresh_desc,
+                )
                 // Fixed three slots — swap, Insert, refresh — so the ring's
                 // index cannot shift when the result's validity flips; the
                 // Insert slot just no-ops while there is nothing to insert.
@@ -1368,40 +1511,26 @@ internal fun CurrencyPanel(
                     when (index) {
                         0 -> onPairChange(toCode, fromCode)
                         1 -> resultText?.let(onInsert)
-                        2 -> onRefresh()
+                        2 -> onNewRates()
                     }
                 }
                 val focusedAction = state.focusedIndex(FocusRegion.ACTIONS)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 3.dp),
+                        .padding(vertical = chipRowGap()),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FieldFocusSwitch(LocalCaptureCaret.current)
-                    Text(
-                        "$amountText $fromCode",
-                        color = kb.modifierKeyText,
-                        fontSize = 14.sp,
-                        maxLines = 1,
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.End,
+                    ConverterAmount(state, amountText, fromCode, Modifier.weight(1f))
+                    KitIconButton(
+                        Icons.Outlined.SwapHoriz,
+                        stringResource(R.string.ime_currency_swap_desc),
+                        onClick = { onPairChange(toCode, fromCode) },
+                        size = 30.dp,
+                        tint = kb.accent,
+                        focused = focusedAction == 0,
                     )
-                    IconHint(stringResource(R.string.ime_currency_swap_desc)) {
-                        IconButton(
-                            onClick = { onPairChange(toCode, fromCode) },
-                            modifier = Modifier
-                                .size(30.dp)
-                                .focusRing(focusedAction == 0, CircleShape),
-                        ) {
-                            Icon(
-                                Icons.Outlined.SwapHoriz,
-                                contentDescription = stringResource(R.string.ime_currency_swap_desc),
-                                tint = kb.accent,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
                     Text(
                         if (resultText != null) "$resultText $toCode" else "",
                         color = kb.accent,
@@ -1419,37 +1548,40 @@ internal fun CurrencyPanel(
                             onInsert(resultText)
                         }
                     }
-                    IconHint(
-                        stringResource(
-                            R.string.ime_currency_refresh_desc,
-                        ),
-                    ) {
-                        IconButton(
-                            onClick = onRefresh,
-                            modifier = Modifier
-                                .size(28.dp)
-                                .focusRing(focusedAction == 2, CircleShape),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Refresh,
-                                contentDescription = stringResource(
-                                    R.string.ime_currency_refresh_desc,
-                                ),
-                                tint = kb.toolbarIcon,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
+                    KitIconButton(
+                        if (offline) Icons.Outlined.ContentPaste else Icons.Outlined.Refresh,
+                        newRatesLabel,
+                        onClick = onNewRates,
+                        size = 30.dp,
+                        focused = focusedAction == 2,
+                    )
                 }
+                // How old the rates are, read again as the amount changes. On
+                // pasted rates it opens the way to newer ones.
+                val age = remember(currency, amountText) {
+                    currency.pasted?.let { RatesText.pasted(context, it) } ?: RatesText.fetched(context, currency.fetchedAtMs)
+                }
+                Text(
+                    age,
+                    color = kb.secondaryText,
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (currency.pasted != null) Modifier.clickable { pasting = true } else Modifier),
+                )
                 ConverterKeypad(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    onChange = callbacks.onConverterEdit,
-                    value = amountText,
+                    callbacks = callbacks,
                 )
             }
         }
+    }
     }
 }
 
@@ -1519,7 +1651,7 @@ private fun CurrencyChipRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 3.dp),
+            .padding(top = chipRowGap()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = kb.secondaryText, fontSize = 10.sp, modifier = Modifier.width(34.dp))

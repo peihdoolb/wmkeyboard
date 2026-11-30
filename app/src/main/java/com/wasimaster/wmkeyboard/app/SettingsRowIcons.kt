@@ -1,6 +1,7 @@
 package com.wasimaster.wmkeyboard.app
 
 import androidx.annotation.StringRes
+import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.HelpOutline
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Cake
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FormatListBulleted
 import androidx.compose.material.icons.Icons
@@ -162,6 +163,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Flag
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FlashlightOff
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Flip
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Folder
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FolderOpen
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FontDownload
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FormatBold
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.SwipeRight
@@ -406,12 +408,14 @@ internal object SettingsRowIcons {
     // one lump before the first settings row could draw. Each glyph is now
     // built (and cached by the icons library) when a row first draws it.
     private val map: Map<Int, () -> ImageVector> = buildMap {
+        putMoreRows()
 
         // ---- About ----
         put(R.string.about_version_title) { Icons.Outlined.Info }
         put(R.string.update_action_notes) { Icons.Outlined.Celebration }
         put(R.string.about_new_settings_title) { Icons.Outlined.AutoAwesome }
         put(R.string.about_notes_after_update_title) { Icons.Outlined.AutoAwesome }
+        put(R.string.new_settings_skip_hidden_title) { Icons.Outlined.AutoAwesome }
         put(R.string.about_licence_title) { Icons.Outlined.Gavel }
         put(R.string.about_licences_title) { Icons.Outlined.Gavel }
         put(R.string.about_supporters_title) { Icons.Outlined.VolunteerActivism }
@@ -505,6 +509,7 @@ internal object SettingsRowIcons {
         put(R.string.accessibility_screen_transitions_title) { Icons.Outlined.Animation }
         put(R.string.accessibility_keyboard_preview_title) { Icons.Outlined.Keyboard }
         put(R.string.favourites_button_title) { Icons.Outlined.Star }
+        put(R.string.picture_pick_apps_title) { Icons.Outlined.PhotoLibrary }
         put(R.string.toolai_hub_chat_button_everywhere_title) { Icons.AutoMirrored.Outlined.Chat }
         put(R.string.toolai_hub_settings_assistant_title) { Icons.Outlined.Assistant }
         put(R.string.semantic_mode_title) { Icons.Outlined.ImageSearch }
@@ -630,6 +635,7 @@ internal object SettingsRowIcons {
         put(R.string.backup_section_themes_label) { Icons.Outlined.Palette }
         put(R.string.backup_section_icons_label) { Icons.Outlined.Category }
         put(R.string.backup_section_stickers_label) { SymbolIcons.Sticker }
+        put(R.string.backup_section_dynstickers_label) { Icons.Outlined.TextFields }
         put(R.string.backup_section_addons_label) { Icons.Outlined.Extension }
         put(R.string.backup_section_emoji_label) { Icons.Outlined.History }
         put(R.string.backup_section_statistics_label) { Icons.Outlined.QueryStats }
@@ -733,8 +739,10 @@ internal object SettingsRowIcons {
         put(R.string.keypress_flicks_repeat_title) { Icons.Outlined.Repeat }
         put(R.string.keypress_caps_lock_title) { Icons.Outlined.KeyboardCapslock }
         put(R.string.keypress_long_press_hints_title) { Icons.Outlined.Lightbulb }
+        put(R.string.keypress_shift_hints_title) { Icons.Outlined.KeyboardCapslock }
         put(R.string.keypress_all_accents_title) { Icons.Outlined.Translate }
         put(R.string.keypress_native_letters_title) { Icons.Outlined.Abc }
+        put(R.string.keypress_other_languages_letters_title) { Icons.Outlined.Translate }
         put(R.string.keypress_top_row_holds_title) { Icons.Outlined.Numbers }
         put(R.string.keypress_hold_symbols_title) { Icons.Outlined.Tag }
         put(R.string.keypress_shifted_popup_title) { Icons.Outlined.KeyboardCapslock }
@@ -793,6 +801,7 @@ internal object SettingsRowIcons {
         put(R.string.langemoji_media_switcher_title) { Icons.Outlined.SwapHoriz }
         put(R.string.langemoji_media_remember_title) { Icons.Outlined.History }
         put(R.string.langemoji_emoji_continuous_title) { Icons.Outlined.SwapVert }
+        put(R.string.langemoji_emoji_suggested_tab_title) { Icons.Outlined.AutoAwesome }
         put(R.string.langemoji_panel_height_title) { Icons.Outlined.Height }
         put(R.string.langemoji_emoji_hide_unrenderable_title) { Icons.Outlined.VisibilityOff }
         put(R.string.langemoji_emoji_unicode_search_title) { Icons.Outlined.Translate }
@@ -829,6 +838,9 @@ internal object SettingsRowIcons {
         put(R.string.languages_mozc_engine_title) { Icons.Outlined.Settings }
         put(R.string.languages_mozc_status_title) { Icons.Outlined.Info }
         put(R.string.languages_mozc_clear_title) { Icons.Outlined.DeleteSweep }
+        put(R.string.languages_mozc_dictionary_title) { Icons.Outlined.FormatListBulleted }
+        put(R.string.languages_mozc_numbers_title) { Icons.Outlined.Numbers }
+        put(R.string.languages_mozc_zenz_title) { Icons.Outlined.AutoAwesome }
         put(R.string.languages_chewing_engine_title) { Icons.Outlined.Settings }
         put(R.string.languages_chewing_status_title) { Icons.Outlined.Info }
         put(R.string.languages_chewing_clear_title) { Icons.Outlined.DeleteSweep }
@@ -863,6 +875,7 @@ internal object SettingsRowIcons {
         put(R.string.layout_arrow_row_title) { Icons.Outlined.OpenWith }
         put(R.string.layout_arrow_row_order_title) { Icons.Outlined.Reorder }
         put(R.string.layout_arrow_row_on_top_title) { Icons.Outlined.VerticalAlignTop }
+        put(R.string.layout_arrow_row_height_title) { Icons.Outlined.Height }
         put(R.string.layout_custom_number_row_title) { Icons.Outlined.Edit }
         put(R.string.layout_custom_arrow_row_title) { Icons.Outlined.Edit }
         put(R.string.layout_symbols_return_title) { Icons.AutoMirrored.Outlined.KeyboardReturn }
@@ -899,6 +912,8 @@ internal object SettingsRowIcons {
         put(R.string.layout_one_handed_layout_title) { Icons.Outlined.Keyboard }
         put(R.string.layout_split_title) { Icons.Outlined.VerticalSplit }
         put(R.string.layout_split_gap_title) { Icons.Outlined.SpaceBar }
+        put(R.string.layout_split_left_width_title) { Icons.Outlined.Straighten }
+        put(R.string.layout_split_right_width_title) { Icons.Outlined.Straighten }
         put(R.string.layout_split_spacebar_title) { Icons.Outlined.SpaceBar }
         put(R.string.layout_split_see_through_title) { Icons.Outlined.TouchApp }
         put(R.string.layout_split_large_only_title) { Icons.Outlined.TabletAndroid }
@@ -907,6 +922,8 @@ internal object SettingsRowIcons {
         put(R.string.layout_landscape_fullscreen_title) { Icons.Outlined.ScreenRotation }
         put(R.string.layout_portrait_fullscreen_title) { Icons.Outlined.StayCurrentPortrait }
         put(R.string.layout_floating_handle_title) { Icons.Outlined.DragHandle }
+        put(R.string.layout_floating_dock_title) { Icons.Outlined.Fullscreen }
+        put(R.string.layout_floating_halves_title) { Icons.Outlined.OpenWith }
         put(R.string.layout_floating_width_title) { Icons.Outlined.Straighten }
         put(R.string.layout_floating_height_title) { Icons.Outlined.Height }
         put(R.string.layout_floating_reset_title) { Icons.Outlined.Restore }
@@ -917,7 +934,7 @@ internal object SettingsRowIcons {
 
         // ---- Extensions ----
         put(R.string.extensions_title) { Icons.Outlined.ExtensionIcon }
-        put(R.string.extension_enabled_title) { Icons.Outlined.ToggleOn }
+        put(R.string.extension_enabled_title_v2) { Icons.Outlined.ToggleOn }
         for (extension in Extension.entries) put(extensionTitle(extension)) { extensionIcon(extension) }
         put(R.string.floating_button_enable_title) { Icons.Outlined.Adjust }
         put(R.string.share_sheet_title) { Icons.Outlined.Share }
@@ -926,6 +943,7 @@ internal object SettingsRowIcons {
         put(R.string.share_sheet_pins_title) { Icons.Outlined.PushPin }
         put(R.string.share_sheet_recents_clear_title) { Icons.Outlined.History }
         put(R.string.floating_button_screen_title) { Icons.Outlined.Preview }
+        put(R.string.floating_button_translate_title) { Icons.Outlined.Subtitles }
         put(R.string.floating_button_system_buttons_title) { Icons.Outlined.Screenshot }
         put(R.string.floating_button_do_not_disturb_title) { Icons.Outlined.NotificationsOff }
         put(R.string.floating_button_tap_title) { Icons.Outlined.TouchApp }
@@ -992,6 +1010,7 @@ internal object SettingsRowIcons {
         put(R.string.layout_editor_hex_grid_title) { Icons.Outlined.Category }
         put(R.string.layout_editor_persist_title) { Icons.Outlined.PushPin }
         put(R.string.layout_editor_flick_hints_title) { Icons.Outlined.OpenWith }
+        put(R.string.layout_editor_shift_hints_title) { Icons.Outlined.KeyboardCapslock }
         put(R.string.layout_editor_theme_title) { Icons.Outlined.Palette }
         put(R.string.layout_editor_json_title) { Icons.Outlined.DataObject }
         put(R.string.layout_editor_rules_title) { Icons.Outlined.SwapHoriz }
@@ -1025,6 +1044,7 @@ internal object SettingsRowIcons {
         put(R.string.modes_key_haptics_title) { Icons.Outlined.Vibration }
         put(R.string.modes_enter_newline_title) { Icons.Outlined.TouchApp }
         put(R.string.modes_layout_title) { Icons.Outlined.Keyboard }
+        put(R.string.modes_start_on_title) { Icons.Outlined.Dialpad }
         put(R.string.rows_symbol_row_title) { Icons.Outlined.Tag }
         put(R.string.rows_fancy_title) { Icons.Outlined.TextFormat }
         put(R.string.rows_dictionary_bar_title) { SymbolIcons.Dictionary }
@@ -1069,6 +1089,7 @@ internal object SettingsRowIcons {
         put(R.string.privacy_backup_title) { Icons.Outlined.CloudUpload }
         put(R.string.privacy_download_mirror_title) { Icons.Outlined.CloudDownload }
         put(R.string.privacy_verify_checksums_title) { Icons.Outlined.Verified }
+        put(R.string.privacy_google_libraries_title) { Icons.Outlined.Shield }
         put(R.string.privacy_delete_learned_words_title) { Icons.Outlined.DeleteSweep }
         put(R.string.privacy_weather_location_title) { Icons.Outlined.LocationOn }
 
@@ -1144,6 +1165,7 @@ internal object SettingsRowIcons {
         // ---- Typing ----
         put(R.string.typing_autocorrect_title) { Icons.Outlined.Spellcheck }
         put(R.string.typing_autocorrect_confidence_title) { Icons.Outlined.Tune }
+        put(R.string.typing_space_takes_top_title) { Icons.Outlined.SpaceBar }
         put(R.string.typing_autocorrect_adaptive_title) { Icons.Outlined.Tune }
         put(R.string.typing_timing_signal_title) { Icons.Outlined.Timer }
         put(R.string.typing_number_row_corrections_title) { Icons.Outlined.Pin }
@@ -1168,6 +1190,8 @@ internal object SettingsRowIcons {
         put(R.string.typing_context_revision_title) { Icons.Outlined.History }
         put(R.string.typing_phrase_completion_title) { Icons.AutoMirrored.Outlined.ShortText }
         put(R.string.typing_whole_phrases_title) { Icons.Outlined.Spellcheck }
+        put(R.string.typing_two_letter_words_title) { Icons.Outlined.Spellcheck }
+        put(R.string.typing_typo_percent_title) { Icons.Outlined.Tune }
         put(R.string.typing_learned_gate_title) { Icons.Outlined.Tune }
         put(R.string.typing_learn_threshold_title) { Icons.Outlined.School }
         put(R.string.typing_new_word_sightings_title) { Icons.Outlined.LibraryAdd }
@@ -1282,8 +1306,11 @@ internal object SettingsRowIcons {
         put(R.string.typing_smart_intents_title) { Icons.Outlined.Translate }
         put(R.string.typing_smart_gifs_title) { SymbolIcons.GifBox }
         put(R.string.typing_smart_numbers_title) { Icons.Outlined.Numbers }
+        put(R.string.typing_smart_colours_title) { Icons.Outlined.Palette }
         put(R.string.typing_smart_contacts_title) { Icons.Outlined.Contacts }
         put(R.string.typing_smart_apps_title) { Icons.Outlined.Apps }
+        put(R.string.typing_smart_note_lines_title) { Icons.Outlined.StickyNote2 }
+        put(R.string.typing_smart_note_line_join_title) { Icons.AutoMirrored.Outlined.KeyboardReturn }
         put(R.string.typing_smart_repeats_title) { Icons.Outlined.Repeat }
         put(R.string.typing_smart_number_grouping_title) { Icons.AutoMirrored.Outlined.Segment }
         put(R.string.typing_otp_chip_title) { Icons.Outlined.Password }
@@ -1359,7 +1386,10 @@ internal object SettingsRowIcons {
         put(R.string.appearance_second_toolbar_title) { Icons.Outlined.ViewAgenda }
         put(R.string.appearance_second_toolbar_place_title) { Icons.Outlined.SwapVert }
         put(R.string.appearance_second_toolbar_tools_title) { Icons.Outlined.ContentPaste }
+        put(R.string.appearance_second_toolbar_height_title) { Icons.Outlined.Height }
         put(R.string.tooldetail_hold_title) { Icons.Outlined.TouchApp }
+        put(R.string.tooldetail_swipe_up_title) { Icons.Outlined.SwipeUp }
+        put(R.string.tooldetail_swipe_down_title) { Icons.Outlined.SwipeDown }
         put(R.string.tooldetail_show_in_toolbox_title) { Icons.Outlined.Apps }
         put(R.string.tooldetail_icon_colour_title) { Icons.Outlined.Colorize }
         put(R.string.tooldetail_icon_colour_start_title) { Icons.Outlined.Colorize }
@@ -1428,11 +1458,13 @@ internal object SettingsRowIcons {
         put(R.string.typing_backspace_swipe_title) { Icons.AutoMirrored.Outlined.Backspace }
         put(R.string.typing_backspace_unit_title) { Icons.AutoMirrored.Outlined.Backspace }
         put(R.string.typing_backspace_preview_title) { Icons.Outlined.Visibility }
+        put(R.string.typing_backspace_selects_title) { Icons.Outlined.SelectAll }
         put(R.string.typing_backspace_up_clears_title) { Icons.Outlined.DeleteSweep }
         put(R.string.typing_backspace_lines_title) { Icons.Outlined.DeleteSweep }
         put(R.string.typing_backspace_lines_up_title) { Icons.Outlined.DeleteSweep }
         put(R.string.typing_backspace_lines_down_title) { Icons.Outlined.DeleteSweep }
         put(R.string.typing_forward_delete_swipe_title) { Icons.Outlined.KeyboardTab }
+        put(R.string.typing_shift_backspace_forward_title) { Icons.Outlined.KeyboardTab }
         put(R.string.typing_web_backspace_key_title) { Icons.Outlined.Public }
         put(R.string.typing_backspace_step_title) { Icons.AutoMirrored.Outlined.Backspace }
         put(R.string.typing_backspace_char_step_title) { Icons.Outlined.Speed }
@@ -1490,6 +1522,7 @@ internal object SettingsRowIcons {
         put(R.string.clipboard_view_title) { Icons.Outlined.GridView }
         put(R.string.clipboard_columns_title) { Icons.Outlined.ViewWeek }
         put(R.string.clipboard_grid_rows_title) { Icons.Outlined.TableRows }
+        put(R.string.clipboard_keep_deleted_places_title) { Icons.Outlined.DeleteSweep }
         put(R.string.clipboard_lines_title) { Icons.Outlined.TextFields }
         put(R.string.clipboard_time_title) { Icons.Outlined.Schedule }
         put(R.string.clipboard_max_chars_title) { Icons.Outlined.Straighten }
@@ -1521,6 +1554,7 @@ internal object SettingsRowIcons {
         put(R.string.clipboard_line_spacing_title) { Icons.Outlined.UnfoldMore }
         put(R.string.clipboard_private_copies_title) { Icons.Outlined.Lock }
         put(R.string.clipboard_strip_media_title) { Icons.Outlined.PrivacyTip }
+        put(R.string.clipboard_file_ending_links_title) { Icons.Outlined.Link }
         put(R.string.clipboard_refused_image_title) { Icons.Outlined.Image }
         put(R.string.clipboard_copy_rules_title) { Icons.AutoMirrored.Outlined.Rule }
         put(R.string.clipboard_copy_rules_system_title) { Icons.Outlined.ContentPaste }
@@ -1538,10 +1572,13 @@ internal object SettingsRowIcons {
         put(R.string.clipboard_chip_life_title) { Icons.Outlined.Timer }
         put(R.string.clipboard_recent_chips_title) { Icons.Outlined.ContentPaste }
         put(R.string.clipboard_compact_paste_chip_title) { Icons.Outlined.ContentPaste }
+        put(R.string.clipboard_tuck_expired_chip_title) { Icons.Outlined.Inventory2 }
+        put(R.string.clipboard_tuck_after_title) { Icons.Outlined.Timer }
         put(R.string.clipboard_phone_formats_title) { Icons.Outlined.Phone }
         put(R.string.clipboard_text_only_title) { Icons.Outlined.TextFields }
         put(R.string.clipboard_screenshots_title) { Icons.Outlined.Screenshot }
         put(R.string.clipboard_track_source_title) { Icons.Outlined.Apps }
+        put(R.string.clipboard_share_target_title) { Icons.Outlined.Share }
         put(R.string.clipboard_storage_permission_title) { Icons.Outlined.Folder }
         put(R.string.clipboard_usage_permission_title) { Icons.Outlined.Lock }
         put(R.string.tooldetail_layout_nav_title) { Icons.Outlined.AspectRatio }
@@ -1553,10 +1590,16 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_moon_southern_title) { Icons.Outlined.Public }
         put(R.string.tooldetail_weather_fahrenheit_title) { Icons.Outlined.Thermostat }
         put(R.string.tooldetail_weather_auto_fetch_title) { Icons.Outlined.CloudDownload }
+        put(R.string.tooldetail_weather_moon_title) { Icons.Outlined.DarkMode }
         put(R.string.tooldetail_weather_refresh_title) { Icons.Outlined.Schedule }
         put(R.string.tooldetail_calendar_hijri_title) { Icons.Outlined.CalendarMonth }
         put(R.string.tooldetail_calendar_swipe_view_title) { Icons.Outlined.Swipe }
         put(R.string.tooldetail_calendar_agenda_middle_title) { Icons.Outlined.ViewWeek }
+        put(R.string.tooldetail_calendar_holidays_title) { Icons.Outlined.Celebration }
+        put(R.string.tooldetail_calendar_holiday_country_title) { Icons.Outlined.Flag }
+        put(R.string.tooldetail_calendar_other_holidays_title) { Icons.Outlined.CalendarMonth }
+        put(R.string.tooldetail_calendar_otd_title) { Icons.Outlined.History }
+        put(R.string.tooldetail_calendar_otd_language_title) { Icons.Outlined.Language }
         put(R.string.toolai_weekend_title) { Icons.Outlined.Weekend }
         // Gallery (#708).
         put(R.string.gallery_access_title) { Icons.Outlined.PhotoLibrary }
@@ -1692,6 +1735,8 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_incognito_clipboard_title) { Icons.Outlined.ContentPaste }
         put(R.string.tooldetail_incognito_private_clipboard_title) { Icons.Outlined.ContentCopy }
         put(R.string.tooldetail_incognito_watermark_title) { Icons.Outlined.VisibilityOff }
+        put(R.string.tooldetail_incognito_tint_title) { Icons.Outlined.FormatColorFill }
+        put(R.string.tooldetail_incognito_tint_color_title) { Icons.Outlined.Palette }
         put(R.string.tooldetail_incognito_auto_nav_title) { Icons.Outlined.Public }
         put(R.string.tooldetail_power_now_title) { Icons.Outlined.BatterySaver }
         put(R.string.tooldetail_power_preset_title) { Icons.Outlined.Bolt }
@@ -1846,6 +1891,7 @@ internal object SettingsRowIcons {
         put(R.string.voice_enabled_title) { Icons.Outlined.Mic }
         put(R.string.voice_ui_title) { Icons.Outlined.ViewAgenda }
         put(R.string.voice_strip_language_title) { Icons.Outlined.Language }
+        put(R.string.voice_strip_mic_right_title) { Icons.Outlined.AlignHorizontalRight }
         put(R.string.voice_typing_title) { Icons.Outlined.RecordVoiceOver }
         put(R.string.voice_hold_picks_title) { Icons.Outlined.TouchApp }
         put(R.string.voice_resume_title) { Icons.Outlined.Replay }
@@ -1861,11 +1907,14 @@ internal object SettingsRowIcons {
         put(R.string.voice_system_on_device_title) { Icons.Outlined.Memory }
         put(R.string.voice_engine_languages_title) { Icons.Outlined.Translate }
         put(R.string.voice_ai_tidy_title) { Icons.Outlined.AutoAwesome }
+        put(R.string.voice_ai_tidy_provider_title) { Icons.Outlined.Memory }
+        put(R.string.voice_send_after_title) { Icons.AutoMirrored.Outlined.Send }
         put(R.string.voice_mask_swearing_title) { Icons.Outlined.VisibilityOff }
         put(R.string.voice_suppress_symbols_title) { Icons.Outlined.Block }
         put(R.string.voice_continuous_title) { Icons.Outlined.MicNone }
         put(R.string.voice_silence_stop_title) { Icons.Outlined.Timer }
         put(R.string.voice_keep_screen_on_title) { Icons.Outlined.Timer }
+        put(R.string.voice_model_keep_title) { Icons.Outlined.Memory }
         put(R.string.voice_vad_title) { Icons.Outlined.RecordVoiceOver }
         put(R.string.voice_vad_threshold_title) { Icons.Outlined.Tune }
         put(R.string.voice_smart_turn_title) { Icons.Outlined.Psychology }
@@ -1882,6 +1931,8 @@ internal object SettingsRowIcons {
         put(R.string.voice_hold_title) { Icons.Outlined.TouchApp }
         put(R.string.models_whisper_fallback_title) { Icons.Outlined.Memory }
         put(R.string.models_whisper_compute_title) { Icons.Outlined.Speed }
+        put(R.string.models_whisper_npu_title) { Icons.Outlined.Speed }
+        put(R.string.semantic_npu_title) { Icons.Outlined.Speed }
         put(R.string.tooldetail_grammar_dialect_title) { Icons.Outlined.Language }
         put(R.string.tooldetail_grammar_debounce_title) { Icons.Outlined.Timer }
         put(R.string.tooldetail_grammar_system_title) { Icons.Outlined.Public }
@@ -1890,11 +1941,14 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_grammar_clarity_title) { Icons.Outlined.Visibility }
         put(R.string.tooldetail_grammar_engagement_title) { Icons.Outlined.AutoAwesome }
         put(R.string.tooldetail_grammar_delivery_title) { Icons.Outlined.Campaign }
+        put(R.string.tooldetail_wiki_source_title) { Icons.Outlined.TravelExplore }
+        put(R.string.tooldetail_wiki_files_add_title) { Icons.Outlined.FolderOpen }
         put(R.string.tooldetail_wiki_markdown_title) { Icons.Outlined.Link }
         put(R.string.tooldetail_wiki_link_limit_title) { Icons.Outlined.Numbers }
         put(R.string.tooldetail_chips_nav_title) { Icons.Outlined.Calculate }
         put(R.string.tooldetail_calc_degrees_title) { Icons.Outlined.Architecture }
         put(R.string.tooldetail_calc_phone_layout_title) { Icons.Outlined.Dialpad }
+        put(R.string.tooldetail_calc_paper_title) { Icons.Outlined.Functions }
         put(R.string.tooldetail_calc_precision_title) { Icons.Outlined.Numbers }
         put(R.string.tooldetail_units_compound_title) { Icons.Outlined.Height }
         put(R.string.tooldetail_converter_tabs_title) { Icons.Outlined.Tab }
@@ -1904,6 +1958,8 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_currency_label_title) { Icons.Outlined.CurrencyExchange }
         put(R.string.tooldetail_currency_refresh_title) { Icons.Outlined.Refresh }
         put(R.string.tooldetail_currency_source_title) { Icons.Outlined.Cloud }
+        put(R.string.tooldetail_rates_paste_title) { Icons.Outlined.ContentPaste }
+        put(R.string.tooldetail_rates_delete_title) { Icons.Outlined.Delete }
         put(R.string.tooldetail_crypto_enable_title) { Icons.Outlined.CurrencyBitcoin }
         put(R.string.tooldetail_crypto_decimals_title) { Icons.Outlined.Numbers }
         put(R.string.tooldetail_crypto_refresh_title) { Icons.Outlined.Refresh }
@@ -1992,6 +2048,8 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_translate_downloaded_first_title) { Icons.AutoMirrored.Outlined.Sort }
         put(R.string.tooldetail_translate_only_downloaded_title) { Icons.Outlined.FilterAlt }
         put(R.string.tooldetail_translate_clear_on_insert_title) { Icons.Outlined.CleaningServices }
+        put(R.string.tooldetail_translate_type_into_field_title) { Icons.Outlined.Keyboard }
+        put(R.string.tooldetail_translate_small_panel_title) { Icons.Outlined.Compress }
         put(R.string.tooldetail_translate_hint_replaces_title) { Icons.Outlined.Translate }
         put(R.string.tooldetail_deepl_translate_title) { Icons.Outlined.Translate }
         put(R.string.tooldetail_deepl_write_title) { Icons.Outlined.EditNote }
@@ -2070,6 +2128,7 @@ internal object SettingsRowIcons {
         put(R.string.theme_key_shape_title) { Icons.Outlined.Category }
         put(R.string.theme_letter_keys_title) { Icons.Outlined.Keyboard }
         put(R.string.theme_key_gradient_title) { Icons.Outlined.Gradient }
+        put(R.string.theme_key_gradient_every_key_title) { Icons.Outlined.Gradient }
         put(R.string.theme_key_background_title) { Icons.Outlined.FormatColorFill }
         put(R.string.theme_key_text_title) { Icons.Outlined.FormatColorText }
         put(R.string.theme_modifier_keys_title) { Icons.Outlined.KeyboardCapslock }
@@ -2088,6 +2147,7 @@ internal object SettingsRowIcons {
         put(R.string.theme_action_key_radius_title) { Icons.Outlined.RoundedCorner }
         put(R.string.theme_key_height_title) { Icons.Outlined.Height }
         put(R.string.theme_honeycomb_title) { Icons.Outlined.Category }
+        put(R.string.theme_honeycomb_pointed_title) { Icons.Outlined.Category }
         put(R.string.theme_number_row_height_title) { Icons.Outlined.Height }
         put(R.string.theme_key_gap_title) { Icons.Outlined.SpaceBar }
         put(R.string.theme_side_padding_left_title) { Icons.Outlined.Padding }
@@ -2361,6 +2421,10 @@ internal object SettingsRowIcons {
         put(R.string.notes_empty_trash_action) { Icons.Outlined.DeleteForever }
         put(R.string.tooldetail_notes_sort_title) { Icons.AutoMirrored.Outlined.Sort }
         put(R.string.tooldetail_notes_markdown_title) { Icons.Outlined.FormatBold }
+        put(R.string.tooldetail_notes_editor_title) { Icons.Outlined.TextFormat }
+        put(R.string.tooldetail_notes_fold_title) { Icons.Outlined.UnfoldLess }
+        put(R.string.tooldetail_notes_sticky_title) { Icons.Outlined.PushPin }
+        put(R.string.tooldetail_notes_open_editor_title) { Icons.Outlined.EditNote }
         put(R.string.tooldetail_notes_keep_toolbar_title) { Icons.Outlined.VerticalAlignTop }
         put(R.string.tooldetail_notes_tap_inserts_title) { Icons.Outlined.TouchApp }
         put(R.string.tooldetail_notes_panel_start_title) { Icons.Outlined.FirstPage }
@@ -2378,6 +2442,7 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_notes_assist_related_title) { Icons.Outlined.Hub }
         put(R.string.tooldetail_notes_assist_decks_title) { Icons.Outlined.School }
         put(R.string.tooldetail_notes_assist_organise_title) { Icons.Outlined.FormatListBulleted }
+        put(R.string.tooldetail_notes_assist_tags_title) { Icons.Outlined.Sell }
         put(R.string.tooldetail_todo_list_title) { Icons.Outlined.Checklist }
 
         // ---- Music, speed test, location ----
@@ -2425,6 +2490,35 @@ internal object SettingsRowIcons {
         put(R.string.ha_cache_title) { Icons.Outlined.Storage }
         put(R.string.ha_ai_tools_title) { Icons.Outlined.AutoAwesome }
         put(R.string.ha_smart_chip_title) { Icons.Outlined.Lightbulb }
+
+        // ---- Dynamic stickers ----
+        put(R.string.dynsticker_screen_title) { Icons.Outlined.TextFields }
+        put(R.string.dynsticker_enabled_title) { Icons.Outlined.TextFields }
+        put(R.string.dynsticker_new_template_title) { Icons.Outlined.Brush }
+        put(R.string.dynsticker_in_tray_title) { Icons.Outlined.Lightbulb }
+        put(R.string.dynsticker_match_phrase_title) { Icons.Outlined.Title }
+        put(R.string.dynsticker_match_inside_title) { Icons.Outlined.Search }
+        put(R.string.dynsticker_match_feelings_title) { Icons.Outlined.EmojiEmotions }
+        put(R.string.dynsticker_generic_title) { Icons.Outlined.AllInclusive }
+        put(R.string.dynsticker_max_words_title) { Icons.Outlined.Numbers }
+        put(R.string.dynsticker_max_in_tray_title) { Icons.Outlined.ViewCarousel }
+        put(R.string.dynsticker_memes_in_tray_title) { Icons.Outlined.Image }
+        put(R.string.dynsticker_animate_in_tray_title) { Icons.Outlined.Animation }
+        put(R.string.dynsticker_style_title) { Icons.Outlined.Style }
+        put(R.string.dynsticker_order_title) { Icons.AutoMirrored.Outlined.Sort }
+        put(R.string.dynsticker_send_animated_title) { Icons.Outlined.PlayArrow }
+        put(R.string.dynsticker_panel_typed_title) { Icons.Outlined.Keyboard }
+        put(R.string.dynsticker_font_override_title) { Icons.Outlined.FontDownload }
+        put(R.string.dynsticker_exact_title) { Icons.Outlined.AutoFixHigh }
+        put(R.string.dynsticker_add_feed_title) { Icons.Outlined.Link }
+        put(R.string.dynsticker_auto_refresh_title) { Icons.Outlined.Sync }
+        put(R.string.dynsticker_clear_cache_title) { Icons.Outlined.CleaningServices }
+        put(R.string.dynsticker_import_into_title) { Icons.Outlined.FileOpen }
+        put(R.string.dynsticker_rename_title) { Icons.Outlined.DriveFileRenameOutline }
+        put(R.string.dynsticker_export_title) { Icons.Outlined.Upload }
+        put(R.string.dynsticker_delete_pack_title) { Icons.Outlined.Delete }
+        put(R.string.dynsticker_builder_json_copy) { Icons.Outlined.ContentCopy }
+        put(R.string.dynsticker_builder_json_edit) { Icons.Outlined.DataObject }
 
         // ---- Emoji mixes, added emoji, kaomoji ----
         put(R.string.emojimix_row_title) { Icons.Outlined.Interests }
@@ -2477,6 +2571,8 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_media_filter_header) { Icons.Outlined.FilterAlt }
         put(R.string.tooldetail_image_search_moved_title) { Icons.Outlined.TravelExplore }
         put(R.string.tooldetail_sticker_suggest_magnify_title) { Icons.Outlined.ZoomIn }
+        put(R.string.tooldetail_sticker_suggest_delay_title) { Icons.Outlined.Timer }
+        put(R.string.tooldetail_sticker_suggest_steady_title) { Icons.Outlined.Height }
         put(R.string.tooldetail_moon_arabic_title) { Icons.Outlined.Translate }
         put(R.string.tooldetail_dictionary_packs_title) { Icons.Outlined.AutoStories }
         put(R.string.toolai_typing_default_test_title) { Icons.Outlined.Speed }
@@ -2537,6 +2633,7 @@ internal object SettingsRowIcons {
         put(R.string.typing_retype_button_title) { Icons.Outlined.Replay }
         put(R.string.typing_shift_recase_caret_title) { SymbolIcons.Shift }
         put(R.string.typing_shift_recase_inside_title) { SymbolIcons.Shift }
+        put(R.string.typing_shift_recase_title_first_title) { SymbolIcons.Shift }
         put(R.string.typing_smart_keep_text_title) { Icons.AutoMirrored.Outlined.ShortText }
         put(R.string.typing_glide_shape_seeding_title) { Icons.Outlined.Gesture }
         put(R.string.typing_symbol_chord_row_title) { Icons.Outlined.Tag }
@@ -2552,6 +2649,8 @@ internal object SettingsRowIcons {
         put(R.string.layout_editor_mode_row_title) { Icons.Outlined.Tune }
         put(R.string.layout_editor_ime_row_title) { Icons.Outlined.Keyboard }
         put(R.string.layout_editor_popup_preview_title) { Icons.Outlined.Preview }
+        put(R.string.layout_editor_entries_title) { Icons.Outlined.FormatListNumbered }
+        put(R.string.layout_editor_hold_as_laid_out_title) { Icons.Outlined.Lock }
         put(R.string.layout_bottom_row_keys_title) { Icons.Outlined.SpaceBar }
         // The Symbols layer page's row on Layout & size (#1432).
         put(R.string.layout_symbols_title) { Icons.Outlined.Tag }
@@ -2560,6 +2659,8 @@ internal object SettingsRowIcons {
         put(R.string.languages_off_title) { Icons.Outlined.PowerSettingsNew }
         put(R.string.languages_vietnamese_strict_tones_title) { Icons.Outlined.Spellcheck }
         put(R.string.languages_vietnamese_restore_marks_title) { Icons.Outlined.AutoFixHigh }
+        put(R.string.languages_vietnamese_bare_w_title) { Icons.Outlined.Keyboard }
+        put(R.string.languages_vietnamese_forms_first_title) { Icons.AutoMirrored.Outlined.Sort }
         put(R.string.languages_bengali_vowel_twice_title) { Icons.Outlined.TouchApp }
         put(R.string.languages_cjk_traditional_button_title) { Icons.Outlined.Translate }
         put(R.string.languages_cjk_reading_in_field_title) { Icons.Outlined.TextFields }
@@ -2670,6 +2771,15 @@ internal object SettingsRowIcons {
         put(R.string.theme_touch_bloom_dip_title) { Icons.Outlined.Compress }
         put(R.string.theme_touch_bloom_wobble_title) { Icons.Outlined.Waves }
         put(R.string.theme_touch_bloom_motion_title) { Icons.Outlined.Animation }
+        put(R.string.theme_glide_trail_colors_title) { Icons.Outlined.Gradient }
+        put(R.string.theme_glide_trail_flow_title) { Icons.Outlined.Speed }
+        put(R.string.theme_glide_trail_glow_title) { Icons.Outlined.BlurOn }
+        put(R.string.theme_glide_trail_sparkles_title) { Icons.Outlined.Grain }
+        put(R.string.theme_glide_trail_sparkle_amount_title) { Icons.Outlined.Tune }
+        put(R.string.theme_glide_trail_lift_burst_title) { Icons.Outlined.Animation }
+        put(R.string.theme_glide_trail_ring_title) { Icons.Outlined.TouchApp }
+        put(R.string.theme_glide_trail_ring_size_title) { Icons.Outlined.ZoomOutMap }
+        put(R.string.theme_glide_trail_lights_keys_title) { Icons.Outlined.Lightbulb }
         put(R.string.theme_skin_load_title) { Icons.Outlined.FileOpen }
         put(R.string.appearance_toolbox_back_lowers_title) { Icons.Outlined.Keyboard }
         put(R.string.backup_pcloud_region_title) { Icons.Outlined.Public }
@@ -2734,6 +2844,18 @@ internal object SettingsRowIcons {
         put(R.string.feedback_telegram_route_title) { Icons.AutoMirrored.Outlined.Send }
         put(R.string.settings_switched_off_rows_title) { Icons.Outlined.ToggleOn }
         put(R.string.settings_also_under_title) { Icons.Outlined.AltRoute }
+        // Top bar buttons (#1579): each switch wears the button it puts in the bar.
+        put(R.string.top_bar_screen_title) { Icons.Outlined.SmartButton }
+        put(R.string.top_bar_undo_title) { Icons.AutoMirrored.Outlined.Undo }
+        put(R.string.top_bar_redo_title) { Icons.AutoMirrored.Outlined.Redo }
+        put(R.string.top_bar_undo_ten_minutes_title) { Icons.Outlined.Replay }
+        put(R.string.top_bar_restore_point_title) { Icons.Outlined.Restore }
+        put(R.string.top_bar_history_title) { Icons.Outlined.FormatListBulleted }
+        put(R.string.top_bar_recent_pages_title) { Icons.Outlined.Schedule }
+        put(R.string.top_bar_whats_new_title) { Icons.Outlined.AutoAwesome }
+        put(R.string.top_bar_home_title) { Icons.Outlined.Home }
+        put(R.string.top_bar_force_restart_title) { Icons.Outlined.RestartAlt }
+        put(R.string.top_bar_search_title) { Icons.Outlined.Search }
 
         // ---- Layout and keys ----
         put(R.string.layout_number_row_hints_title) { Icons.Outlined.Tag }
@@ -2776,6 +2898,7 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_privacy_shade_on_title) { Icons.Outlined.Blinds }
         put(R.string.tooldetail_privacy_shade_style_title) { Icons.Outlined.ColorLens }
         put(R.string.tooldetail_privacy_shade_opacity_title) { Icons.Outlined.Opacity }
+        put(R.string.tooldetail_privacy_shade_opacity_slider_title) { Icons.Outlined.Tune }
         put(R.string.tooldetail_privacy_shade_touch_title) { Icons.Outlined.TouchApp }
         put(R.string.tooldetail_privacy_shade_keep_on_title) { Icons.Outlined.LightMode }
         put(R.string.tooldetail_privacy_shade_dim_title) { Icons.Outlined.Bedtime }
@@ -2784,6 +2907,11 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_translate_manual_title) { Icons.Outlined.Translate }
         put(R.string.tooldetail_translate_live_delay_title) { Icons.Outlined.Timer }
         put(R.string.files_tool_two_panes_title) { Icons.Outlined.VerticalSplit }
+        put(R.string.files_tool_grid_title) { Icons.Outlined.GridView }
+        put(R.string.files_tool_tap_previews_title) { Icons.Outlined.Preview }
+        put(R.string.files_tool_thumbnails_title) { Icons.Outlined.PhotoLibrary }
+        put(R.string.files_tool_folders_first_title) { Icons.Outlined.FolderOpen }
+        put(R.string.files_tool_show_hidden_title) { Icons.Outlined.Visibility }
         put(R.string.tooldetail_float_on_tap_title) { Icons.Outlined.PictureInPictureAlt }
         put(R.string.tooldetail_box_close_outside_title) { Icons.Outlined.PictureInPictureAlt }
         put(R.string.tools_box_gestures_title) { Icons.Outlined.Gesture }
@@ -2793,6 +2921,81 @@ internal object SettingsRowIcons {
         put(R.string.tools_height_per_tool_title) { Icons.Outlined.Height }
         put(R.string.tools_box_hide_title_title) { Icons.Outlined.Title }
         put(R.string.tools_box_hide_frame_title) { Icons.Outlined.BorderStyle }
+    }
+
+    /** More of the same, outside the class initializer, which is near the size ART can run well. */
+    private fun MutableMap<Int, () -> ImageVector>.putMoreRows() {
+        // ---- Larger next-word model ----
+        put(R.string.typing_large_next_words_title) { Icons.Outlined.Psychology }
+        put(R.string.typing_large_next_words_choice_title) { Icons.Outlined.AutoAwesome }
+
+        // ---- Shortcuts to tools ----
+        put(R.string.app_shortcuts_home_add_title) { Icons.Outlined.Home }
+        put(R.string.app_shortcuts_menu_add_title) { Icons.Outlined.Add }
+        put(R.string.app_shortcuts_menu_reset_title) { Icons.Outlined.RestartAlt }
+        put(R.string.tool_open_title) { Icons.AutoMirrored.Outlined.OpenInNew }
+        put(R.string.tool_app_list_title) { Icons.Outlined.Apps }
+        put(R.string.tool_icon_menu_title) { Icons.Outlined.AppShortcut }
+
+        // ---- Toolbar ----
+        put(R.string.appearance_toolbar_keep_tools_title) { Icons.Outlined.PushPin }
+        put(R.string.appearance_toolbar_keep_tools_minutes_title) { Icons.Outlined.Timer }
+
+        // ---- Clipboard ----
+        put(R.string.clipboard_board_auto_title) { Icons.Outlined.Upload }
+        put(R.string.clipboard_detects_title) { Icons.Outlined.DataObject }
+        put(R.string.clipboard_named_title) { Icons.Outlined.Add }
+        put(R.string.clipboard_named_import_title) { Icons.Outlined.FileOpen }
+        put(R.string.clipboard_search_all_title) { Icons.Outlined.Search }
+
+        // ---- Gallery ----
+        put(R.string.gallery_album_sort_title) { Icons.AutoMirrored.Outlined.Sort }
+
+        // ---- Convert script ----
+        put(R.string.lipi_latin_input_title) { Icons.Outlined.Keyboard }
+        put(R.string.lipi_output_title) { Icons.Outlined.Translate }
+
+        // ---- Permissions ----
+        put(R.string.privacy_permissions_one_entry_title) { Icons.Outlined.Accessibility }
+        put(R.string.privacy_permissions_touch_mouse_title) { Icons.Outlined.Mouse }
+
+        // ---- Themes ----
+        put(R.string.theme_key_text_outline_title) { Icons.Outlined.FormatColorText }
+        put(R.string.theme_pressed_key_text_title) { Icons.Outlined.FormatColorText }
+        put(R.string.theme_pressed_modifier_key_text_title) { Icons.Outlined.FormatColorText }
+        put(R.string.theme_pressed_enter_key_text_title) { Icons.AutoMirrored.Outlined.KeyboardReturn }
+        put(R.string.theme_key_override_pressed_text_title) { Icons.Outlined.FormatColorText }
+        put(R.string.theme_motion_trigger_title) { Icons.Outlined.TouchApp }
+        put(R.string.theme_motion_pattern_title) { Icons.Outlined.Timeline }
+        put(R.string.theme_motion_all_keys_title) { Icons.Outlined.Keyboard }
+        put(R.string.theme_motion_speed_title) { Icons.Outlined.Speed }
+        put(R.string.theme_motion_reach_title) { Icons.Outlined.Height }
+        put(R.string.theme_motion_settle_title) { Icons.Outlined.Timer }
+        put(R.string.theme_motion_wobble_title) { Icons.Outlined.Waves }
+        put(R.string.theme_motion_scale_title) { Icons.Outlined.FormatSize }
+
+        // ---- AI, search and reading tools ----
+        put(R.string.toolai_ai_fallback_title) { Icons.Outlined.Autorenew }
+        put(R.string.toolai_ai_picture_describer_title) { Icons.Outlined.Image }
+        put(R.string.toolai_reply_strip_chip_title) { Icons.Outlined.Quickreply }
+        put(R.string.toolai_strip_suggest_only_unsure_title) { Icons.AutoMirrored.Outlined.HelpOutline }
+        put(R.string.toolai_strip_suggest_provider_title) { Icons.Outlined.Cloud }
+        put(R.string.toolai_strip_suggest_temperature_title) { Icons.Outlined.Thermostat }
+        put(R.string.tooldetail_brave_research_title) { Icons.Outlined.TravelExplore }
+        put(R.string.tooldetail_dictcc_import_title) { Icons.Outlined.FileOpen }
+        put(R.string.tooldetail_translate_word_at_caret_title) { Icons.Outlined.Translate }
+
+        // ---- Companion apps ----
+        put(R.string.tooldetail_wmcalendar_backend_title) { Icons.Outlined.CalendarMonth }
+        put(R.string.tooldetail_wmcalendar_share_title) { Icons.Outlined.Share }
+        put(R.string.tooldetail_wmcalendar_images_title) { Icons.Outlined.Image }
+        put(R.string.tooldetail_wmnotes_share_title) { Icons.Outlined.Share }
+        put(R.string.tooldetail_wmtranslate_share_title) { Icons.Outlined.Share }
+
+        // ---- Voice typing ----
+        put(R.string.voice_asr4all_tier_title) { Icons.Outlined.Tune }
+        put(R.string.voice_vad_grace_title) { Icons.Outlined.Timer }
+        put(R.string.voice_smart_turn_conservative_title) { Icons.Outlined.HourglassEmpty }
     }
 
     operator fun get(@StringRes id: Int): ImageVector? = map[id]?.invoke()

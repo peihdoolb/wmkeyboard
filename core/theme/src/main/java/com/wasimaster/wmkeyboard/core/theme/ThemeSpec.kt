@@ -143,6 +143,17 @@ fun safeContainerKind(kind: KeyShapeKind): KeyShapeKind = when (kind) {
 }
 
 /**
+ * The shape a chip draws for the [kind] its theme asks for. A circle becomes a
+ * pill: on a key it is drawn inside the box, so it covers only the middle of
+ * any box up to 1.6 times as wide as it is tall. A chip with a short word is
+ * such a box, so "Chat" was a small circle its letters ran to the edge of,
+ * with gaps either side, beside chips that were pills (#1634). A pill covers
+ * the whole chip and is still a circle on a square one.
+ */
+fun chipOutlineKind(kind: KeyShapeKind): KeyShapeKind =
+    if (kind == KeyShapeKind.CIRCLE) KeyShapeKind.PILL else kind
+
+/**
  * Whether a surface wearing [kind] may also cast a hardware elevation shadow.
  *
  * A shadow is tessellated from the outline, and Skia has two routines for it:
@@ -350,6 +361,13 @@ data class ThemeSpec(
      */
     val honeycomb: Boolean = false,
     /**
+     * Keep a honeycomb's hexagons pointed whatever the key radius and shape
+     * (#1563): how 0.6.7 drew them, before the corners followed the radius
+     * (#1392). Applies to every honeycomb this theme draws, the layouts' own
+     * as well as [honeycomb]'s.
+     */
+    val honeycombPointed: Boolean = false,
+    /**
      * Absolute path of an image drawn on every letter key, clipped to the key
      * shape, over the key colour. Never set in exports — the bytes travel in
      * [assets] under `"keyTexture"`. The class-specific slots below fall back
@@ -375,6 +393,13 @@ data class ThemeSpec(
     val keyTextureOpacity: Float = 1f,
     /** Painted over letter keys when set (subtle sheen); stops may be translucent. */
     val keyGradient: GradientSpec? = null,
+    /**
+     * Paints [keyGradient] over every key with a face, not the letter keys
+     * alone: Shift, delete, `?123`, the emoji and tool keys, the space bar and
+     * Enter take the same gradient, and follow it when it changes (#1578).
+     * A key's own gradient face still wins on that key.
+     */
+    val keyGradientEveryKey: Boolean = false,
     val keyBackground: Long = 0xFF303338,
     val keyText: Long = 0xFFE9E9EE,
     /**
@@ -878,6 +903,13 @@ data class ThemeSpec(
     val keyLighting: KeyLightingSpec? = null,
     /** Light from the finger and keys that dip under it; see [TouchBloomSpec]. */
     val touchBloom: TouchBloomSpec? = null,
+    /**
+     * The glide trail's colours, glow and sparkles, the rings round a touch
+     * and whether a glide lights the keys it crosses; see [GlideTrailSpec].
+     * Null is the one-colour trail every theme had before the field existed,
+     * with a glide lighting the keys it crosses.
+     */
+    val glideTrail: GlideTrailSpec? = null,
     /** Hand-drawn key art that replaces the key faces; see [KeySkinSpec]. */
     val keySkin: KeySkinSpec? = null,
     /**

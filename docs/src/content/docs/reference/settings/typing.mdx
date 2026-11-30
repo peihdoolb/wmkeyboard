@@ -25,6 +25,7 @@ The Typing screen is a hub. Seven of its groups are pages of their own (Automati
 | --- | --- | --- | --- |
 | Autocorrect | Toggle | On | always |
 | Autocorrect confidence | Slider, ×1–×10 | ×4.0 | Autocorrect on |
+| Space takes the top suggestion | Toggle | Off | Autocorrect on |
 | Adaptive confidence | Toggle | On | Autocorrect on |
 | Typing rhythm | Slider, 0%–100% | 0% (off) | Autocorrect on |
 | Undo autocorrect with backspace | Toggle | On | Autocorrect on |
@@ -33,6 +34,8 @@ The Typing screen is a hub. Seven of its groups are pages of their own (Automati
 | Remember my undos | Choice: Off / Light / Normal / Strict | Normal | Autocorrect on |
 | Stop after I refuse a fix | Slider, Never / 1–5 | 2 | Autocorrect on |
 | Read whole phrases | Toggle | On | Autocorrect on |
+| Correct two-letter words | Toggle | Off | Autocorrect on |
+| Typos per word | Slider, Automatic / 5%–50% | Automatic | Autocorrect on |
 | Learned correction gate | Toggle | On | Autocorrect on |
 | Skip words in capital letters | Toggle | On | Autocorrect on |
 | Correct the word before Enter | Toggle | On | Autocorrect on |
@@ -56,14 +59,14 @@ The Typing screen is a hub. Seven of its groups are pages of their own (Automati
 | Detect the language you type | Toggle | On | always |
 | Detection strength | Choice: Gentle / Balanced / Aggressive | Balanced | Detect the language you type on |
 | Remember each app's language | Toggle | On | Detect the language you type on |
-| Fix number row slips | Toggle | On | the number row is shown |
+| Fix number row slips | Toggle | On | always |
 | Learn where my taps land | Toggle, with a Forget button | On | always |
 | Mistype tolerance | Slider, 50&ndash;200% | 100% | always |
 | Fix several missed keys | Choice: Off / Careful / Eager | Careful | always |
 | Adapt to app tone | Toggle | On | always |
 | Fix missing apostrophes | Toggle | On | always |
 
-**Autocorrect** is this group's master switch, and fourteen rows hang off it: the ones that tune when and how hard it corrects, from Autocorrect confidence down to Add missing spaces. How often to offer the undo also needs Undo a correction from the strip on. From **Undo backspace from the strip** downwards the rows stay whether autocorrect is on or off, because none of them needs it: the keyboard still learns from the typos you fix by hand, spells, filters and ranks the strip, and detects the language you type. Detection strength and Remember each app's language need Detect the language you type on. Fix number row slips shows up only while the [number row](/reference/settings/layout/) is on screen, since it corrects a digit to the letter below it.
+**Autocorrect** is this group's master switch, and seventeen rows hang off it: the ones that tune when and how hard it corrects, from Autocorrect confidence down to Add missing spaces. How often to offer the undo also needs Undo a correction from the strip on. From **Undo backspace from the strip** downwards the rows stay whether autocorrect is on or off, because none of them needs it: the keyboard still learns from the typos you fix by hand, spells, filters and ranks the strip, and detects the language you type. Detection strength and Remember each app's language need Detect the language you type on. Fix number row slips shows up only while the [number row](/reference/settings/layout/) is on screen, since it corrects a digit to the letter below it.
 
 **Undo a correction from the strip** puts the word you typed on a chip so you can take a correction back after backspace can no longer reach it, and **How often to offer the undo** is the bar a correction has to fall under to earn that chip. See [Autocorrect](/smart/autocorrect/#taking-a-correction-back-later).
 
@@ -74,6 +77,10 @@ The Typing screen is a hub. Seven of its groups are pages of their own (Automati
 **Stop after I refuse a fix** ends the loop where a correction is deleted, the word retyped, and the correction made again. Once you have undone or deleted a correction at the same place that many times (2 by default), the word you type there is left alone. See [Autocorrect](/smart/autocorrect/#when-you-keep-deleting-the-same-fix).
 
 **Learn from my fixes** remembers the typos you repair by hand, and the slips behind them, and **Learn where my taps land** learns where your finger lands on each key from the words you keep. **Learned corrections** opens the list of both, along with the corrections you undid, and lets you add, change or remove each entry on its own. See [Learning from your own fixes](/smart/autocorrect/#learning-from-your-own-fixes).
+
+**Space takes the top suggestion** puts in the strip's best word whenever autocorrect would leave a word alone, the way SwiftKey's middle suggestion goes in on space. See [Autocorrect](/smart/autocorrect/#options).
+
+**Correct two-letter words** lets autocorrect fix a slip in a two-letter word, and **Typos per word** sets how many typos one correction may fix by the word's length, instead of the built-in one (or two at the lowest confidence). See [Autocorrect](/smart/autocorrect/#options).
 
 **Read whole phrases** reads what you typed as any sequence of words, so a space typed on `b` or `n`, or a word with several keys a little wide, is still found. See [Reading whole phrases](/smart/autocorrect/#reading-whole-phrases). **Learned correction gate** replaces the fixed-ratio rule with one fitted judgement over everything the keyboard knows about a candidate, and holds back from rewriting correctly typed new words. See [The learned gate](/smart/autocorrect/#the-learned-gate). **Context model** reads the whole sentence with a small downloaded language model, **Re-check the previous word** offers a fix for a word behind the caret once the words after it show what you meant, and re-reads the last few after a pause, and **Phrase suggestions** offers the next few words as one chip. See [The context model](/smart/suggestions/#the-context-model).
 
@@ -98,6 +105,7 @@ Reached from the Typing hub and from the bottom of Automatic corrections. Three 
 | Shift changes the case of the selection | Toggle | On | always |
 | Shift changes the case of the word before the cursor | Toggle | Off | Shift changes the case of the selection on |
 | Shift changes the case of the word around the cursor | Toggle | Off | Shift changes the case of the selection on |
+| Title Case first | Toggle | Off | Shift changes the case of the selection on |
 | Double space | Choice: Two spaces / Full stop / Tab / Undo | Full stop | always |
 | Double space speed | Slider, 50–800 ms | 400 ms | Double space is Full stop, Tab or Undo |
 | Automatic space after punctuation | Toggle | Off | always |
@@ -308,6 +316,9 @@ Two gestures take a floating word. **Flick up to pick** reads a straight, mostly
 | Call or text a contact | Toggle | Off | Smart chips on |
 | Message with | Choice: Messages (SMS) / WhatsApp / Telegram / Signal / Ask every time | Messages (SMS) | Call or text a contact on |
 | Open an app by name | Toggle | Off | Smart chips on |
+| Lines from your notes | Toggle | Off | Smart chips on |
+| Next line goes in | Choice: On its own line / On the same line / As in the note | On its own line | Lines from your notes on |
+| Also end a line at | Text | Empty | Lines from your notes on |
 | Repeated text | Toggle | On | Smart chips on |
 | Chip after this many repeats | Stepper: 2–6 | 3 | Repeated text on |
 | Keep the text when a chip opens its tool | Toggle | Off | Smart chips on |
@@ -534,7 +545,7 @@ Two groups of its own, Flicks and Other swipes, followed by the groups of gestur
 | Pinch | Action picker (any key action) | Merge the keyboard | Pinch and stretch on |
 | Reset pinch actions | Action | | Pinch and stretch on and a gesture has been changed |
 | Shake the phone | Action picker (any key action) | Nothing | always |
-| One-finger swipes | Toggle | Off; does nothing while glide typing is on | always |
+| One-finger swipes | Toggle | Off; does nothing while glide typing is on, so turning it on then asks to turn glide typing off | always |
 | Swipe up / down / left / right | Action picker (any key action) | Shift / Hide the keyboard / Delete a word / Next language | One-finger swipes on |
 | Reset one-finger swipes | Action | | One-finger swipes on and a swipe has been changed |
 | Chords with ?123 | Toggle | On | always |

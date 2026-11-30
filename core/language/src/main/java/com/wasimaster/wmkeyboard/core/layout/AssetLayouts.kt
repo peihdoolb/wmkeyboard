@@ -37,6 +37,8 @@ object AssetLayouts {
 
     /** Stable ids of the shipped asset layouts, for the [LanguageDef]s that group them. */
     const val PT_QWERTY_ID = "asset_pt_qwerty"
+    /** Portuguese QWERTY without the Ç key, ç first on the hold of c (#1552). */
+    const val PT_QWERTY_NO_CEDILLA_ID = "asset_pt_qwerty_no_cedilla"
     const val UK_JCUKEN_ID = "asset_uk_jcuken"
     const val IT_QWERTY_ID = "asset_it_qwerty"
     const val NL_QWERTY_ID = "asset_nl_qwerty"
@@ -458,6 +460,7 @@ object AssetLayouts {
     const val AS_INSCRIPT_ID = "asset_as_inscript"
     const val BEM_QWERTY_ID = "asset_bem_qwerty"
     const val BG_BDS_ID = "asset_bg_bds"
+    const val BG_BEKL_ID = "asset_bg_bekl"
     const val BN_BAISHAKHI_ID = "asset_bn_baishakhi"
     const val BN_BORNONA_ID = "asset_bn_bornona"
     const val BN_INSCRIPT_ID = "asset_bn_inscript"
@@ -903,12 +906,15 @@ object AssetLayouts {
     const val EN_CLEARFLOW_ID = "asset_en_clearflow"
     const val EN_COLEMAK_DH_ANSI_ID = "asset_en_colemak_dh_ansi"
     const val EN_KASROZ_ID = "asset_en_kasroz"
+    const val EN_UNEXPECTED_QWERTY_ID = "asset_en_unexpected_qwerty"
     /** QWERTY's columns laid end to end on one row, read like Minuum's strip. */
     const val EN_ONE_ROW_ID = "asset_en_one_row"
     /** QWERTY on a honeycomb ([LayoutSpec.grid] `"hex"`), p moved down to the home row. */
     const val EN_HEX_QWERTY_ID = "asset_en_hex_qwerty"
     /** The alphabet in order on an eight-cell honeycomb, for big keys. */
     const val EN_HEX_ABC_ID = "asset_en_hex_abc"
+    /** Five rows of eight-cell hexagons with a space key on each side of the middle. */
+    const val EN_HEX_LARGE_ID = "asset_en_hex_large"
     const val EN_SHAVIAN_ID = "asset_en_shavian"
     const val EN_SHAVIAN_TWO_LAYER_ID = "asset_en_shavian_two_layer"
     const val ENF_CYRILLIC_ID = "asset_enf_cyrillic"
@@ -1088,8 +1094,32 @@ object AssetLayouts {
 
     @Volatile private var assets: AssetManager? = null
     @Volatile private var entries: List<Entry> = emptyList()
-    @Volatile private var entryById: Map<String, Entry> = emptyMap()
+
+    /**
+     * [entries] sorted by id, for [byIdOf]'s binary search. A map from id to
+     * entry was a 32-byte node per layout over 3,795 layouts, about 150 KB
+     * with its table, held for the life of the process to answer what twelve
+     * comparisons answer from one 15 KB array of the same entries.
+     */
+    @Volatile private var entriesById: Array<Entry> = emptyArray()
     @Volatile private var loaded = false
+
+    /** [id]'s index entry, named or not; null when the index does not list it. */
+    private fun byIdOf(id: String): Entry? {
+        val sorted = entriesById
+        var low = 0
+        var high = sorted.size - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val cmp = sorted[mid].id.compareTo(id)
+            when {
+                cmp < 0 -> low = mid + 1
+                cmp > 0 -> high = mid - 1
+                else -> return sorted[mid]
+            }
+        }
+        return null
+    }
 
     /** A parsed layout and what holding on to it is estimated to cost. */
     private class Parsed(val spec: LayoutSpec, val weightBytes: Long)
@@ -1158,17 +1188,17 @@ object AssetLayouts {
     val index: List<Entry> get() = entries
 
     /** Whether [id] names a shipped asset layout. No parse. */
-    fun isShipped(id: String): Boolean = id in entryById
+    fun isShipped(id: String): Boolean = byIdOf(id) != null
 
     /** [id]'s index entry, when the index was read and names it. No parse. */
-    fun entry(id: String): Entry? = entryById[id]?.takeIf { it.name.isNotEmpty() }
+    fun entry(id: String): Entry? = byIdOf(id)?.takeIf { it.name.isNotEmpty() }
 
     /**
      * [id]'s display name, from the index — no parse, unless the index was
      * missing. Null for an id this build does not ship.
      */
     fun nameOf(id: String): String? {
-        val entry = entryById[id] ?: return null
+        val entry = byIdOf(id) ?: return null
         return entry.name.ifEmpty { byId(id)?.name.orEmpty() }
     }
 
@@ -1181,7 +1211,7 @@ object AssetLayouts {
      * frame warm the ones they will need off the main thread ([warm]).
      */
     fun byId(id: String): LayoutSpec? {
-        if (id !in entryById) return null
+        val entry = byIdOf(id) ?: return null
         synchronized(parsed) { parsed[id] }?.let { return it.spec }
         val manager = assets ?: return null
         val loaded = runCatching {
@@ -1191,7 +1221,7 @@ object AssetLayouts {
             LayoutFile.decode(text)?.layout?.let {
                 // Most of these files came from keyboards that put no digits on
                 // the letters; give them QWERTY's corner hints (DigitHints).
-                Parsed(it.withDigitHints(), text.length.toLong() * PARSED_WEIGHT_FACTOR)
+                Parsed(it.asIndexed(entry).withDigitHints(), text.length.toLong() * PARSED_WEIGHT_FACTOR)
             }
         }.getOrNull() ?: return null
         // Two threads racing the same miss both parse; the first one in wins,
@@ -1206,6 +1236,21 @@ object AssetLayouts {
         }
     }
 
+    /**
+     * This grid under the name and language the index gives it. The two differ
+     * only for a grid from an older [KeymanLayoutPack], which draws until this
+     * version's arrives and may name the language the layout was under then.
+     * The Languages screen lists it by the index, so with the grid's own answer
+     * a layout that is on was on neither language's page, for as long as the
+     * phone stayed offline.
+     */
+    internal fun LayoutSpec.asIndexed(entry: Entry): LayoutSpec =
+        if (entry.name.isEmpty() || (name == entry.name && langId == entry.langId)) {
+            this
+        } else {
+            copy(name = entry.name, langId = entry.langId)
+        }
+
     /** Drops the parsed grids that came from a pack, which a new pack has just replaced. */
     internal fun forgetPacked() {
         synchronized(parsed) {
@@ -1216,6 +1261,28 @@ object AssetLayouts {
                     parsedWeight -= entry.value.weightBytes
                     stale.remove()
                 }
+            }
+        }
+    }
+
+    /**
+     * Lets go of every parsed grid but those of [keep], the layouts switched
+     * on, for the keyboard to call once it is idle or short of memory.
+     *
+     * The budget above lets the settings app hold up to 16 MB of estimated
+     * grid (and the estimate is a deliberate under-count) while it walks a
+     * language's layout cards; nothing let those go again, so one visit to
+     * the layout screens left them on the heap for the life of the process.
+     * A grid dropped here is parsed again from its file by the next [byId].
+     */
+    fun releaseParsed(keep: Collection<String>) {
+        synchronized(parsed) {
+            val stale = parsed.entries.iterator()
+            while (stale.hasNext()) {
+                val entry = stale.next()
+                if (entry.key in keep) continue
+                parsedWeight -= entry.value.weightBytes
+                stale.remove()
             }
         }
     }
@@ -1238,6 +1305,12 @@ object AssetLayouts {
         // The typing-rule sets the layouts name: one folder listing, the
         // files themselves read when a layout first asks for one.
         SequenceRuleSets.load(assets)
+        // One instance of each repeated field: 3,795 layouts name 1,556
+        // languages, their 862 Keyman bindings 8 versions, and each line split
+        // into strings of its own held its own copy of both, about 75 KB of
+        // duplicates for the life of the process.
+        val shared = HashMap<String, String>()
+        fun share(value: String): String = shared.getOrPut(value) { value }
         val fromIndex = runCatching {
             assets.open(INDEX).bufferedReader().useLines { lines ->
                 lines.mapNotNull { line ->
@@ -1246,8 +1319,8 @@ object AssetLayouts {
                         null
                     } else {
                         val keyman = parts.getOrNull(3)?.takeIf { it.isNotEmpty() }
-                            ?.let { KeymanBinding(it, parts.getOrNull(4).orEmpty()) }
-                        Entry(parts[0], parts[1], parts[2], keyman, desktop = parts.getOrNull(5) == "1")
+                            ?.let { KeymanBinding(it, share(parts.getOrNull(4).orEmpty())) }
+                        Entry(parts[0], parts[1], share(parts[2]), keyman, desktop = parts.getOrNull(5) == "1")
                     }
                 }.toList()
             }
@@ -1259,8 +1332,13 @@ object AssetLayouts {
                 val id = ID_PREFIX + name.removeSuffix(SUFFIX)
                 Entry(id, "", "")
             }
-        // Map before list, as readers of each expect the other to be there.
-        entryById = loadedEntries.associateBy { it.id }
+        // Sorted copy before list, as readers of each expect the other to be
+        // there. Sorted here rather than trusted to the index's order: the
+        // folder listing above sorts by file name, which is not id order
+        // (`a-b.wmlayout.json` sorts before `a.wmlayout.json`). A repeated id
+        // keeps its last entry, as the map this replaces did; the build writes
+        // each id once.
+        entriesById = loadedEntries.asReversed().distinctBy { it.id }.sortedBy { it.id }.toTypedArray()
         entries = loadedEntries
         generation++
         loaded = true

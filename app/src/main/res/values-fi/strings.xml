@@ -5681,9 +5681,7 @@
     <string name="layout_editor_arrow_row_title">Nuolinäppäinrivi</string>
     <string name="layout_editor_autosave_label">Sovellus tallentaa jokaisen muutoksen</string>
     <string name="layout_editor_bottom_row_caption">Näppäimistö näyttää tämän tason alarivin eri tavalla näiden alarivin näppäinasetusten vuoksi. Yllä oleva ruudukko näyttää rivin samalla tavalla kuin näppäimistö:</string>
-    <string name="layout_editor_bottom_row_laid_out_info">Alarivin näppäinten asetukset muuttavat jokaisen asettelun alariviä. Ne voivat piilottaa 🌐-näppäimen, siirtää sitä, vaihtaa sen paikkaa pilkun kanssa tai muuttaa sen emojinäppäimeksi. Kun tämä on päällä, tämä taso säilyttää alarivinsä sellaisena kuin olet sen tässä tehnyt, eivätkä kyseiset asetukset muuta sitä. Kun otat tämän käyttöön tai siirrät tai muutat näppäintä, jota asetukset muuttivat, taso säilyttää rivin sellaisena kuin näppäimistö sen näytti, joten mikään näppäin ei liiku. Kytke tämä pois päältä, jotta asetukset voivat muuttaa riviä uudelleen.</string>
     <string name="layout_editor_bottom_row_laid_out_off_subtitle">Näppäimen siirtäminen tai muuttaminen asetuksista kytkee tämän päälle</string>
-    <string name="layout_editor_bottom_row_laid_out_on_subtitle">Alarivin näppäinten asetukset eivät muuta tätä tasoa</string>
     <string name="layout_editor_bottom_row_laid_out_title">Pidä tämä alarivi sellaisena kuin se on tässä</string>
     <string name="layout_editor_bottom_row_setting_off">%1$s: pois</string>
     <string name="layout_editor_bottom_row_settings_subtitle">Muuta sitä, mitä näppäimistö tekee jokaisen asettelun alariville</string>
@@ -6845,7 +6843,6 @@
     <string name="netlog_filter_incognito">Yksityinen</string>
     <string name="netlog_filter_only">Vain %1$s</string>
     <string name="netlog_filter_remove_desc">Näytä kaikki uudelleen</string>
-    <string name="netlog_invisible_body">Kolme Googlen sovellusosaa tekee omia pyyntöjään tämän lokin täyttävän koodin ulkopuolella. ML Kit (käsiala, tekstin skannaus, QR-skannaus, tarrojen leikkaus ja laitteessa tapahtuva käännös, vain täysversiossa) raportoi käytöstä Googlelle. Play-palvelut lataa fontteja nimen perusteella. Play Kauppa -koontiversiot kysyvät Play Kaupalta päivityksiä ja tarvittavia osia.</string>
     <string name="netlog_invisible_link">Lue mitä kukin lähettää</string>
     <string name="netlog_invisible_title">Mitä tämä näyttö ei näe</string>
     <string name="netlog_keep_info">Loki säilyttää enintään 2 000 riviä ja 30 päivän yhteenvetotiedot vain laitteellasi. Jokainen rivi sisältää ominaisuuden, palvelimen, osoitteen ilman kyselyä, koon, tuloksen ja ajan. Se ei koskaan sisällä kirjoittamaasi, etsimääsi tai lähettämääsi sisältöä, eikä se koskaan sisällä API-avaimia. Varmuuskopiot eivät sisällä sitä.</string>
@@ -8180,7 +8177,6 @@
     <string name="privacy_native_downloads_confirm_title">Ladataanko tiedostoja, joita F-Droid ei ole tarkistanut?</string>
     <string name="privacy_native_downloads_info">Tämä F-Droid-versio jättää pois natiivikirjastot, joita tarvitaan joihinkin ominaisuuksiin, kuten offline-puhekirjoitukseen ja kieliopin tarkistukseen. Kun tämä asetus on päällä, näppäimistö lataa kirjaston ensimmäisellä kerralla, kun ominaisuus sitä tarvitsee, WM Keyboardin GitHub-tietovarastosta. Ottamalla tämän käyttöön valitset ohittaa F-Droidin tarkistukset: F-Droid ei ole rakentanut tai tarkistanut näitä tiedostoja. Ennen kuin näppäimistö käyttää tiedostoa, se vertaa tiedostoa sovellukseen sisäänrakennettuun tarkistussummaan. Voit myös tuoda tiedostot itse kohdasta Asetukset › Tietoja › Tallennustila.</string>
     <string name="privacy_native_downloads_title">Lataa ominaisuuskirjastot</string>
-    <string name="privacy_on_device_info">Kirjoittaminen toimii täysin tällä laitteella. Sanalistat, ennustaminen, automaattinen korjaus, translitterointi ja emojihaku ovat osa sovellusta, eikä mikään niistä vaadi verkkoyhteyttä. Sovellus ei kerää sinusta mitään eikä sillä ole omaa analytiikkaa. Käsinkirjoitus, tekstin skannaus ja QR-skannaus perustuvat Googlen ML Kitiin, joka raportoi omia diagnostiikkatietojaan Googlelle käytön aikana. Vain työkalu käyttää verkkoa, ja vain sillä hetkellä kun painat sitä: kääntäminen, sää, verkkohaku, kuvahaku, GIF-kuvat, tarrat, sanakirjahaku ja tekoälytyökalut. Voit poistaa jokaisen niistä käytöstä Työkalut-näytöllä.</string>
     <string name="privacy_other_apps_group_title">Muut sovellukset</string>
     <string name="privacy_permissions_accessibility_subtitle">Pidä näppäimistön eleet käytössä, kun TalkBack on päällä</string>
     <string name="privacy_permissions_accessibility_title">Esteettömyyspalvelu</string>

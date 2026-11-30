@@ -38,7 +38,7 @@ import com.wasimaster.wmkeyboard.common.R as CommonR
  * Telling a rate-limited user their key was rejected sends them off to replace a
  * key that was fine.
  */
-class ToolHttpException(
+open class ToolHttpException(
     @StringRes val messageRes: Int,
     val status: Int = 0,
     val apiMessage: String? = null,
@@ -607,9 +607,12 @@ object ToolHttp {
         val resolved = source ?: NetLog.inferSource(url)
         return NetLog.call(resolved, method, url, route, background ?: resolved.background).track { call ->
             val connection = URL(url).openConnection() as HttpURLConnection
+            val stop = HttpStop.current.get()
+            stop?.hold(connection)
             try {
                 block(connection, call)
             } finally {
+                stop?.release(connection)
                 connection.disconnect()
             }
         }

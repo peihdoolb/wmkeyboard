@@ -54,6 +54,14 @@ If words you type seem to vanish, or the field seems to jump back to what it sai
 
 Turn off **Blur behind the keyboard** in the theme editor's Frosted glass section, or pick a theme without it. The glass keeps working over your wallpaper or the board colour. See [Frosted glass](/themes/glass/) for what the setting does.
 
+## The keyboard drops and comes back up in an app
+
+Some apps ask for the keyboard to be hidden and then ask for it again a fraction of a second later, so the keyboard dips and slides back up. Messenger does it when you edit a sent message: picking **Edit** swaps the message box for an edit box, and for a moment the app has no box to type in.
+
+On Android 15 and older, WM Keyboard catches that in Messenger. A hide the app asks for waits a split second for the box that comes next, and when that box asks for the keyboard, the keyboard simply stays where it is. If nothing asks, the keyboard goes down about a tenth of a second later than it otherwise would. Your own hides (Back, the hide button, swiping the toolbar down) are never held. Android 16 moves the keyboard before telling it about the hide, so there's nothing to catch there. There's no setting for this.
+
+If another app does the same thing, [file it](#filing-a-useful-bug-report) with the app's name and what you tapped.
+
 ## The settings app is slow to open screens
 
 On a slower phone, turn off <SettingsPath path="Accessibility / Settings app / Screen transitions" />. Screens then open with a plain slide instead of moving the setting's icon and name into the new screen's heading, and each one skips a second layout pass. The keyboard isn't affected. See [Faster settings screens](/accessibility/overview/#faster-settings-screens).
@@ -111,7 +119,9 @@ See [The toolbar](/tools/overview/#panels-and-captured-keys) for the full explan
 
 ## A feature says its download did not finish
 
-Several features run on a feature library, native code the app fetches the first time you use them: search by meaning, offline voice typing, the scanners, translation, on-device AI and more. When that fetch fails, the warning names the reason, so a retry is worth it only when the connection was the problem. The same reason shows on the library's row in [About / Feature libraries](/privacy/offline/#feature-libraries) and, for handwriting, on the language's row under Recognition models, where both used to say only that the download did not finish (since 0.6.8).
+Several features run on a feature library, native code the app fetches the first time you use them: search by meaning, offline voice typing, the scanners, translation, on-device AI and more. When that fetch fails, the warning names the reason, so a retry is worth it only when the connection was the problem. The same reason shows on the library's row in [About / Feature libraries](/privacy/offline/#feature-libraries) and, for handwriting, on the language's row under Recognition models, where both used to say only that the download did not finish (since 0.6.8). Dictating from the keyboard with an offline voice model gives the same reason, where it used to say that the voice typing part was downloading on every try, even after Google Play had refused it (since 0.6.8). So do the grammar checker, plugins, sums with units in the calculator, the on-device AI's NPU part, offline translation, the phrase end detector's note and every other part the Play edition downloads.
+
+On the Play edition, a refusal that can pass by itself (the connection dropping, Play's service restarting, too many downloads at once) is asked again three times, after 2, 8 and 30 seconds, before the warning shows. A refusal Play would only repeat, such as error -15, keeps its warning when you try again rather than turning back into "downloading"; the request still goes to Play, in case something changed. An interface language Play won't download says why over the settings screen, and a large one waits for your OK there.
 
 | The warning says | What to do |
 |---|---|
@@ -119,8 +129,12 @@ Several features run on a feature library, native code the app fetches the first
 | Downloads of feature libraries are off | F-Droid edition only. Turn on **Download feature libraries** in [Privacy › Downloads](/privacy/network/). |
 | A licence has not been accepted yet | Accept it in Privacy › Downloads (Qualcomm's, for the NPU). |
 | Google Play wants your OK | Open WM Keyboard's settings. Play asks there, never from the keyboard. |
-| Google Play will not download it to this install | The Play edition was installed some other way than the Play Store, or Play is missing or signed out. Error -15 means Play does not count the install as yours, which also happens with a sandboxed Play such as GrapheneOS's. Reinstall from the Play Store, or use the GitHub edition. |
-| Google Play could not download it (error N) | Play's own failure. Try later. The GitHub edition fetches the same part without Play. |
+| Google Play does not count this copy as installed from the Play Store (error -15) | Usually it came from another store, a backup or a phone transfer. It has also been reported on Android 17, on GrapheneOS and on a Samsung phone, for copies installed from the Play Store itself, and why isn't known. Check that Play is signed in to the Google account you installed it with. If this copy came from somewhere else, make a [backup](/reference/settings/backup/) first (uninstalling deletes your data), then install it again from the Play Store. Reinstalling may not help a copy that already came from Play. The GitHub edition doesn't need Play for its downloads. |
+| The Play Store is missing, turned off or too old (error -5 or -14) | Update the Play Store app and sign in, or use the GitHub edition. |
+| Google Play has no copy of the part for this version (error -2 or -3) | Retrying won't help. Update WM Keyboard from the Play Store, or use the GitHub edition. |
+| Google Play is busy with another download (error -1 or -8) | Wait for the other download, which About › Storage › Play Store modules lists, then try again. |
+| Google Play refused the download from here (error -7) | Open WM Keyboard's settings and try again from there. |
+| Google Play could not download it (error N) | Play's own failure, after the keyboard tried again. Try later. The GitHub edition fetches the same part without Play. |
 | The phone ran out of space | Free some space and try again. |
 | It is not on the server for this version (HTTP 404) | Retrying will not help. Update the app, and report it if the newest version says the same. |
 | The server answered with an error (HTTP N) | Try again in a while. Clear any **GitHub mirror** you set in Privacy › Downloads. |

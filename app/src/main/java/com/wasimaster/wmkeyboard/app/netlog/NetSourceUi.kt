@@ -113,6 +113,7 @@ private fun texts(source: NetSource): Pair<Int, Int> = when (source) {
     NetSource.STICKER -> R.string.netlog_source_sticker to R.string.netlog_sent_sticker
     NetSource.IMAGE_GEN -> R.string.netlog_source_image_gen to R.string.netlog_sent_image_gen
     NetSource.EMOJI_MIX -> R.string.netlog_source_emoji_mix to R.string.netlog_sent_emoji_mix
+    NetSource.DYNAMIC_STICKERS -> R.string.netlog_source_dynamic_stickers to R.string.netlog_sent_dynamic_stickers
     NetSource.WEB_SEARCH -> R.string.netlog_source_web_search to R.string.netlog_sent_web_search
     NetSource.IMAGE_SEARCH -> R.string.netlog_source_image_search to R.string.netlog_sent_image_search
     NetSource.PHOTO_SEARCH -> R.string.netlog_source_photo_search to R.string.netlog_sent_photo_search
@@ -179,9 +180,11 @@ private fun texts(source: NetSource): Pair<Int, Int> = when (source) {
     NetSource.OPENHAB -> R.string.netlog_source_openhab to R.string.netlog_sent_openhab
     NetSource.TUYA -> R.string.netlog_source_tuya to R.string.netlog_sent_tuya
     NetSource.SWITCHBOT -> R.string.netlog_source_switchbot to R.string.netlog_sent_switchbot
+    NetSource.REMOTE -> R.string.netlog_source_remote to R.string.netlog_sent_remote
     NetSource.IMMICH -> R.string.netlog_source_immich to R.string.netlog_sent_immich
     NetSource.PAPERLESS -> R.string.netlog_source_paperless to R.string.netlog_sent_paperless
     NetSource.INVITES -> R.string.netlog_source_invites to R.string.netlog_sent_invites
+    NetSource.ON_THIS_DAY -> R.string.netlog_source_on_this_day to R.string.netlog_sent_on_this_day
     NetSource.PLUGINS -> R.string.netlog_source_plugins to R.string.netlog_sent_plugins
     NetSource.OTHER -> R.string.netlog_source_other to R.string.netlog_sent_other
 }
@@ -237,12 +240,16 @@ private val DataSaverSources = NetSource.entries.toSet() - setOf(
     NetSource.TRANSLATE, NetSource.DEEPL_WRITE, NetSource.BACKUP, NetSource.UPDATES, NetSource.KDE_CONNECT,
     // The user's own server on their own network; a data saver has nothing to save there.
     NetSource.HOME_ASSISTANT, NetSource.HUE, NetSource.OPENHAB,
+    // A TV on the user's own network: a few bytes a press, never mobile data.
+    NetSource.REMOTE,
     // The user's own photo server, asked only while its album is open (#1205).
     NetSource.IMMICH,
     // The user's own document server; its own Wi-Fi only switch is on the scanner's page (#1198).
     NetSource.PAPERLESS,
     // The user's own event server, on a press; while data saving is on the card asks before every publish (#1274).
     NetSource.INVITES,
+    // One small list per day opened; while data saving is on the calendar asks first (#1589).
+    NetSource.ON_THIS_DAY,
     // Plugins never reach the network while data saving is on; there is nothing to choose.
     NetSource.PLUGINS,
     // A few small polls while the panel is open, on the user's say-so.

@@ -163,12 +163,47 @@ Handles are native pointers as `Long`; 0 means failure.
 - `nativeScore(session, tokens) -> FloatArray?`: each token's log-probability
   given the ones before it, in nats; element 0 is NaN. Batches of 32 with
   every position's logits kept. Replaces the cache's contents.
+- `nativeWordsOpen(model, threads)`, `nativeWordsNext(search, text, count) ->
+  ByteArray?`, `nativeWordsClose(search)`: the whole words a small base model
+  expects after a text, one per line, best first (`word_search.h`). It has a
+  context of its own, always on the CPU, and takes vocabularies that spell a
+  leading space as U+0120 (GPT-2, SmolLM2), words in a to z only; 0 from open
+  for any other. Close it before its model. **The libraries committed at
+  b11951 were built before these three calls.** `NextWordModel` treats such a
+  library as having no word search, and `NextWordModel.offered` stays false
+  until all the builds are redone.
 - `nativeTokenize`, `nativeTokenPiece`, `nativeContextSize`,
   `nativeTokensUsed`, `nativeLastReused`, `nativeSystemInfo`.
 
 Text crosses as UTF-8 bytes, never `NewStringUTF`: a token can end inside a
 character, and JNI's modified UTF-8 has no room for four-byte characters.
 Logging goes to logcat (tag `WMLlama`), warnings and errors only.
+
+## The word search, measured
+
+2026-11-29/30, SmolLM2-135M Q4_K_M on a OnePlus CPH2481 (Helio G99), run
+through `adb shell` against llama.cpp's own Android build of b11951 (not this
+library), two threads. `word_search.h` gave the same words and
+probabilities as the test program on all 304 test words. With a word every
+1.5 seconds the test program took a median of 68 ms and 95% of words came
+within 87 ms. Back to back, with battery saver on, both took a median of
+about 100 ms. The process held 171 MB (PSS) at the end.
+
+2026-11-30, the same phone and test setup, battery saver on (18 to 19%
+charge), through `word_search.h`, 304 words back to back, all Q4_K_M. Memory
+is the test program's PSS at the end of a separate 60-word run:
+
+| Model | Median | 95% of words within | Over 250 ms | PSS |
+|---|---|---|---|---|
+| GPT-2 | 84 ms | 104 ms | 1 word | 196 MB |
+| SmolLM2-135M | 104 ms | 135 ms | none | 171 MB |
+| SmolLM2-360M | 252 ms | 374 ms | 202 words | 406 MB |
+
+The phone fell asleep during the run with a word every 1.5 seconds. GPT-2's
+first 174 seconds (96 timed words, the phone awake at every check) gave a
+median of 88 ms, 95% within 103 ms, through the first test program. There
+is no such run for the other two, and none of SmolLM2-360M without battery
+saver or on a faster phone.
 
 ## Checking it on a desktop
 

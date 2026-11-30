@@ -147,6 +147,7 @@
     <string name="ime_voice_engine_qwen3" translatable="false">Qwen3-ASR</string>
     <string name="ime_voice_engine_vosk" translatable="false">Vosk</string>
     <string name="ime_voice_engine_server">Server</string>
+    <string name="ime_voice_engine_gemini">Gemini</string>
     <!-- The bar's expand button: go back to the surface it replaced. -->
     <string name="ime_voice_bar_expand_panel_desc">Open the voice panel</string>
     <string name="ime_voice_bar_expand_strip_desc">Open the bar over the keys</string>
@@ -253,6 +254,9 @@
     <!-- Bar over the grid when the text field takes no pictures. -->
     <string name="ime_gif_unsupported_field_notice">This field does not accept GIFs. Try a chat app or a notes app.</string>
     <string name="ime_sticker_unsupported_field_notice">This field does not accept stickers. Try a chat app or a notes app.</string>
+    <!-- GIPHY is a service name. Shown when GIPHY refuses requests made with the key that ships in the app. -->
+    <string name="ime_media_giphy_shared_key_limited">GIPHY has hit its limit for now. Without a key of your own, the keyboard uses the developer\'s key, which everyone in the same position shares. A free GIPHY key of your own gets past the limit.</string>
+    <string name="ime_media_add_own_key_action">Add your own key</string>
     <string name="ime_gif_need_key_body">The GIF tool needs an API key from KLIPY or GIPHY. Both keys are free. Add a key in the settings for this tool.</string>
     <string name="ime_sticker_need_key_body">The sticker tool needs an API key from KLIPY or GIPHY. Both keys are free. Add a key in the settings for this tool.</string>
     <string name="ime_media_trending_empty">No trending results now</string>

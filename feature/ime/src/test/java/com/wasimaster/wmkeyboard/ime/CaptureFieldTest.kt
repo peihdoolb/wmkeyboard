@@ -1,5 +1,7 @@
 package com.wasimaster.wmkeyboard.ime
 
+import com.wasimaster.wmkeyboard.ime.gallery.GalleryTextEntry
+import com.wasimaster.wmkeyboard.ime.gallery.GalleryTextField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -316,8 +318,28 @@ class CaptureFieldTest {
     }
 
     @Test
+    fun `the gallery's searches and its caption are fields of their own`() {
+        fun typing(field: GalleryTextField) = KeyboardUiState(
+            panel = PanelMode.GALLERY,
+            toolText = ToolTextEntries(gallery = GalleryTextEntry(field, "IMG_1")),
+        )
+        for (field in listOf(GalleryTextField.SEARCH, GalleryTextField.ALBUMS)) {
+            assertEquals(CaptureTarget.GALLERY_SEARCH, typing(field).captureTarget())
+            assertEquals("IMG_1", typing(field).captureBuffer())
+            assertTrue(typing(field).keysTakenByKeyboard)
+        }
+        assertEquals(CaptureTarget.GALLERY_TEXT, typing(GalleryTextField.CAPTION).captureTarget())
+        assertNull(typing(GalleryTextField.SEARCH).copy(panel = PanelMode.NONE).captureTarget())
+        // Keys put down from a search are up again for the caption.
+        val lowered = typing(GalleryTextField.SEARCH).let { it.copy(captureLowered = it.panelFieldKey()) }
+        assertTrue(lowered.captureKeysLowered)
+        assertFalse(lowered.copy(toolText = typing(GalleryTextField.CAPTION).toolText).captureKeysLowered)
+    }
+
+    @Test
     fun `the numeric fields take no words`() {
         assertFalse(CaptureTarget.CALC.takesWords)
+        assertFalse(CaptureTarget.CALC_SHEET.takesWords)
         assertFalse(CaptureTarget.CONVERTER.takesWords)
         // …and neither does the test, which decodes against its own prompt.
         assertFalse(CaptureTarget.TYPING_TEST.takesWords)

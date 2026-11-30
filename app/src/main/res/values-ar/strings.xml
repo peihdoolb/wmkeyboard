@@ -5691,9 +5691,7 @@
     <string name="layout_editor_arrow_row_title">صف مفاتيح الأسهم</string>
     <string name="layout_editor_autosave_label">يقوم التطبيق بحفظ كل تغيير</string>
     <string name="layout_editor_bottom_row_caption">تعرض لوحة المفاتيح الصف السفلي من هذه الطبقة بشكل مختلف، بسبب إعدادات مفاتيح الصف السفلي هذه. توضح الشبكة أعلاه الصف كما تظهره لوحة المفاتيح:</string>
-    <string name="layout_editor_bottom_row_laid_out_info">تغير إعدادات مفاتيح الصف السفلي الصف السفلي لكل تخطيط. يمكنها إخفاء مفتاح 🌐، أو نقله، أو تبديله بالفاصلة، أو جعله مفتاح رموز تعبيرية. عند تفعيل هذا الخيار، تحتفظ هذه الطبقة بصفها السفلي كما قمت بتصميمه هنا، ولا تغيره تلك الإعدادات. عند تشغيل هذا الخيار، أو نقل أو تغيير مفتاح قامت الإعدادات بتغييره، تحتفظ الطبقة بالصف كما أظهرته لوحة المفاتيح، فلا تتحرك أي مفاتيح. قم بإيقاف تشغيله للسماح للإعدادات بتغيير الصف مرة أخرى.</string>
     <string name="layout_editor_bottom_row_laid_out_off_subtitle">يؤدي نقل أو تغيير مفتاح عدّلت عليه الإعدادات إلى تفعيل هذا الخيار</string>
-    <string name="layout_editor_bottom_row_laid_out_on_subtitle">إعدادات مفاتيح الصف السفلي لا تغير هذه الطبقة</string>
     <string name="layout_editor_bottom_row_laid_out_title">احتفظ بهذا الصف السفلي كما هو عليه هنا</string>
     <string name="layout_editor_bottom_row_setting_off">%1$s: إيقاف</string>
     <string name="layout_editor_bottom_row_settings_subtitle">تغيير وظائف لوحة المفاتيح للصف السفلي في كل تخطيط</string>
@@ -6856,7 +6854,6 @@
     <string name="netlog_filter_incognito">تصفح متخفٍ</string>
     <string name="netlog_filter_only">فقط %1$s</string>
     <string name="netlog_filter_remove_desc">عرض كل شيء مرة أخرى</string>
-    <string name="netlog_invisible_body">تقوم ثلاثة أجزاء من تطبيق جوجل بإجراء طلباتها الخاصة، خارج الكود الذي يملأ هذا السجل. تقوم مجموعة أدوات تعلم الآلة (التعرف على الكتابة اليدوية، مسح النص، مسح رموز QR، قص الملصقات والترجمة على الجهاز، الإصدار الكامل فقط) بالإبلاغ عن الاستخدام إلى جوجل. تقوم خدمات Play بتنزيل الخطوط بالاسم. تطلب إصدارات متجر Play من متجر Play التحديثات والأجزاء عند الطلب.</string>
     <string name="netlog_invisible_link">اقرأ ما يرسله كل واحد</string>
     <string name="netlog_invisible_title">ما لا يمكن لهذه الشاشة رؤيته</string>
     <string name="netlog_keep_info">يحتفظ السجل بما يصل إلى 2000 صف و30 يومًا من الإجماليات، على جهازك فقط. يحتوي كل صف على الميزة، والخادم، والعنوان بدون استعلامه، والحجم، والنتيجة، والوقت. لا يحتفظ أبدًا بما كتبته أو بحثت عنه أو أرسلته، ولا يحتفظ أبدًا بمفاتيح واجهة برمجة التطبيقات (API). النسخ الاحتياطية لا تتضمنه.</string>
@@ -8193,7 +8190,6 @@
     <string name="privacy_native_downloads_confirm_title">هل تريد تنزيل ملفات لم يتحقق منها F-Droid؟</string>
     <string name="privacy_native_downloads_info">يستبعد إصدار F-Droid هذا المكتبات الأصلية التي تدعم بعض الميزات، مثل الكتابة الصوتية دون اتصال وتدقيق القواعد. مع تفعيل هذا الإعداد، تقوم لوحة المفاتيح بتنزيل مكتبة في المرة الأولى التي تحتاج فيها ميزتها إليها، من مستودع بيانات WM Keyboard على GitHub. بتفعيل هذا، أنت تختار تجاوز فحوصات F-Droid: لم يقم F-Droid ببناء أو مراجعة هذه الملفات. قبل أن تستخدم لوحة المفاتيح ملفًا، تقارن الملف بمجموع اختباري مدمج في هذا التطبيق. يمكنك أيضًا استيراد الملفات بنفسك من الإعدادات › حول › التخزين.</string>
     <string name="privacy_native_downloads_title">تنزيل مكتبات الميزات</string>
-    <string name="privacy_on_device_info">تعمل الكتابة بالكامل على هذا الجهاز. قوائم الكلمات والتنبؤ والتصحيح التلقائي والترجمة الصوتية والبحث عن الرموز التعبيرية هي جزء من التطبيق، ولا يحتاج أي منها إلى اتصال بالشبكة. لا يحتوي التطبيق على أي قياس عن بعد أو تحليلات. فقط أداة واحدة تستخدم الشبكة، وفقط في اللحظة التي تضغط عليها: الترجمة، الطقس، بحث الويب، بحث الصور، صور GIF، الملصقات، البحث في القاموس وأدوات الذكاء الاصطناعي. يمكنك إيقاف تشغيل كل واحدة منها في شاشة الأدوات.</string>
     <string name="privacy_other_apps_group_title">تطبيقات أخرى</string>
     <string name="privacy_permissions_accessibility_subtitle">الحفاظ على إيماءات لوحة المفاتيح أثناء تشغيل TalkBack</string>
     <string name="privacy_permissions_accessibility_title">خدمة إمكانية الوصول</string>

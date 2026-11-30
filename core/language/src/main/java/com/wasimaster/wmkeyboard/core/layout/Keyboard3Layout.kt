@@ -894,7 +894,13 @@ object Keyboard3Layouts {
                 .filter { it.isNotEmpty() && it != output }
                 .distinct()
                 .take(MAX_HOLD)
-            return withFlicks.copy(longPress = hold, hideHint = flickTexts.isNotEmpty())
+            // A display by output names the texts behind the holds and flicks too.
+            val drawn = (hold + flickTexts).mapNotNull { text ->
+                displayByOutput[nfc(text)]?.let(::normalizeForScript)
+                    ?.takeIf { it.isNotEmpty() && it != text }
+                    ?.let { text to it }
+            }.toMap()
+            return withFlicks.copy(longPress = hold, hideHint = flickTexts.isNotEmpty(), textLabels = drawn)
         }
 
         /** What the key [id] types, for a press-and-hold or multi-tap entry; null for anything else. */
@@ -1059,7 +1065,9 @@ object Keyboard3Layouts {
                     val up = other[s]
                     val typed = key.output ?: key.label
                     val upTyped = up.output ?: up.label
-                    if (upTyped != typed && upTyped != typed.uppercase()) copy[b] = key.copy(shiftLabel = upTyped)
+                    if (upTyped != typed && upTyped != typed.uppercase()) {
+                        copy[b] = key.copy(shiftLabel = up.label, shiftText = upTyped.takeIf { it != up.label })
+                    }
                     if (up.longPress.isNotEmpty() && up.longPress != key.longPress.map { it.uppercase() }) {
                         report.shiftedPopups++
                     }
@@ -1225,13 +1233,15 @@ object Keyboard3Layouts {
     /** A marker in the output of a key that types nothing, kept apart from FlorisBoard's own ids. */
     private val DROPPED: KeyAction = KeyAction.Unknown("keyboard3")
 
-    private val RootOpen = Regex("""<keyboard3[\s>]""")
-    private val Doctype = Regex("""<!DOCTYPE""", RegexOption.IGNORE_CASE)
-    private val Whitespace = Regex("""\s+""")
-    private val SetRef = Regex("""\$\[(\w+)\]""")
-    private val MarkersOnly = Regex("""(?:\\m\{[^}]+\})+""")
-    private val AnyMarkerThenChar = Regex("""\\m\{\.\}(?:\(\.\)|\.)?""")
-    private val FlorisReference = Regex("""@[a-z0-9]+:[a-z_]+/.+""")
+    // Built on first use: each compiled Regex holds native ICU sets for the
+    // life of the process, about 17 KB across this file's patterns.
+    private val RootOpen by lazy { Regex("""<keyboard3[\s>]""") }
+    private val Doctype by lazy { Regex("""<!DOCTYPE""", RegexOption.IGNORE_CASE) }
+    private val Whitespace by lazy { Regex("""\s+""") }
+    private val SetRef by lazy { Regex("""\$\[(\w+)\]""") }
+    private val MarkersOnly by lazy { Regex("""(?:\\m\{[^}]+\})+""") }
+    private val AnyMarkerThenChar by lazy { Regex("""\\m\{\.\}(?:\(\.\)|\.)?""") }
+    private val FlorisReference by lazy { Regex("""@[a-z0-9]+:[a-z_]+/.+""") }
 
     private const val ROOT = "keyboard3"
     private const val TOUCH = "touch"

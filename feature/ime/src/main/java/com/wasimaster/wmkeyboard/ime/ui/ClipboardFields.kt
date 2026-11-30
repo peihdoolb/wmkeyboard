@@ -28,9 +28,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -61,6 +61,8 @@ import com.wasimaster.wmkeyboard.core.tools.CodeSniff
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.OpenInNew
 import com.wasimaster.wmkeyboard.core.icons.symbols.filled.PushPin
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.CloudUpload
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.WorkOutline
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Inventory2
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.LibraryAdd
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.CheckCircle
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Checklist
@@ -147,11 +149,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.layout.onSizeChanged
 import kotlin.math.roundToInt
 import com.wasimaster.wmkeyboard.common.R as CommonR
+import com.wasimaster.wmkeyboard.core.clipboard.ClipDetects
+import com.wasimaster.wmkeyboard.ime.NoteClips
+import com.wasimaster.wmkeyboard.ime.isNote
+import com.wasimaster.wmkeyboard.ime.noteId
 import com.wasimaster.wmkeyboard.core.clipboard.ClipEntities
 import com.wasimaster.wmkeyboard.core.clipboard.ClipEntity
 import com.wasimaster.wmkeyboard.core.clipboard.ClipEntityKind
@@ -166,6 +174,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Phone
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Link
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Mail
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Place
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Tag
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.SelectAll
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Share
 import com.wasimaster.wmkeyboard.core.clipboard.ClipItem
@@ -178,12 +187,14 @@ import com.wasimaster.wmkeyboard.core.clipboard.clipQueryMatcher
 import com.wasimaster.wmkeyboard.core.transliteration.Zawgyi
 import com.wasimaster.wmkeyboard.core.clipboard.expiresAt
 import com.wasimaster.wmkeyboard.core.clipboard.orderKey
+import com.wasimaster.wmkeyboard.core.clipboard.shelfAmong
 import com.wasimaster.wmkeyboard.core.layout.PanelFieldKind
 import com.wasimaster.wmkeyboard.core.settings.ClipCardShortcut
 import com.wasimaster.wmkeyboard.core.settings.ClipHoldAction
 import com.wasimaster.wmkeyboard.core.settings.ClipGridColumnsRange
 import com.wasimaster.wmkeyboard.core.settings.ClipSwipePin
 import com.wasimaster.wmkeyboard.core.settings.ClipTimeLabel
+import com.wasimaster.wmkeyboard.core.notes.NoteLinks
 import com.wasimaster.wmkeyboard.core.settings.ClipboardSettings
 import com.wasimaster.wmkeyboard.core.settings.ClipboardView
 import com.wasimaster.wmkeyboard.core.settings.SensitiveClipHandling
@@ -199,9 +210,15 @@ import com.wasimaster.wmkeyboard.ime.NotesLogic
 import com.wasimaster.wmkeyboard.ime.PanelMode
 import com.wasimaster.wmkeyboard.core.theme.FrostSurface
 import com.wasimaster.wmkeyboard.ime.R
+import com.wasimaster.wmkeyboard.ime.ui.kit.KitIconButton
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelHeaderRow
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelMetrics
+import com.wasimaster.wmkeyboard.ime.ui.kit.panelHeaderField
 import com.wasimaster.wmkeyboard.ime.clipOcrAvailable
 import com.wasimaster.wmkeyboard.core.tools.PhotoTranslate
 import com.wasimaster.wmkeyboard.core.ui.DisabledReason
+import com.wasimaster.wmkeyboard.core.ui.fieldCaret
+import com.wasimaster.wmkeyboard.core.ui.rememberCaretBlink
 
 /**
  * The clipboard panel's components, each in the cell its panel layout gives it
@@ -256,6 +273,8 @@ data class ClipboardPanelActions(
     val onCombineJoiner: (String) -> Unit = {},
     /** Join the clips by the rule into a new clip. */
     val onCombineSave: () -> Unit = {},
+    /** The clip editor's Tags button, or the tags editor's Edit: save, and open the other on the same clip (#612). */
+    val onEditSwitch: () -> Unit = {},
     /** Leave Combine. */
     val onCombineCancel: () -> Unit = {},
     /** The selection bar's Delete: every picked clip, with one Undo (#612). */
@@ -290,6 +309,14 @@ data class ClipboardPanelActions(
     val onCollect: (ClipItem) -> Unit = {},
     /** Send to board (#1201): this clip onto the shared board; null where there is no board. */
     val onSendToBoard: ((ClipItem) -> Unit)? = null,
+    /** Send to other profile (#1556): this clip to the keyboard in the work profile or private space; null with none. */
+    val onSendToProfile: ((ClipItem) -> Unit)? = null,
+    /** The clipboard switcher's pick (#1542): the clipboard the panel shows, "" for the main one. */
+    val onShelfPick: (String) -> Unit = {},
+    /** Move to clipboard (#1542): these clips into that clipboard, "" for the main one. */
+    val onMoveToShelf: (List<Long>, String) -> Unit = { _, _ -> },
+    /** The switcher's Manage clipboards (#1542): the settings rows that add, rename and delete them. */
+    val onShelfManage: () -> Unit = {},
     /** A text clip searched for (#914): on Wikipedia when true, else the web search tool. */
     val onSearch: (ClipItem, Boolean) -> Unit = { _, _ -> },
     /** A note's passage the search found (#1104), tapped: typed into the field, as the note has it. */
@@ -432,6 +459,12 @@ internal enum class ClipFilter {
     ALL, PINNED, UNPINNED, TEXT, LINKS, IMAGES, FILES,
 
     /**
+     * The user's notes, drawn as clips (#612); no clip is one. Only offered
+     * while the clipboard looks in the notes and there are some.
+     */
+    NOTES,
+
+    /**
      * Clips whose text is another's but for case and spacing (#612):
      * `GitHub` and `github`. Drawn side by side; see [duplicateGroups].
      */
@@ -446,6 +479,7 @@ internal enum class ClipFilter {
         LINKS -> item.kind == ClipKind.LINK
         IMAGES -> item.kind == ClipKind.IMAGE
         FILES -> item.kind.isUriBacked
+        NOTES -> item.isNote
     }
 }
 
@@ -798,7 +832,34 @@ internal class ClipboardPanelSession(
     val reminders: List<com.wasimaster.wmkeyboard.core.notes.assist.NoteReminder> = emptyList(),
     /** Each card's height as last drawn, for the place a deleted clip keeps (#1354). */
     private val heights: ClipHeights = ClipHeights(),
+    /** The clipboard the panel shows (#1542): a named one's id, or "" for the main one. */
+    val shelf: String = "",
+    /**
+     * Every clipboard as (id, name), the main one first (#1542); empty while
+     * the user has no named clipboard, so nothing about them is drawn.
+     */
+    val shelfChoices: List<Pair<String, String>> = emptyList(),
+    /** How many clips each clipboard holds, by id, for the switcher. */
+    val shelfCounts: Map<String, Int> = emptyMap(),
+    /** The ids [com.wasimaster.wmkeyboard.core.clipboard.shelfAmong] reads a clip's clipboard against. */
+    val shelfIds: Set<String> = emptySet(),
+    /** The switcher's menu is open. */
+    val shelvesOpen: MutableState<Boolean> = mutableStateOf(false),
+    /** The open clipboard is a named one with nothing in it yet. */
+    val shelfEmpty: Boolean = false,
+    /**
+     * A search through every clipboard, split by clipboard (#1542): each
+     * one's run in [shownItems], empty when the results are not split.
+     */
+    val shelfSections: List<ClipShelfSection> = emptyList(),
+    /** The clipboards whose section is folded, for this visit. */
+    val shelfCollapsed: MutableState<Set<String>> = mutableStateOf(emptySet()),
+    /** The Notes chip is in the filter row (#612): the clipboard looks in the notes, and there are some. */
+    val notesOffered: Boolean = false,
 ) {
+    /** The name [shelf] or another clipboard goes by, for a clip's card; null when there is no second clipboard. */
+    fun shelfName(id: String): String? = shelfChoices.firstOrNull { it.first == id }?.second
+
     /** [id]'s card's last drawn height in pixels, or 0 for one never drawn. */
     fun heightOf(id: Long): Int = heights.px[id] ?: 0
 
@@ -827,19 +888,42 @@ internal fun ClipboardBoxHistory(state: KeyboardUiState, callbacks: ClipboardFie
 
 @Composable
 internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPanelSession {
-    val showSearch = state.settings.clipboard.search && state.clipboardItems.isNotEmpty()
+    // Named clipboards (#1542): the panel shows the open one, and a search
+    // looks through all of them when the setting says so. Without a named
+    // clipboard every clip is the main one's, and this is the whole history.
+    val named = state.settings.clipboard.clipboards
+    val shelfIds = remember(named) { named.mapTo(HashSet()) { it.id } }
+    val openShelf = state.settings.clipboard.activeClipboard.takeIf { it in shelfIds }.orEmpty()
+    val everyShelf = named.isEmpty() || (state.clipboardSearchActive && state.settings.clipboard.searchAllClipboards)
+    val clipItems = if (everyShelf) {
+        state.clipboardItems
+    } else {
+        remember(state.clipboardItems, shelfIds, openShelf) {
+            state.clipboardItems.filter { it.shelfAmong(shelfIds) == openShelf }
+        }
+    }
+    val mainShelfName = stringResource(R.string.ime_clip_shelf_main)
+    val shelfChoices = remember(named, mainShelfName) { clipShelfChoices(named, mainShelfName) }
+    val shelfCounts = if (named.isEmpty()) {
+        emptyMap()
+    } else {
+        remember(state.clipboardItems, shelfIds) { state.clipboardItems.groupingBy { it.shelfAmong(shelfIds) }.eachCount() }
+    }
+    val shelvesOpen = remember { mutableStateOf(false) }
+    val shelfEmpty = named.isNotEmpty() && !everyShelf && clipItems.isEmpty()
+    val showSearch = state.settings.clipboard.search && clipItems.isNotEmpty()
     val query = state.clipboardQuery.trim()
     val tab = remember { mutableStateOf(ClipTab.UNPINNED) }
     val pinsInPlace = state.settings.clipboard.pinnedInPlace
     val tabbed = state.settings.clipboard.pinnedTabs && !state.clipboardSearchActive &&
-        !pinsInPlace && state.clipboardItems.isNotEmpty()
-    val pinnedCount = state.clipboardItems.count { it.pinned }
-    val unpinnedCount = state.clipboardItems.size - pinnedCount
+        !pinsInPlace && clipItems.isNotEmpty()
+    val pinnedCount = clipItems.count { it.pinned }
+    val unpinnedCount = clipItems.size - pinnedCount
     val inTab = if (tabbed) {
         val pinned = tab.value == ClipTab.PINNED
-        state.clipboardItems.filter { it.pinned == pinned }
+        clipItems.filter { it.pinned == pinned }
     } else {
-        state.clipboardItems
+        clipItems
     }
     val regexSearch = state.settings.clipboard.searchRegex
     // Match the whole clip (#612): a pattern must match all of a clip's text.
@@ -853,17 +937,21 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     val filters = remember { mutableStateOf(ClipPanelMemory.filters) }
     val oldest = remember { mutableStateOf(ClipPanelMemory.oldest) }
     val tagOrder = state.settings.clipboard.tagOrder
-    val clipTags = remember(state.clipboardItems, tagOrder) { clipTagsIn(state.clipboardItems, tagOrder) }
+    val clipTags = remember(clipItems, tagOrder) { clipTagsIn(clipItems, tagOrder) }
     // The search looks inside the notes too (#1104), so their tags join the
     // clips' in the filter row: a note tagged Quotes is a chip like a clip's.
-    val notesSearched = state.clipboardSearchActive && state.settings.clipboard.searchNotes && state.clipboardNotes.isNotEmpty()
-    val allTags = if (notesSearched) {
+    val notesOffered = state.settings.clipboard.searchNotes && state.clipboardNotes.isNotEmpty()
+    val notesSearched = state.clipboardSearchActive && notesOffered
+    // The Notes chip lists whole notes, in a search or out of one (#612).
+    val notesListed = notesOffered && filters.value.listsNotes
+    val allTags = if (notesSearched || notesListed) {
         remember(clipTags, state.clipboardNotes) { withNoteTags(clipTags, state.clipboardNotes) }
     } else {
         clipTags
     }
     // A tag no clip carries any more filters nothing in, and has no chip to undo it.
-    val active = filters.value.keepingTags(allTags)
+    // Nor does Notes once there are none, or the clipboard no longer looks in them.
+    val active = filters.value.keepingTags(allTags).let { if (notesOffered) it else it.withoutNotes() }
     // The tags are not kept with the kinds and the order: a tag narrows the
     // history for this visit, and reopening on a few clips reads as the rest
     // being gone (#1084).
@@ -885,7 +973,7 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     val pinnedPage = !tabbed || tab.value == ClipTab.PINNED
     val foldersOn = state.settings.clipboard.pinnedFolders && !state.clipboardSearchActive && pinnedPage
     val folders = if (foldersOn && !active.hasTag) {
-        remember(state.clipboardItems) { pinnedClipFolders(state.clipboardItems) }
+        remember(clipItems) { pinnedClipFolders(clipItems) }
     } else {
         emptyList()
     }
@@ -910,11 +998,25 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
         meaningIds.isEmpty() -> found
         else -> com.wasimaster.wmkeyboard.ime.semantic.MeaningHits.append(found, ordered, meaningIds) { it.id.toString() }
     }
-    val shownItems = if (oldest.value) {
+    val unsectioned = if (oldest.value) {
         remember(matched, searching) { if (searching) matched.reversed() else oldestFirst(matched) }
     } else {
         matched
     }
+    // A search through every clipboard (#1542) lists what it found clipboard
+    // by clipboard, the open one first, each under a heading that folds it.
+    val shelfCollapsed = remember { mutableStateOf<Set<String>>(emptySet()) }
+    // Not with notes in the list, which are in none of them.
+    val crossShelf = named.isNotEmpty() && searching && state.settings.clipboard.searchAllClipboards && !notesListed
+    val sectioned = if (crossShelf) {
+        remember(unsectioned, shelfChoices, shelfIds, openShelf, shelfCollapsed.value) {
+            clipShelfSections(unsectioned, shelfChoices, shelfIds, openShelf, shelfCollapsed.value)
+        }
+    } else {
+        null
+    }
+    val shownClips = sectioned?.first ?: unsectioned
+    val shelfSections = sectioned?.second.orEmpty()
     // The notes' passages that hold the query (#1104), under the same regex
     // switch and tag filters as the clips. A kind filter other than text
     // leaves them out: a note is never a link, a picture or a pin.
@@ -930,17 +1032,46 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     } else {
         emptyList()
     }
+    // The notes themselves under the Notes chip (#612), each as a clip, after
+    // any clips. A search keeps the ones it finds by their title, tags or
+    // start, and the ones it found a passage in.
+    val noteClips = if (notesListed) {
+        remember(state.clipboardNotes) { NoteClips.of(state.clipboardNotes) }
+    } else {
+        emptyList()
+    }
+    val shownNotes = if (noteClips.isEmpty()) {
+        emptyList()
+    } else {
+        remember(noteClips, active, query, matcher, stemMatcher, notePassages, pinsInPlace, searching, oldest.value) {
+            val inside = NoteClips.sorted(noteClips.filter(active::admitsNoteClip), pinsInPlace || searching, oldest.value)
+            if (query.isEmpty()) {
+                inside
+            } else {
+                val hits = StemMatch.literalFirst(inside, matcher, stemMatcher)
+                val hitIds = hits.mapTo(HashSet()) { it.id }
+                val inPassages = notePassages.mapTo(HashSet()) { it.noteId }
+                hits + inside.filter { it.id !in hitIds && it.noteId in inPassages }
+            }
+        }
+    }
+    val shownItems = if (shownNotes.isEmpty()) shownClips else remember(shownClips, shownNotes) { shownClips + shownNotes }
     // A slot kept for each clip deleted in this view of the history (#612).
     // A new view, by a filter, a tag, a tab, the search or the order, starts
     // from the clips as they are.
     val gridMemory = remember(active, tab.value, query, oldest.value, searching, tabbed, folders.isEmpty()) { ClipGridMemory() }
     val live = remember(state.clipboardItems) { state.clipboardItems.mapTo(HashSet()) { it.id } }
     // In rows (#1354) a delete reflows only the clips after it, so nothing
-    // above moves and no slot is needed; the slots are for the packed grid.
+    // above moves and no slot is needed; the slots are for the packed grid,
+    // and only when asked for: by default a deleted card goes and the clips
+    // after it slide up into its place.
     val inRows = state.settings.clipboard.gridRows && state.settings.clipboard.view != ClipboardView.LIST
-    val gridItems = if (inRows) shownItems else withDeletedSlots(gridMemory.drawn, shownItems, live)
+    val keepPlaces = state.settings.clipboard.keepDeletedPlaces && !inRows &&
+        state.settings.clipboard.view == ClipboardView.GRID && shelfSections.isEmpty()
+    // A note that has gone leaves no slot: it was deleted elsewhere.
+    val gridItems = if (keepPlaces) withDeletedSlots(gridMemory.drawn.filterNot { it.isNote }, shownItems, live) else shownItems
     androidx.compose.runtime.SideEffect { gridMemory.drawn = gridItems }
-    val emptySlots = if (gridItems === shownItems) emptySet() else gridItems.mapNotNullTo(HashSet()) { it.id.takeIf { id -> id !in live } }
+    val emptySlots = if (gridItems === shownItems) emptySet() else gridItems.mapNotNullTo(HashSet()) { it.id.takeIf { id -> !it.isNote && id !in live } }
     // A picked clip that has gone, by a delete or its timer, is no longer picked.
     val picked = selection.value
     LaunchedEffect(picked, state.clipboardItems) {
@@ -969,10 +1100,15 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     // per history change rather than on every recomposition.
     val phoneFormats = state.settings.clipboard.phoneFormats
     val phoneMasks = remember(phoneFormats) { PhoneFormats.parseAll(phoneFormats) }
+    // The user's own detects (#612), compiled once a change rather than per clip.
+    val userDetects = state.settings.clipboard.detects
+    val detects = remember(userDetects) { ClipDetects.compileAll(userDetects) }
+    // Which endings are links, too (#612): what is found changes with it.
+    val fileEndings = state.settings.clipboard.fileEndingLinks
     val detect = state.settings.clipboard.detectEntities
     val entityIcons = detect && state.settings.clipboard.entityIcons
     val allEntities = if (detect && !entityIcons) {
-        remember(state.clipboardItems, phoneMasks) { ClipEntities.entitiesIn(state.clipboardItems, phoneMasks) }
+        clipParts(detects, listOf(clipItems, phoneMasks, fileEndings)) { ClipEntities.entitiesIn(clipItems, phoneMasks, it) }
     } else {
         emptyList()
     }
@@ -981,10 +1117,22 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     val stripHidden = state.settings.clipboard.entityStripHidden
     val hiddenFragments = if (stripHidden) allEntities.size else 0
     val perClip = if (detect) {
-        remember(state.clipboardItems, phoneMasks) { ClipEntities.byClip(state.clipboardItems, phoneMasks) }
+        clipParts(detects, listOf(clipItems, phoneMasks, fileEndings)) { ClipEntities.byClip(clipItems, phoneMasks, it) }
     } else {
         emptyMap()
     }
+    // The listed notes' parts, read the way a passage's are, and off the main
+    // thread as that is.
+    val noteParts by produceState(emptyMap<Long, List<ClipEntity>>(), noteClips, phoneMasks, detects, detect, fileEndings) {
+        value = if (!detect || noteClips.isEmpty()) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.Default) {
+                noteClips.associate { note -> note.id to NoteLinks.parts(note.text, phoneMasks, detects).filter { it.value != note.text } }
+            }
+        }
+    }
+    val perItem = if (noteParts.isEmpty()) perClip else remember(perClip, noteParts) { perClip + noteParts }
     // While searching the panel is only a couple of rows tall — the keys have
     // taken the rest — so the fragment strip stands down rather than eating one.
     val entities = if (state.clipboardSearchActive || stripHidden) {
@@ -995,9 +1143,9 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     // The notes assistant's reminders for pinned clips (#1293): rules only, so no model is needed.
     val assist = state.settings.notes.assist
     val reminders = if (assist.on(assist.reminders) && !state.clipboardSearchActive) {
-        remember(state.clipboardItems) {
+        remember(clipItems) {
             com.wasimaster.wmkeyboard.core.notes.assist.NoteReminders.forTexts(
-                state.clipboardItems
+                clipItems
                     .filter { it.pinned && !it.sensitive && it.kind.isTextual && it.text.isNotBlank() }
                     .map { it.text to it.timestamp },
                 System.currentTimeMillis(),
@@ -1050,21 +1198,22 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     val showNumbers = state.settings.clipboard.showNumbers
     // With the tabs on, each tab counts its own clips (#612).
     val perTab = state.settings.clipboard.pinnedTabs
-    val numbers = remember(state.clipboardItems, showNumbers, perTab) {
+    val numbers = remember(clipItems, showNumbers, perTab) {
         when {
             !showNumbers -> emptyMap()
-            perTab -> clipNumbersPerTab(state.clipboardItems)
-            else -> clipNumbers(state.clipboardItems)
+            perTab -> clipNumbersPerTab(clipItems)
+            else -> clipNumbers(clipItems)
         }
     }
     return remember(
         shownItems, entities, showSearch, query, gridState, list, numbers,
-        tabbed, pinnedCount, unpinnedCount, showClear, ocr, perClip, entityIcons, confirmPinned,
+        tabbed, pinnedCount, unpinnedCount, showClear, ocr, perItem, entityIcons, confirmPinned, notesOffered,
         hiddenFragments, regexSearch, tidy, pinsInPlace, allTags, gridItems, folders, inFolder, notePassages, active, reminders,
+        openShelf, shelfChoices, shelfCounts, shelfIds, shelfEmpty, shelfSections,
     ) {
         ClipboardPanelSession(
             shownItems, entities, showSearch, query, gridState, list, numbers,
-            tabbed, tab, pinnedCount, unpinnedCount, showClear, clearAsking, ocr, perClip, entityIcons,
+            tabbed, tab, pinnedCount, unpinnedCount, showClear, clearAsking, ocr, perItem, entityIcons,
             confirmPinned = confirmPinned,
             deleteAsking = deleteAsking,
             filters = filters,
@@ -1090,8 +1239,37 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
             notePassages = notePassages,
             reminders = reminders,
             heights = heights,
+            shelf = openShelf,
+            shelfChoices = shelfChoices,
+            shelfCounts = shelfCounts,
+            shelfIds = shelfIds,
+            shelvesOpen = shelvesOpen,
+            shelfEmpty = shelfEmpty,
+            shelfSections = shelfSections,
+            shelfCollapsed = shelfCollapsed,
+            notesOffered = notesOffered,
         )
     }
+}
+
+/**
+ * What [read] finds in the clips, with the user's own [detects] (#612) run off
+ * the main thread: each can take up to its time limit before it is given up
+ * on. Until they are done the parts are those found without them, or the last
+ * ones found. [keys] is what [read] reads besides the detects.
+ */
+@Composable
+private fun <T : Any> clipParts(
+    detects: List<com.wasimaster.wmkeyboard.core.clipboard.CompiledClipDetect>,
+    keys: List<Any>,
+    read: (List<com.wasimaster.wmkeyboard.core.clipboard.CompiledClipDetect>) -> T,
+): T {
+    val builtIn = remember(keys) { read(emptyList()) }
+    if (detects.isEmpty()) return builtIn
+    val withOwn by produceState<T?>(null, keys, detects) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { read(detects) }
+    }
+    return withOwn ?: builtIn
 }
 
 /** The clipboard component for [kind]; a kind of another panel draws nothing. */
@@ -1136,6 +1314,7 @@ private fun ClipboardSearchFieldCell(
         columns = parts.size.coerceAtLeast(1),
         onActivate = { index ->
             when (parts.getOrNull(index)) {
+                ClipSearchPart.SHELF -> session.shelvesOpen.value = !session.shelvesOpen.value
                 ClipSearchPart.PILL -> callbacks.onSearchToggle()
                 ClipSearchPart.REGEX -> callbacks.actions.onRegexToggle()
                 ClipSearchPart.PATTERNS -> session.patternsOpen.value = !session.patternsOpen.value
@@ -1156,6 +1335,19 @@ private fun ClipboardSearchFieldCell(
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // The switcher (#1542), first, where the panel's title would be.
+        if (session.shelfChoices.isNotEmpty()) {
+            ClipShelfButton(
+                choices = session.shelfChoices,
+                open = session.shelf,
+                counts = session.shelfCounts,
+                menuOpen = session.shelvesOpen,
+                focused = focused == parts.indexOf(ClipSearchPart.SHELF),
+                onPick = callbacks.actions.onShelfPick,
+                onManage = callbacks.actions.onShelfManage,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+        }
         if (session.showSearch) {
             ClipboardSearchField(
                 state = state,
@@ -1165,7 +1357,7 @@ private fun ClipboardSearchFieldCell(
                 modifier = Modifier
                     .weight(1f)
                     .padding(horizontal = 4.dp)
-                    .focusRing(focused == parts.indexOf(ClipSearchPart.PILL), RoundedCornerShape(18.dp)),
+                    .focusRing(focused == parts.indexOf(ClipSearchPart.PILL), LocalKbTheme.current.cardShape()),
             )
             ClipRegexButton(
                 on = session.regex,
@@ -1208,10 +1400,11 @@ private fun ClipboardSearchFieldCell(
 }
 
 /** What the search cell holds; see [clipSearchCellParts]. */
-internal enum class ClipSearchPart { PILL, REGEX, PATTERNS, CLEAR, FRAGMENTS }
+internal enum class ClipSearchPart { SHELF, PILL, REGEX, PATTERNS, CLEAR, FRAGMENTS }
 
 /** The search cell's parts, in the order they are drawn and the focus ring walks them. */
 internal fun clipSearchCellParts(session: ClipboardPanelSession): List<ClipSearchPart> = buildList {
+    if (session.shelfChoices.isNotEmpty()) add(ClipSearchPart.SHELF)
     if (session.showSearch) {
         add(ClipSearchPart.PILL)
         add(ClipSearchPart.REGEX)
@@ -1440,7 +1633,7 @@ private fun ClipPatternsMenu(
 
 /** Puts a clipboard popup where Back closes it first (#612), for as long as it is up. */
 @Composable
-private fun ClipPopupRegistration(onDismiss: () -> Unit) {
+internal fun ClipPopupRegistration(onDismiss: () -> Unit) {
     val latest by rememberUpdatedState(onDismiss)
     val handle = remember { { latest() } }
     androidx.compose.runtime.DisposableEffect(handle) {
@@ -1652,7 +1845,8 @@ private fun ClipboardListField(
                 val picked = session.selection.value
                 if (picked == null) {
                     callbacks.onItem(item)
-                } else {
+                } else if (!item.isNote) {
+                    // A note is not a clip to pick (#612).
                     session.selection.value = if (item.id in picked) picked - item.id else picked + item.id
                 }
             },
@@ -1684,7 +1878,7 @@ private fun ClipboardListField(
                     items = state.clipboardItems,
                     onCancel = { session.selection.value = null },
                     onSelectAll = {
-                        val shown = session.shownItems.map { it.id }
+                        val shown = session.shownItems.filterNot { it.isNote }.map { it.id }
                         session.selection.value = if (selection.containsAll(shown)) {
                             emptyList()
                         } else {
@@ -1720,6 +1914,12 @@ private fun ClipboardListField(
                     onZawgyi = {
                         session.selection.value = null
                         callbacks.actions.onZawgyi(selection)
+                    },
+                    // Move to clipboard (#1542), once there is a second clipboard.
+                    moveTargets = session.shelfChoices,
+                    onMoveTo = { id ->
+                        session.selection.value = null
+                        callbacks.actions.onMoveToShelf(selection, id)
                     },
                 )
                 session.tabbed -> Box(
@@ -1900,8 +2100,13 @@ private fun ClipSelectionBar(
     onTidy: (() -> Unit)? = null,
     /** Converts the picked clips between Zawgyi and Unicode; shown while one holds Burmese. */
     onZawgyi: (() -> Unit)? = null,
+    /** Every clipboard as (id, name) (#1542); the Move to button is there while it is not empty. */
+    moveTargets: List<Pair<String, String>> = emptyList(),
+    /** The picked clips into the clipboard with this id. */
+    onMoveTo: (String) -> Unit = {},
 ) {
     val kb = LocalKbTheme.current
+    var moveMenu by remember { mutableStateOf(false) }
     val textual = remember(picked, items) {
         val byId = items.associateBy { it.id }
         picked.count { byId[it]?.kind?.isTextual == true }
@@ -1974,6 +2179,35 @@ private fun ClipSelectionBar(
         if (onZawgyi != null && burmese) {
             TextButton(onClick = onZawgyi) {
                 Text(stringResource(R.string.ime_clip_zawgyi))
+            }
+        }
+        if (moveTargets.isNotEmpty()) {
+            val move = stringResource(R.string.ime_clip_move_to_clipboard)
+            Box {
+                IconHint(move) {
+                    IconButton(onClick = { moveMenu = true }, enabled = picked.isNotEmpty(), modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            Icons.Outlined.Inventory2,
+                            contentDescription = move,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (moveMenu) {
+                    ClipShelfMenu(
+                        choices = moveTargets,
+                        current = null,
+                        counts = emptyMap(),
+                        onPick = { id ->
+                            moveMenu = false
+                            onMoveTo(id)
+                        },
+                        onManage = null,
+                        onDismiss = { moveMenu = false },
+                        title = move,
+                    )
+                }
             }
         }
         IconHint(
@@ -2137,7 +2371,7 @@ private fun ClipFilterRow(session: ClipboardPanelSession, onTagOrder: (List<Stri
                     icon = Icons.Outlined.SwapVert,
                 ) { session.oldest.value = !session.oldest.value }
             }
-            items(ClipFilter.entries, key = { it.name }) { filter ->
+            items(ClipFilter.entries.filter { it != ClipFilter.NOTES || session.notesOffered }, key = { it.name }) { filter ->
                 val chip = active.stateOf(filter)
                 val name = stringResource(filter.labelRes)
                 ClipFilterChip(
@@ -2269,6 +2503,7 @@ private val ClipFilter.labelRes: Int
         ClipFilter.LINKS -> R.string.ime_clip_extract_links
         ClipFilter.IMAGES -> R.string.ime_clip_filter_images
         ClipFilter.FILES -> R.string.ime_clip_filter_files
+        ClipFilter.NOTES -> R.string.ime_clip_filter_notes
         ClipFilter.DUPLICATES -> R.string.ime_clip_filter_duplicates
     }
 
@@ -2371,7 +2606,7 @@ private fun ClipClearQuestion(
         val kb = LocalKbTheme.current
         Surface(
             shape = kb.menuShape(),
-            color = kb.popupFill(FrostSurface.MENUS),
+            color = kb.popupFill(FrostSurface.MENUS, onPane = false),
             border = kb.popupSurfaceBorder(),
             shadowElevation = elevationFor(kb.menuShapeKind, 6.dp),
             modifier = Modifier
@@ -2465,7 +2700,7 @@ internal fun PanelUndoBar(
             SwipeToDeleteCard(onDelete = onDismiss) {
                 Surface(
                     shape = kb.menuShape(),
-                    color = kb.popupFill(FrostSurface.MENUS),
+                    color = kb.popupFill(FrostSurface.MENUS, onPane = false),
                     border = kb.popupSurfaceBorder(),
                     shadowElevation = elevationFor(kb.menuShapeKind, 6.dp),
                     modifier = Modifier
@@ -2559,6 +2794,32 @@ private fun ClipboardHistory(
     }
     // The notes' passages a search found (#1104) come first in the ring, one a row.
     val passages = session.notePassages
+    // Each passage gets the buttons a clip's card has for the links and the
+    // user's detects in it (#612): from the passage the search shows, and from
+    // the rest of the list or the heading's section it is in (#1588), never
+    // from the whole note. Read off the main thread, as a section can be long;
+    // keyed by the passage, so a new search never draws the last one's buttons.
+    val partsWanted = if (clipboard.detectEntities) passages else emptyList()
+    val passageParts by produceState(
+        emptyMap<NotePassageHit, List<ClipEntity>>(), partsWanted, clipboard.phoneFormats, clipboard.detects,
+    ) {
+        value = if (partsWanted.isEmpty()) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.Default) {
+                val masks = PhoneFormats.parseAll(clipboard.phoneFormats)
+                val detects = ClipDetects.compileAll(clipboard.detects)
+                // Several passages of one list share its parts.
+                val read = HashMap<String, List<ClipEntity>>()
+                partsWanted.associateWith { hit ->
+                    val text = hit.around ?: hit.text
+                    val parts = read.getOrPut(text) { NoteLinks.parts(text, masks, detects) }
+                    // A passage that is one link and no more: a press on the card types it already.
+                    if (hit.around == null) parts.filter { it.value != text.trim() } else parts
+                }
+            }
+        }
+    }
     PanelFocusTarget(
         panel = PanelMode.CLIPBOARD,
         count = passages.size + gridItems.size,
@@ -2571,11 +2832,14 @@ private fun ClipboardHistory(
             }
         },
     )
-    if (state.clipboardItems.isEmpty()) {
+    if ((state.clipboardItems.isEmpty() || session.shelfEmpty) && shownItems.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
-                stringResource(R.string.ime_clipboard_empty),
+                // A named clipboard says how clips get into it (#1542).
+                stringResource(if (session.shelfEmpty) R.string.ime_clip_shelf_empty else R.string.ime_clipboard_empty),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
         return
@@ -2585,6 +2849,7 @@ private fun ClipboardHistory(
             Text(
                 when {
                     session.query.isNotEmpty() -> stringResource(R.string.ime_clipboard_no_match, session.query)
+                    session.active.listsNotes -> stringResource(R.string.ime_clip_filter_notes_empty)
                     session.tab.value == ClipTab.PINNED -> stringResource(R.string.ime_clipboard_tab_pinned_empty)
                     else -> stringResource(R.string.ime_clipboard_tab_unpinned_empty)
                 },
@@ -2627,19 +2892,21 @@ private fun ClipboardHistory(
     val clipCard: @Composable (Int, ClipItem, Modifier) -> Unit = { index, item, cardModifier ->
         SwipeToDeleteCard(
             onDelete = { callbacks.onDelete(item) },
-            enabled = swipe,
+            // A note is pinned and deleted in the Notes tool, where it can be put back (#612).
+            enabled = swipe && !item.isNote,
             // A pinned clip's swipe only asks (#636), so the card comes back.
             keepOnDelete = item.pinned && session.confirmPinned,
             // One way pins and the other deletes, when asked (#414), and
             // which way round is the user's (#612).
-            onSwipePin = if (clipboard.swipePin != ClipSwipePin.OFF) {
+            onSwipePin = if (clipboard.swipePin != ClipSwipePin.OFF && !item.isNote) {
                 { callbacks.onPin(item) }
             } else null,
             pinLeft = clipboard.swipePin == ClipSwipePin.LEFT,
             modifier = cardModifier,
         ) {
             val number = session.numbers[item.id]
-            val time = clipTimeText(item, timeLabel, clipboard, now)
+            // A note has no time left to count down (#612).
+            val time = if (item.isNote && timeLabel == ClipTimeLabel.EXPIRES) null else clipTimeText(item, timeLabel, clipboard, now)
             val hold = ClipHold(
                 holdDelete = !clipboard.swipeToDelete || !clipboard.cardButtons,
                 holdPin = !clipboard.cardButtons,
@@ -2652,7 +2919,7 @@ private fun ClipboardHistory(
                 typeTag = clipboard.typeTags,
                 plainLinks = plainLinks,
                 lineHeight = lineHeight,
-                picked = picked?.let { item.id in it },
+                picked = if (item.isNote) null else picked?.let { item.id in it },
                 onPick = { session.selection.value = listOf(item.id) },
                 onReorder = { session.reordering.value = true },
                 // From a search, and from a filtered history too (#612),
@@ -2672,6 +2939,13 @@ private fun ClipboardHistory(
                 holdActions = clipboard.holdActions.filterNot { it in clipboard.holdHidden },
                 holdPaste = clipboard.holdPaste,
                 onTagTap = { tag -> session.filters.value = session.active.tappedTag(tag) },
+                shelfName = if (session.shelfChoices.isEmpty()) null else {
+                    item.shelfAmong(session.shelfIds).takeIf { it != session.shelf }?.let(session::shelfName)
+                },
+                moveTargets = if (session.shelfChoices.isEmpty()) emptyList() else {
+                    val own = item.shelfAmong(session.shelfIds)
+                    session.shelfChoices.filter { it.first != own }
+                },
             )
             val outlined = clipboard.outlinePinned && item.pinned
             // The clip Show in history went to, and a picked one (#612), wear
@@ -2679,10 +2953,11 @@ private fun ClipboardHistory(
             // beside a pinned clip there was no telling which was which.
             val marked = item.id == flashId || hold.picked == true
             val ringed = index + passages.size == focused
+            val ownButtons = buttons && !item.isNote
             if (session.list) {
-                ClipRow(item, number, lines, time, focused = ringed, outlined, marked, buttons, hold, callbacks)
+                ClipRow(item, number, lines, time, focused = ringed, outlined, marked, ownButtons, hold, callbacks)
             } else {
-                ClipCard(item, number, lines, time, focused = ringed, outlined, marked, buttons, hold, callbacks)
+                ClipCard(item, number, lines, time, focused = ringed, outlined, marked, ownButtons, hold, callbacks)
             }
         }
     }
@@ -2719,12 +2994,19 @@ private fun ClipboardHistory(
                 span = { _, _ -> StaggeredGridItemSpan.FullLine },
             ) { index, hit ->
                 Box(Modifier.padding(bottom = ClipItemGap)) {
+                    val parts = passageParts[hit].orEmpty()
+                    val partButtons: (@Composable RowScope.() -> Unit)? = if (parts.isEmpty()) {
+                        null
+                    } else {
+                        { ClipEntityIcons(parts, callbacks) }
+                    }
                     NotePassageCard(
                         hit,
                         index,
                         onInsert = callbacks.actions.onNotePassage,
                         onOpen = callbacks.actions.onNotePassageOpen,
                         focused = index == focused,
+                        trailing = partButtons,
                     )
                 }
             }
@@ -2736,10 +3018,13 @@ private fun ClipboardHistory(
                 }
             }
         }
-        if (inRows) {
+        // The clips from [from] up to [until] in [gridItems]: all of them, or
+        // one clipboard's when a search through every clipboard is split
+        // into sections (#1542).
+        fun clipRange(from: Int, until: Int) = if (inRows) {
             // One lazy item a row, so the row lines up and moves as one.
-            val rowCount = (gridItems.size + columns - 1) / columns
-            items(rowCount, key = { row -> "row-" + gridItems[row * columns].id }, span = { StaggeredGridItemSpan.FullLine }) { row ->
+            val rowCount = (until - from + columns - 1) / columns
+            items(rowCount, key = { row -> "row-" + gridItems[from + row * columns].id }, span = { StaggeredGridItemSpan.FullLine }) { row ->
                 Row(
                     modifier = if (state.settings.reduceMotion) Modifier else Modifier.animateItem(
                         fadeInSpec = tween(160),
@@ -2752,8 +3037,8 @@ private fun ClipboardHistory(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     for (cell in 0 until columns) {
-                        val index = row * columns + cell
-                        val item = gridItems.getOrNull(index)
+                        val index = from + row * columns + cell
+                        val item = gridItems.getOrNull(index)?.takeIf { index < until }
                         Box(Modifier.weight(1f)) {
                             if (item != null) {
                                 androidx.compose.runtime.key(item.id) {
@@ -2765,7 +3050,8 @@ private fun ClipboardHistory(
                 }
             }
         } else {
-            itemsIndexed(gridItems, key = { _, item -> item.id }) { index, item ->
+            itemsIndexed(gridItems.subList(from, until), key = { _, item -> item.id }) { local, item ->
+                val index = from + local
                 // A deleted clip's place (#1354): as tall as its card was, saying
                 // Deleted, until the clipboard closes or the view changes, so
                 // no clip around it moves.
@@ -2790,6 +3076,24 @@ private fun ClipboardHistory(
                         )
                     },
                 )
+            }
+        }
+        val sections = session.shelfSections
+        if (sections.isEmpty()) {
+            clipRange(0, gridItems.size)
+        } else {
+            for (section in sections) {
+                item(key = "shelf-" + section.id, span = StaggeredGridItemSpan.FullLine) {
+                    ClipShelfSectionHeader(
+                        section,
+                        onToggle = {
+                            val folded = session.shelfCollapsed.value
+                            session.shelfCollapsed.value = if (section.id in folded) folded - section.id else folded + section.id
+                        },
+                        modifier = Modifier.padding(bottom = ClipItemGap),
+                    )
+                }
+                if (!section.collapsed) clipRange(section.start, section.start + section.count)
             }
         }
     }
@@ -2876,7 +3180,7 @@ private fun ClipFloatButton(icon: ImageVector, description: String, enabled: Boo
     IconHint(description) {
         Surface(
             shape = CircleShape,
-            color = kb.popupFill(FrostSurface.MENUS),
+            color = kb.popupFill(FrostSurface.MENUS, onPane = false),
             border = kb.popupSurfaceBorder(),
             shadowElevation = elevationFor(kb.menuShapeKind, 4.dp),
             modifier = Modifier
@@ -2939,13 +3243,7 @@ internal fun ClipboardSearchPanel(
     )
     Column(modifier = modifier) {
         val focused = state.focusedIndex(FocusRegion.SEARCH)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min)
-                .padding(start = 4.dp, end = 8.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+        PanelHeaderRow {
             // The back button stays where the header had it (#612), and
             // closes the search, instead of the panel's back going and a ✕
             // turning up inside the far end of the pill.
@@ -2954,7 +3252,6 @@ internal fun ClipboardSearchPanel(
                 description = stringResource(R.string.ime_clipboard_search_clear_desc),
                 active = false,
                 onClick = callbacks.onSearchToggle,
-                modifier = Modifier.padding(end = 4.dp),
             )
             ClipboardSearchField(
                 state = state,
@@ -2962,15 +3259,13 @@ internal fun ClipboardSearchPanel(
                 filterOn = session.filtersOpen.value || session.filtered,
                 onFilter = { session.filtersOpen.value = !session.filtersOpen.value },
                 showClose = false,
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRing(focused == 0, RoundedCornerShape(18.dp)),
+                modifier = panelHeaderField()
+                    .focusRing(focused == 0, LocalKbTheme.current.cardShape()),
             )
             ClipRegexButton(
                 on = session.regex,
                 focused = focused == 1,
                 onClick = callbacks.actions.onRegexToggle,
-                modifier = Modifier.padding(start = 6.dp),
             )
             ClipPatternsButton(
                 state = state,
@@ -2981,7 +3276,10 @@ internal fun ClipboardSearchPanel(
                 modifier = Modifier.padding(start = 2.dp),
             )
             // How many clips the search and the filter leave (#612), and note passages (#1104).
-            ClipCountText(session.shownItems.size + session.notePassages.size, Modifier.padding(start = 8.dp))
+            ClipCountText(
+                session.shownItems.size + session.notePassages.size,
+                Modifier.padding(start = PanelMetrics.RowInset, end = PanelMetrics.HeaderInset),
+            )
         }
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             ClipboardListField(state, session, callbacks, searchPage = true)
@@ -3088,6 +3386,10 @@ private class ClipHold(
     val wikipedia: Boolean = false,
     /** A tag on the card tapped (#612): the history filtered to it; null where there is no filter. */
     val onTagTap: ((String) -> Unit)? = null,
+    /** The clipboard this clip is in, when that is not the open one (#1542): a search through all of them. */
+    val shelfName: String? = null,
+    /** The clipboards Move to clipboard offers this clip, (id, name), its own left out (#1542); empty for none. */
+    val moveTargets: List<Pair<String, String>> = emptyList(),
 )
 
 /**
@@ -3139,6 +3441,8 @@ private fun ClipHoldPopup(
     val textual = item.kind.isTextual && !item.sensitive && item.text.isNotEmpty()
     var fullText by remember { mutableStateOf(textual) }
     var extracting by remember { mutableStateOf(false) }
+    // Move to clipboard's list (#1542) in the popup's place.
+    var moving by remember { mutableStateOf(false) }
     // Back closes this before the search or the clipboard (#612).
     ClipPopupRegistration(onDismiss)
     // Move to top (#970): first in its group, without pasting it.
@@ -3162,6 +3466,26 @@ private fun ClipHoldPopup(
         ClipExtractPopup(hold.entities, onPick = { onDismiss(); callbacks.onEntity(it) }, onDismiss = onDismiss)
         return
     }
+    if (item.isNote) {
+        ClipNoteHoldPopup(item, hold, callbacks, email, extractParts, onDismiss)
+        return
+    }
+    if (moving) {
+        ClipShelfMenu(
+            choices = hold.moveTargets,
+            current = null,
+            counts = emptyMap(),
+            onPick = { id -> onDismiss(); callbacks.actions.onMoveToShelf(listOf(item.id), id) },
+            onManage = null,
+            onDismiss = onDismiss,
+            title = stringResource(R.string.ime_clip_move_to_clipboard),
+        )
+        return
+    }
+    // Move to clipboard (#1542): while there is another clipboard to move it to.
+    val moveTo: (() -> Unit)? = if (hold.picked == null && hold.moveTargets.isNotEmpty()) {
+        { moving = true }
+    } else null
     // Paste next (#1178): text that is not a secret, or a picture while the
     // clipboard is not private, since the private copy holds text alone.
     val pasteNext: (() -> Unit)? = if (
@@ -3177,6 +3501,10 @@ private fun ClipHoldPopup(
     // Send to board (#1201): the same clips, while a board is set up.
     val sendToBoard: (() -> Unit)? = callbacks.actions.onSendToBoard
         ?.takeIf { hold.picked == null && textual && !item.sensitive && callbacks.actions.board.state.value.configured }
+        ?.let { send -> { onDismiss(); send(item) } }
+    // Send to other profile (#1556): a text clip that is not a secret, by hand.
+    val sendToProfile: (() -> Unit)? = callbacks.actions.onSendToProfile
+        ?.takeIf { hold.picked == null && textual && !item.sensitive }
         ?.let { send -> { onDismiss(); send(item) } }
     // Picking and reordering are for the history as it is drawn; not while a
     // search or a filter has cut it down, or while clips are already picked.
@@ -3199,6 +3527,8 @@ private fun ClipHoldPopup(
                 onPasteNext = pasteNext,
                 onCollect = collect,
                 onSendToBoard = sendToBoard,
+                onSendToProfile = sendToProfile,
+                onMoveTo = moveTo,
                 onPick = onPick,
                 onReorder = onReorder,
                 onMoveTop = moveTop,
@@ -3275,6 +3605,7 @@ private fun ClipHoldPopup(
         onPick = onPick,
         onReorder = onReorder,
         onMoveTop = moveTop,
+        onMoveTo = moveTo,
         onJump = hold.onJump?.let { jump -> { onDismiss(); jump() } },
         onTags = if (hold.picked == null) {
             { onDismiss(); callbacks.actions.onTags(item) }
@@ -3286,13 +3617,49 @@ private fun ClipHoldPopup(
 }
 
 /**
+ * A note's hold popup under the Notes chip (#612): a clip's, with what a note
+ * has no use for left out. Its details, pin, tags, place and clipboard are
+ * the Notes tool's or not a note's at all, so what stays is what its text can
+ * do, and Edit, which opens it in the notes editor.
+ */
+@Composable
+private fun ClipNoteHoldPopup(
+    item: ClipItem,
+    hold: ClipHold,
+    callbacks: ClipboardFieldCallbacks,
+    email: String?,
+    extractParts: (() -> Unit)?,
+    onDismiss: () -> Unit,
+) {
+    val act: (() -> Unit) -> (() -> Unit) = { action -> { onDismiss(); action() } }
+    ClipFullTextPopup(
+        item,
+        plainLinks = hold.plainLinks,
+        actions = ClipTextActions(
+            onInfo = null,
+            onEdit = act { callbacks.actions.onEdit(item) },
+            onQr = act { callbacks.actions.onQr(item) },
+            onWebSearch = if (hold.webSearch) act { callbacks.actions.onSearch(item, false) } else null,
+            onWikipedia = if (hold.wikipedia) act { callbacks.actions.onSearch(item, true) } else null,
+            onOpenLink = if (ClipLinks.asUrl(item.text) != null) act { callbacks.actions.onOpenLink(item) } else null,
+            onComposeEmail = email?.let { address -> act { callbacks.actions.onComposeEmail(address) } },
+            onExtractParts = extractParts,
+        ),
+        onPaste = if (hold.holdPaste) act { callbacks.onItem(item) } else null,
+        onDismiss = onDismiss,
+        // Edit is why a note is opened, so it is there even when it is hidden on clips.
+        order = if (ClipHoldAction.EDIT in hold.holdActions) hold.holdActions else hold.holdActions + ClipHoldAction.EDIT,
+    )
+}
+
+/**
  * What [ClipFullTextPopup] can do to its clip besides paste it, each null when
- * the clip or the settings leave it out. [onInfo] is never null: the details
- * are always one press away.
+ * the clip or the settings leave it out. [onInfo] is null only for a note
+ * (#612), which has no details of a copy: a clip's are always one press away.
  */
 @Immutable
 private class ClipTextActions(
-    val onInfo: () -> Unit,
+    val onInfo: (() -> Unit)?,
     /** The clip's whole text on its card, or its preview again (#612). */
     val onExpand: (() -> Unit)? = null,
     /** What pastes next, the history left as it is (#1178). */
@@ -3301,6 +3668,10 @@ private class ClipTextActions(
     val onCollect: (() -> Unit)? = null,
     /** Onto the shared board (#1201). */
     val onSendToBoard: (() -> Unit)? = null,
+    /** To the keyboard in the other profile (#1556). */
+    val onSendToProfile: (() -> Unit)? = null,
+    /** Into another clipboard (#1542). */
+    val onMoveTo: (() -> Unit)? = null,
     /** Start picking clips, with this one (#612). */
     val onPick: (() -> Unit)? = null,
     /** The Reorder view (#612). */
@@ -3509,8 +3880,9 @@ private fun ClipFullTextPopup(
 @Composable
 private fun ClipTextActionButton(action: ClipHoldAction, item: ClipItem, actions: ClipTextActions, tint: Color) {
     when (action) {
-        ClipHoldAction.DETAILS ->
-            ClipTextActionIcon(Icons.Outlined.Info, stringResource(R.string.ime_clip_details_desc), tint, actions.onInfo)
+        ClipHoldAction.DETAILS -> actions.onInfo?.let {
+            ClipTextActionIcon(Icons.Outlined.Info, stringResource(R.string.ime_clip_details_desc), tint, it)
+        }
         ClipHoldAction.EXPAND -> actions.onExpand?.let {
             ClipTextActionIcon(
                 if (item.expanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
@@ -3527,6 +3899,12 @@ private fun ClipTextActionButton(action: ClipHoldAction, item: ClipItem, actions
         }
         ClipHoldAction.SEND_TO_BOARD -> actions.onSendToBoard?.let {
             ClipTextActionIcon(Icons.Outlined.CloudUpload, stringResource(R.string.ime_clip_send_to_board), tint, it)
+        }
+        ClipHoldAction.SEND_TO_PROFILE -> actions.onSendToProfile?.let {
+            ClipTextActionIcon(Icons.Outlined.WorkOutline, stringResource(R.string.ime_clip_send_to_profile), tint, it)
+        }
+        ClipHoldAction.MOVE_TO_CLIPBOARD -> actions.onMoveTo?.let {
+            ClipTextActionIcon(Icons.Outlined.Inventory2, stringResource(R.string.ime_clip_move_to_clipboard), tint, it)
         }
         ClipHoldAction.SELECT -> actions.onPick?.let {
             ClipTextActionIcon(Icons.Outlined.Checklist, stringResource(R.string.ime_clip_select), tint, it)
@@ -3800,7 +4178,7 @@ private fun clipShortcut(item: ClipItem, hold: ClipHold): Boolean = when (hold.s
     ClipCardShortcut.EDITED_MARK -> item.editedAt != null
     ClipCardShortcut.NONE -> false
     ClipCardShortcut.EDIT -> item.clipEditable && hold.picked == null
-    ClipCardShortcut.SELECT -> hold.picked == null
+    ClipCardShortcut.SELECT -> hold.picked == null && !item.isNote
     ClipCardShortcut.QR -> clipQrable(item) && hold.picked == null
 }
 
@@ -3935,7 +4313,8 @@ private fun ClipCard(
             val shortcut = clipShortcut(item, hold)
             // The app it was copied from, as that app's icon (#970).
             val appIcon = rememberFloatingAppIcon(item.sourcePackage, ClipSourceIconDp)
-            val footer = buttons || number != null || time != null || tag || icons || shortcut || appIcon != null
+            val footer = buttons || number != null || time != null || tag || icons || shortcut || appIcon != null ||
+                hold.shelfName != null
             if (footer) Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3945,6 +4324,7 @@ private fun ClipCard(
             ) {
                 if (number != null) ClipNumberBadge(number)
                 if (appIcon != null) ClipSourceIcon(appIcon, item.sourceApp)
+                hold.shelfName?.let { ClipShelfLabel(it, Modifier.weight(1f, fill = false)) }
                 if (tag) {
                     Text(
                         stringResource(R.string.ime_clip_type_rich_text),
@@ -4000,8 +4380,10 @@ private fun ClipEntityIcons(entities: List<ClipEntity>, callbacks: ClipboardFiel
     picking?.let { shown ->
         ClipExtractPopup(shown, onPick = { picking = null; callbacks.onEntity(it) }, onDismiss = { picking = null })
     }
-    for ((kind, ofKind) in entities.groupBy { it.kind }) {
-        val label = stringResource(kind.labelRes)
+    // One button a kind, and one a detect of the user's (#612), named after it.
+    for ((group, ofKind) in entities.groupBy { it.kind to it.label }) {
+        val kind = group.first
+        val label = group.second ?: stringResource(kind.labelRes)
         Box {
             ClipActionCircle(
                 icon = clipEntityIcon(kind),
@@ -4041,6 +4423,7 @@ internal fun clipEntityIcon(kind: ClipEntityKind): ImageVector = when (kind) {
     ClipEntityKind.EMAIL -> Icons.Outlined.Mail
     ClipEntityKind.URL -> Icons.Outlined.Link
     ClipEntityKind.PLACE -> Icons.Outlined.Place
+    ClipEntityKind.CUSTOM -> Icons.Outlined.Tag
 }
 
 /**
@@ -4071,19 +4454,25 @@ private fun ClipExtractPopup(entities: List<ClipEntity>, onPick: (ClipEntity) ->
             ) {
                 // Links first, then numbers, then codes: the order the request
                 // names them in, and the order they are looked at.
-                val sections = listOf(ClipEntityKind.URL, ClipEntityKind.EMAIL, ClipEntityKind.PLACE, ClipEntityKind.PHONE, ClipEntityKind.OTP)
-                    .mapNotNull { kind -> entities.filter { it.kind == kind }.takeIf { it.isNotEmpty() }?.let { kind to it } }
-                for ((kind, ofKind) in sections) {
-                    item(key = "header-${kind.name}") {
+                // The user's own detects last, a section each under its name (#612).
+                val sections = listOf(
+                    ClipEntityKind.URL, ClipEntityKind.EMAIL, ClipEntityKind.PLACE,
+                    ClipEntityKind.PHONE, ClipEntityKind.OTP, ClipEntityKind.CUSTOM,
+                ).flatMap { kind ->
+                    entities.filter { it.kind == kind }.groupBy { it.label }.map { (label, ofLabel) -> Triple(kind, label, ofLabel) }
+                }
+                for ((kind, label, ofKind) in sections) {
+                    item(key = "header-${kind.name}-${label.orEmpty()}") {
                         Text(
-                            stringResource(kind.sectionRes),
+                            label ?: stringResource(kind.sectionRes),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
                             color = kb.popupText.copy(alpha = 0.6f),
                             modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 2.dp),
                         )
                     }
-                    items(ofKind, key = { it.key }) { entity ->
+                    // Where it is written too: a note lists an address each time it has it (#1588).
+                    items(ofKind, key = { "${it.key}@${it.start}" }) { entity ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -4121,6 +4510,7 @@ private val ClipEntityKind.sectionRes: Int
         ClipEntityKind.EMAIL -> R.string.ime_clip_extract_emails
         ClipEntityKind.OTP -> R.string.ime_clip_extract_codes
         ClipEntityKind.PLACE -> R.string.ime_clip_extract_places
+        ClipEntityKind.CUSTOM -> R.string.ime_clip_extract_custom
     }
 
 /**
@@ -4157,6 +4547,7 @@ private fun ClipRow(
         hold.picked?.let { ClipPickMark(it) }
         if (number != null) ClipNumberBadge(number)
         rememberFloatingAppIcon(item.sourcePackage, ClipSourceIconDp)?.let { ClipSourceIcon(it, item.sourceApp) }
+        hold.shelfName?.let { ClipShelfLabel(it) }
         if (visual) {
             // Width-bound, so the picture keeps its own shape at thumbnail
             // size, and height-capped so a portrait shot stays a row.
@@ -4405,20 +4796,32 @@ internal fun ClipEditDialog(
     for (region in listOf(FocusRegion.SEARCH, FocusRegion.CHIPS, FocusRegion.CATEGORIES, FocusRegion.RESULTS)) {
         PanelFocusTarget(panel = PanelMode.CLIPBOARD, region = region, count = 0, columns = 1, onActivate = {})
     }
-    // Cancel and Save, for a physical keyboard, whose Enter is a line break here.
+    // The other editor for this clip (#612), at the end of the box: tags for
+    // any clip, and its text unless it has none, or a secret's.
+    val clip = state.clipboardItems.firstOrNull { it.id == edit.id }
+    val switchable = clip != null && (!edit.tags || clip.clipEditable)
+    // Saving an empty list takes the tags off (#612); an empty clip is never saved.
+    val savable = edit.tags || edit.draft.isNotBlank()
+    // Cancel, Save and that button, for a physical keyboard, whose Enter is a line break here.
     PanelFocusTarget(
         panel = PanelMode.CLIPBOARD,
         region = FocusRegion.ACTIONS,
-        count = 2,
-        columns = 2,
-        onActivate = { index -> if (index == 0) actions.onEditCancel() else actions.onEditSave() },
+        count = if (switchable) 3 else 2,
+        columns = if (switchable) 3 else 2,
+        onActivate = { index ->
+            when (index) {
+                0 -> actions.onEditCancel()
+                1 -> actions.onEditSave()
+                else -> actions.onEditSwitch()
+            }
+        },
     )
     val focused = state.focusedIndex(FocusRegion.ACTIONS)
     val kb = LocalKbTheme.current
     Box(modifier = modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
         Surface(
             shape = kb.menuShape(),
-            color = kb.popupFill(FrostSurface.MENUS),
+            color = kb.popupFill(FrostSurface.MENUS, onPane = false),
             border = kb.popupSurfaceBorder(),
             shadowElevation = elevationFor(kb.menuShapeKind, 4.dp),
             modifier = Modifier.fillMaxSize(),
@@ -4457,31 +4860,51 @@ internal fun ClipEditDialog(
                     ) { Text(stringResource(CommonR.string.common_cancel)) }
                     TextButton(
                         onClick = actions.onEditSave,
-                        // Saving an empty list takes the tags off (#612).
-                        enabled = edit.tags || edit.draft.isNotBlank(),
+                        enabled = savable,
                         modifier = Modifier.focusRing(focused == 1, RoundedCornerShape(18.dp)),
                     ) { Text(stringResource(R.string.ime_clip_edit_save), fontWeight = FontWeight.SemiBold) }
                 }
                 val fieldShape = RoundedCornerShape(8.dp)
-                Box(
+                Row(
                     modifier = Modifier
-                        .padding(end = 6.dp)
+                        .padding(end = if (switchable) 0.dp else 6.dp)
                         .fillMaxWidth()
-                        .weight(1f)
-                        .clip(fieldShape)
-                        .frostGlass(kb, fieldShape, FrostSurface.CHIPS)
-                        .background(kb.chip)
-                        .chipBorder(kb, fieldShape)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .weight(1f),
+                    verticalAlignment = Alignment.Bottom,
                 ) {
-                    ClipEditText(
-                        text = edit.draft,
-                        placeholder = stringResource(
-                            if (edit.tags) R.string.ime_clip_tags_placeholder else R.string.ime_clip_edit_placeholder,
-                        ),
-                        textColor = MaterialTheme.colorScheme.onSurface,
-                        placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(fieldShape)
+                            .frostGlass(kb, fieldShape, FrostSurface.CHIPS)
+                            .background(kb.chip)
+                            .chipBorder(kb, fieldShape)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        ClipEditText(
+                            text = edit.draft,
+                            placeholder = stringResource(
+                                if (edit.tags) R.string.ime_clip_tags_placeholder else R.string.ime_clip_edit_placeholder,
+                            ),
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (switchable) {
+                        val name = stringResource(
+                            if (edit.tags) R.string.ime_clip_edit_save_and_edit_desc else R.string.ime_clip_edit_save_and_tags_desc,
+                        )
+                        KitIconButton(
+                            if (edit.tags) Icons.Outlined.Edit else Icons.Outlined.Sell,
+                            name,
+                            onClick = actions.onEditSwitch,
+                            iconSize = 19.dp,
+                            tint = kb.popupText.copy(alpha = if (savable) 1f else 0.4f),
+                            enabled = savable,
+                            focused = focused == 2,
+                        )
+                    }
                 }
                 // The tags other clips already carry, a press away (#612),
                 // so one spelling is used for one group.
@@ -4540,6 +4963,7 @@ internal fun ClipEditText(
     textColor: Color,
     placeholderColor: Color,
     modifier: Modifier = Modifier.fillMaxSize(),
+    placeholderLines: Int = 1,
 ) {
     val handle = LocalCaptureCaret.current
     val caret = handle.at.coerceIn(0, text.length)
@@ -4567,6 +4991,9 @@ internal fun ClipEditText(
     // caret, and a tap on it (the service's caret tap) takes them back.
     val toApp = handle.toApp
     val switchShown = handle.onFocusSwitch != null
+    // No caret while a span is selected: the highlight marks where typing lands.
+    val caretShown = !selecting && !toApp
+    val lit = rememberCaretBlink(caret to text, LocalKbTheme.current.reduceMotion, caretShown)
     BoxWithConstraints(modifier = modifier) {
         val fieldHeight = minHeight
         Box(
@@ -4610,7 +5037,8 @@ internal fun ClipEditText(
                             if (selecting) handle.selectionStart else 0,
                             if (selecting) handle.selectionEnd else 0,
                             LocalKbTheme.current.accent.copy(alpha = HighlightAlpha),
-                        ) { layout },
+                        ) { layout }
+                        .fieldCaret(if (caretShown) caret else -1, text, textColor, lit) { layout },
                 )
                 PublishFieldSelection(
                     owner = owner,
@@ -4627,24 +5055,14 @@ internal fun ClipEditText(
                         text = if (toApp) stringResource(R.string.ime_capture_focus_app_hint) else placeholder,
                         color = placeholderColor,
                         fontSize = fontSize,
-                        maxLines = 1,
+                        maxLines = placeholderLines,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = 4.dp),
                     )
                 }
                 val result = layout?.takeIf { it.layoutInput.text.text == text }
-                // No caret while a span is selected: the highlight marks where typing lands.
-                if (result != null && !selecting && !toApp) {
+                if (caretShown && result != null) {
                     val rect = result.getCursorRect(caret.coerceIn(0, result.layoutInput.text.length))
-                    Box(
-                        Modifier.offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) },
-                    ) {
-                        EditCaret(
-                            color = textColor,
-                            height = with(density) { rect.height.toDp() },
-                            restartKey = caret to text,
-                        )
-                    }
                     // Keep the caret's line in view: typing at the end of a long
                     // clip, or a newline, would otherwise run off the bottom.
                     LaunchedEffect(rect.top, rect.bottom, scroll.viewportSize, scroll.maxValue) {
@@ -4668,27 +5086,6 @@ internal fun ClipEditText(
 
 /** Past the focus switch's own size (#1153), the room [ClipEditText] keeps clear down its end for it. */
 private val FieldSwitchGap = 4.dp
-
-/** The editor's blinking bar; held solid under reduce motion, like the search caret. */
-@Composable
-private fun EditCaret(color: Color, height: androidx.compose.ui.unit.Dp, restartKey: Any?) {
-    val reduceMotion = LocalKbTheme.current.reduceMotion
-    var visible by remember { mutableStateOf(true) }
-    LaunchedEffect(restartKey, reduceMotion) {
-        visible = true
-        if (reduceMotion) return@LaunchedEffect
-        while (true) {
-            delay(500)
-            visible = !visible
-        }
-    }
-    Box(
-        modifier = Modifier
-            .width(1.5.dp)
-            .height(height)
-            .background(if (visible) color else Color.Transparent),
-    )
-}
 
 /** The bar over the Reorder view (#612): what to do, and Done. */
 @Composable
@@ -4744,7 +5141,8 @@ private fun ClipReorderList(
 ) {
     // The history's own focus region stands down: nothing here pastes.
     PanelFocusTarget(panel = PanelMode.CLIPBOARD, count = 0, columns = 1, onActivate = {})
-    val items = session.shownItems
+    // Notes are not in this order (#612).
+    val items = session.shownItems.filterNot { it.isNote }
     val latest by rememberUpdatedState(items)
     val oldestFirst = session.oldest.value
     val grouped = !session.pinsInPlace
@@ -4999,7 +5397,7 @@ internal fun ClipCombineDialog(
     Box(modifier = modifier.padding(horizontal = 6.dp, vertical = 4.dp)) {
         Surface(
             shape = kb.menuShape(),
-            color = kb.popupFill(FrostSurface.MENUS),
+            color = kb.popupFill(FrostSurface.MENUS, onPane = false),
             border = kb.popupSurfaceBorder(),
             shadowElevation = elevationFor(kb.menuShapeKind, 4.dp),
             modifier = Modifier.fillMaxSize(),

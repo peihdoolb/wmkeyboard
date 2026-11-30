@@ -745,6 +745,8 @@ object AiProviders {
 fun availableVoiceEngines(): Set<String> = buildSet {
     add(ProviderTypes.ENGINE_SYSTEM)
     add(ProviderTypes.ENGINE_SERVER)
+    // A key and the network, like the server: nothing to download.
+    add(ProviderTypes.ENGINE_GEMINI)
     if (isWhisperEnabled()) add("whisper")
     // No library off arm64 or where F-Droid stripped it (#548).
     if (com.wasimaster.wmkeyboard.core.voice.whistle.WhistleEngine.shipped) add("whistle")
@@ -795,7 +797,14 @@ fun KeyboardSettings.aiChoice(env: ProviderEnv = choiceEnv()): ResolvedProvider?
  */
 fun AiSettings.through(row: ResolvedProvider): AiSettings {
     val provider = AiProviders.of(row.typeId) ?: return this
-    val base = copy(provider = provider, providerKey = row.key, listed = true)
+    val extra = row.credential?.extra.orEmpty()
+    val base = copy(
+        provider = provider,
+        providerKey = row.key,
+        listed = true,
+        temperature = CredentialSpec.samplingValue(extra, CredentialSpec.TEMPERATURE, CredentialSpec.MAX_TEMPERATURE),
+        topP = CredentialSpec.samplingValue(extra, CredentialSpec.TOP_P, 1.0),
+    )
     return when (provider) {
         AiProvider.ANTHROPIC -> base.copy(anthropicKey = row.apiKey, anthropicModel = row.model)
         AiProvider.OPENAI -> base.copy(openAiKey = row.apiKey, openAiModel = row.model)
@@ -838,6 +847,17 @@ fun KeyboardSettings.voiceServerName(languageId: String, env: ProviderEnv = choi
     if (!whisper.serverByLang[languageId]?.url.isNullOrBlank()) return ""
     return voiceRows(env).firstOrNull { it.typeId == ProviderTypes.TRANSCRIPTION_SERVER.id }?.customName.orEmpty()
 }
+
+/** What dictation asks Gemini with: the key of the voice list's Gemini row (its own, else the AI tool's) and its model. */
+data class GeminiVoice(val apiKey: String, val model: String)
+
+/**
+ * The voice list's Gemini row (`ProviderTypes.GEMINI_TRANSCRIBE`) when it is
+ * on and has a key to ask with, its own or the one typed for Gemini on the AI
+ * list; null otherwise, which dictation says rather than guessing.
+ */
+fun KeyboardSettings.geminiVoice(env: ProviderEnv = choiceEnv()): GeminiVoice? =
+    voiceRows(env).firstOrNull { it.typeId == ProviderTypes.GEMINI_TRANSCRIBE.id }?.let { GeminiVoice(it.apiKey, it.model) }
 
 /** The OCR list's row for [engine], or null for [OcrEngine.ONLINE], which is the online rows. */
 fun ocrEngineType(engine: OcrEngine): ProviderType? = when (engine) {
@@ -897,14 +917,27 @@ fun KeyboardSettings.withProviderChoices(env: ProviderEnv = choiceEnv()): Keyboa
     // removed since falls back to the AI tool's.
     val stripRow = stored.ai.stripSuggestProvider.takeIf { it.isNotBlank() }
         ?.let { key -> stored.aiRows(env).firstOrNull { it.key == key } }
-    val stripVia = stripRow?.let { stored.ai.through(it).copy(fallbacks = emptyList(), stripSuggestVia = null) }
+    val stripVia = stripRow?.let {
+        stored.ai.through(it).copy(fallbacks = emptyList(), stripSuggestVia = null, voiceTidyVia = null)
+    }
+    // Dictation's tidy the same way (Telegram 13473).
+    val tidyRow = stored.ai.voiceTidyProvider.takeIf { it.isNotBlank() }
+        ?.let { key -> stored.aiRows(env).firstOrNull { it.key == key } }
+    val tidyVia = tidyRow?.let {
+        stored.ai.through(it).copy(fallbacks = emptyList(), stripSuggestVia = null, voiceTidyVia = null)
+    }
     val ai = if (choice != null) {
-        stored.ai.through(choice).copy(fallbacks = stored.aiFallbacks(env, choice, stored.ai), stripSuggestVia = stripVia)
+        stored.ai.through(choice).copy(
+            fallbacks = stored.aiFallbacks(env, choice, stored.ai),
+            stripSuggestVia = stripVia,
+            voiceTidyVia = tidyVia,
+        )
     } else {
         stored.ai.copy(
             listed = false,
             provider = if (stored.ai.provider == AiProvider.ON_DEVICE) AiProvider.ANTHROPIC else stored.ai.provider,
             stripSuggestVia = stripVia,
+            voiceTidyVia = tidyVia,
         )
     }
     val voices = stored.voiceRows(env)

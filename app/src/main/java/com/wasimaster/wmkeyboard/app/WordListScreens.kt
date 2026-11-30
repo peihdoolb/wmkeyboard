@@ -38,6 +38,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Add
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -121,7 +122,7 @@ internal fun CustomDictionarySettings(
                     WordListEntry(
                         file,
                         if (reading == null) {
-                            CustomDictionaries.wordsOf(file).size
+                            CustomDictionaries.wordCount(file)
                         } else {
                             runCatching { file.bufferedReader().useLines { ConversionWordLists.count(it, reading) } }
                                 .getOrDefault(0)
@@ -306,8 +307,12 @@ internal fun CustomDictionarySettings(
         lists[it].orEmpty().isNotEmpty() || it in strandedIds || it == revealed
     }
     val hidden = enabledIds.filter { it !in shown }
+    // What the keyboard could not load is only known once it has tried.
+    val loads by CustomDictionaries.loadChanges.collectAsState()
     for (langId in shown) {
         val entries = lists[langId].orEmpty()
+        val notLoaded = remember(langId, entries, loads) { CustomDictionaries.notLoaded(context.filesDir, langId) }
+        val hasWords = remember(langId, entries, loads) { CustomDictionaries.hasWords(context.filesDir, langId) }
         val languageOff = langId in strandedIds
         val header = languageLabel(langId)
         // Decides whether the empty-lists warning is a row of the group.
@@ -332,6 +337,13 @@ internal fun CustomDictionarySettings(
                                 // A list imported for its pairs alone has no
                                 // words, and "0 words" first would say it is empty.
                                 listOfNotNull(
+                                    when (notLoaded[entry.file.name]) {
+                                        CustomDictionaries.NotLoaded.TOO_BIG ->
+                                            stringResource(R.string.customdict_list_too_big_subtitle)
+                                        CustomDictionaries.NotLoaded.UNREADABLE ->
+                                            stringResource(R.string.customdict_list_unreadable_subtitle)
+                                        null -> null
+                                    },
                                     entry.words.takeIf { it > 0 || (entry.pairs == 0 && entry.shortcuts == 0) }
                                         ?.let { pluralStringResource(R.plurals.customdict_word_count, it, it) },
                                     entry.pairs.takeIf { it > 0 }
@@ -412,10 +424,9 @@ internal fun CustomDictionarySettings(
                     ) { onNavigate("languages") }
                 }
             } else {
-                // Only where there is a list to fall back on: switching a
-                // language to "my lists only" with nothing imported leaves it
-                // with no words at all, and a row that can do that is not worth
-                // offering next to an empty group (#28).
+                // Only where there is a list to read: with nothing imported the
+                // keyboard keeps the language's own list whatever the switch
+                // says (#28), so a row here would change nothing.
                 if (entries.isNotEmpty()) {
                     item {
                         ToggleSetting(
@@ -432,11 +443,15 @@ internal fun CustomDictionarySettings(
                             }
                         }
                     }
-                    // Said out loud rather than quietly ignored: the setting is
-                    // honoured exactly as asked, so a language whose every list
-                    // is switched off really does go silent, and the reason has
-                    // to be on the screen that caused it.
-                    if (!shipped && entries.none { CustomDictionaries.isEnabled(it.file) }) {
+                    // Said out loud: with no words to read (every list off,
+                    // only lists of pairs or shortcuts, or none that loaded)
+                    // the setting stands down and the language's own list is
+                    // read again, which this screen would otherwise not show.
+                    // The count is a converting language's own answer: its
+                    // lists count the lines that carry a reading.
+                    if (!shipped &&
+                        (!hasWords || entries.none { it.words > 0 && CustomDictionaries.isEnabled(it.file) })
+                    ) {
                         item { StateBanner(stringResource(R.string.customdict_only_my_lists_empty)) }
                     }
                 }

@@ -422,6 +422,14 @@ class SuggestionEngine(
             retuneGlide()
         }
 
+    /**
+     * What a slower model expects after the sentence so far, set when its
+     * answer lands and read only while that sentence stands. Next words
+     * alone: ranking, corrections and phrases never read it.
+     */
+    @Volatile
+    var largeNextWords: LargeNextWords? = null
+
     /** The conditioning the model is read under; see [setSentenceContext]. */
     @Volatile
     private var contextField: ContextField = ContextField.OTHER
@@ -449,6 +457,35 @@ class SuggestionEngine(
      */
     @Volatile
     var readWholePhrases: Boolean = false
+
+    /**
+     * Whether a two-letter word goes through the ordinary correction rules
+     * once the short-word readings ([shortWholeReading], [shortAccentFix])
+     * find nothing (#1541). Off, as always before: two letters are as often a
+     * whole word as a slip of one. From the user's setting.
+     */
+    @Volatile
+    var correctTwoLetterWords: Boolean = false
+
+    /**
+     * How many typos a correction may fix, as a percentage of the typed
+     * word's length (#1541): 25 lets an eight-letter word have two and a
+     * twelve-letter one three, never fewer than one or more than
+     * [MAX_TYPO_EDITS]. 0, the default, keeps the classic shapes: one edit,
+     * two below [TWO_EDIT_FIXES_BELOW]. From the user's setting.
+     */
+    @Volatile
+    var typoPercent: Int = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            // The cached walk was made under the old edit budget.
+            rankedWalk = null
+        }
+
+    /** The edit budget [typoPercent] gives a [length]-letter word, or 0 when it is off. */
+    private fun typoAllowance(length: Int): Int =
+        if (typoPercent <= 0) 0 else (length * typoPercent / 100).coerceIn(1, MAX_TYPO_EDITS)
 
     /**
      * English words [wholeReading] may read a buffer as besides the walk's
@@ -630,6 +667,9 @@ class SuggestionEngine(
         // Marked only now: a refresh that ran before the sentence caught up
         // with the commit must not use up the one reading.
         if (back == 1) recheckedCommit = judged else recheckedCommit2 = judged
+        // A word the user vouched for, or one only another of their languages
+        // holds, is no slip on a second look either ([standsAsTyped]).
+        if (standsAsTyped(taps.typed) || judgedWords.any(::standsAsTyped)) return null
         val before = sentence.dropLast(tailSize).takeLast(WHOLE_READING_CONTEXT).map { WordKey.of(it) }
         val call = decoderCall(taps.timingMultiplier) ?: return null
         val model = touchModelField ?: return null
@@ -695,6 +735,9 @@ class SuggestionEngine(
         // Only where a half reads as no word as typed: under three letters,
         // or in no list.
         if (listOf(taps1.typed, taps2.typed).none { it.length < 3 || !inDictionaries(it) }) return null
+        // Nor where either half is a word [standsAsTyped]: an added `abt` is
+        // in no list, and is still no broken word.
+        if ((words1 + words2 + taps1.typed + taps2.typed).any(::standsAsTyped)) return null
         val before = sentence.dropLast(tailSize).takeLast(WHOLE_READING_CONTEXT).map { WordKey.of(it) }
         val call = decoderCall(taps2.timingMultiplier) ?: return null
         val model = touchModelField ?: return null
@@ -744,6 +787,7 @@ class SuggestionEngine(
         if (word.isEmpty() || ' ' in word || word.any { !WordContext.isWordChar(it) }) return null
         val sentence = sentence
         if (sentence.isEmpty() || WordKey.of(sentence.last()) != WordKey.of(word)) return null
+        if (standsAsTyped(taps.typed) || standsAsTyped(WordKey.of(word))) return null
         val model = touchModelField ?: return null
         val call = decoderCall(taps.timingMultiplier) ?: return null
         val before = sentence.dropLast(1).takeLast(WHOLE_READING_CONTEXT).map { WordKey.of(it) }
@@ -1100,6 +1144,14 @@ class SuggestionEngine(
     var stripSplits: Boolean = false
 
     /**
+     * Whether the words a Vietnamese syllable could be with its marks on
+     * ([VietnameseForms]) come before the longer words it starts. Off by
+     * default: they are on the strip either way, ranked with everything else.
+     */
+    @Volatile
+    var toneFormsFirst: Boolean = false
+
+    /**
      * When on, a composing word carrying exactly one digit may be corrected
      * by a same-length substitution at that digit ("as3" → "ase", a
      * number-row slip above the intended letter). Off by default: only the
@@ -1161,6 +1213,10 @@ class SuggestionEngine(
      */
     @Volatile
     var regionalAvoid: Set<String> = emptySet()
+        set(value) {
+            // Read as a hash set of 726 spellings; packed it is a seventh.
+            field = PackedWordSet.of(value)
+        }
 
     /**
      * The languages whose word list in use was put together by hand rather
@@ -1213,9 +1269,19 @@ class SuggestionEngine(
     /**
      * The bundled set of potentially-offensive words, lowercased. Only consulted
      * when [blockOffensiveWords] is on. Empty until the service loads it.
+     *
+     * Kept packed ([PackedWordSet]) whatever set is handed in: English's list
+     * alone is 7,748 words, about 840 KB as the hash sets the service reads
+     * them into (217 KB of strings, 312 KB of nodes and table per set, and
+     * this union is a second set over the same words), and 96 KB packed.
+     * Ukrainian, Polish and Russian lists are as long again each, in two-byte
+     * letters.
      */
     @Volatile
     var offensiveWords: Set<String> = emptySet()
+        set(value) {
+            field = PackedWordSet.of(value)
+        }
 
     /**
      * The same words by the language whose list flags them, so a flag can be
@@ -1226,6 +1292,13 @@ class SuggestionEngine(
      */
     @Volatile
     var offensiveByLanguage: Map<String, Set<String>> = emptyMap()
+        set(value) {
+            // Packed like [offensiveWords], and one language's list is the
+            // union itself when that is all there is, so the words are held
+            // once rather than twice.
+            val union = offensiveWords
+            field = value.mapValues { (_, words) -> PackedWordSet.of(words).sameAs(union) }
+        }
 
     /**
      * When on, a word typed entirely in capitals (SHOUTING, or an acronym like
@@ -2251,10 +2324,16 @@ class SuggestionEngine(
             openHead = openHead,
             openTail = openTail,
         )
-        val first = decodeTo(if (deep) GLIDE_DEEP_POOL else GLIDE_RERANK_POOL)
+        val freqWeight = (tuning ?: languageTuning).freqWeight
+        // Learned words held to a bounded lift over their listed frequency
+        // whenever the lists compete at all (#1584); a sandboxed decode is
+        // the user's words alone and has nothing to lift them over.
+        fun capped(list: List<GlideBeam.Candidate>) =
+            if (tiers == null && romanization.isEmpty) capLearnedLift(list, sources, freqWeight) else list
+        val first = capped(decodeTo(if (deep) GLIDE_DEEP_POOL else GLIDE_RERANK_POOL))
         // A close call is where the context model can still change the answer,
         // so only those pay for the wider pool (#1016).
-        val decoded = if (!deep && contextModel != null && glideIsClose(first)) decodeTo(GLIDE_DEEP_POOL) else first
+        val decoded = if (!deep && contextModel != null && glideIsClose(first)) capped(decodeTo(GLIDE_DEEP_POOL)) else first
         return finishGlide(
             withApostrophes(decoded, romanization), romanization, limit,
             previousWord, previousWord2, previousWord3, recentWords, slips, phrase,
@@ -2428,8 +2507,9 @@ class SuggestionEngine(
             partial = partial,
         )
         if (partial) return decoded.filterNot(::unprovenJoin).take(limit)
+        val capped = if (romanization.isEmpty) capLearnedLift(decoded, sources, languageTuning.freqWeight) else decoded
         return finishGlide(
-            withApostrophes(decoded, romanization), romanization, limit,
+            withApostrophes(capped, romanization), romanization, limit,
             previousWord, previousWord2, previousWord3, recentWords, slips = true,
         )
     }
@@ -2448,6 +2528,66 @@ class SuggestionEngine(
         if (word.length < MIN_JOINED_LENGTH || !word.all(Char::isLetter)) return false
         val lower = word.lowered()
         return !lexicon.contains(lower) && !glideTriggers.contains(lower) && !isKnownWord(word)
+    }
+
+    /**
+     * [decoded] with each learned word held to [GLIDE_LEARNED_LIFT] nats over
+     * the score the word lists give it (#1584).
+     *
+     * Glide shares [walkSources] with typing, and there the personal lexicon
+     * rides at [USER_WORD_WEIGHT], ln 500 ≈ 6.2 nats over a list's own count,
+     * so that a typed prefix completes to the user's word at once. A stroke
+     * is far weaker evidence than a prefix, and on the decoder's scale (the
+     * real-swipe fit put shape at 0.5 nats per unit) that lift outvoted a
+     * clearly better fit: with "very" written often, a clean "cry" stroke
+     * came back "very", and "resulted" came back as the learned "results".
+     * Every word then read like Prefer my words, whose whole difference is
+     * putting the user's words first. A word the lists also hold now keeps
+     * its listed score plus a nudge that settles a near tie its way; a word
+     * only the user has (a name, a snippet trigger) keeps its weight, or it
+     * could not be glided at all. Look-ahead guesses are held the same way.
+     */
+    private fun capLearnedLift(
+        decoded: List<GlideBeam.Candidate>,
+        sources: List<FuzzyBeamSearch.WalkSource>,
+        freqWeight: Double,
+    ): List<GlideBeam.Candidate> {
+        if (decoded.none { it.tier == FuzzyBeamSearch.Tier.USER }) return decoded
+        var moved = false
+        val held = decoded.map { c ->
+            if (c.tier != FuzzyBeamSearch.Tier.USER || c.score.isInfinite()) return@map c
+            var learned = Double.NEGATIVE_INFINITY
+            var listed = Double.NEGATIVE_INFINITY
+            for (src in sources) {
+                val frequency = wordFrequencyIn(src.walker, c.word)
+                if (frequency <= 0) continue
+                // The decoder's own frequency term for this source.
+                val term = src.rankWeight + freqWeight * src.scale.ln1p(frequency)
+                if (src.tier == FuzzyBeamSearch.Tier.USER) {
+                    learned = maxOf(learned, term)
+                } else {
+                    listed = maxOf(listed, term)
+                }
+            }
+            val excess = learned - (listed + GLIDE_LEARNED_LIFT)
+            if (listed.isInfinite() || learned.isInfinite() || excess <= 0.0) {
+                c
+            } else {
+                moved = true
+                GlideBeam.Candidate(c.word, c.score - excess, c.shapeCost, c.tier, c.ahead)
+            }
+        }
+        return if (moved) held.sortedByDescending { it.score } else decoded
+    }
+
+    /** [word]'s stored frequency in [walker], 0 when it is not a word there. */
+    private fun wordFrequencyIn(walker: TrieWalker, word: String): Int {
+        var node = walker.root
+        for (ch in word) {
+            node = walker.child(node, ch)
+            if (node < 0) return 0
+        }
+        return if (walker.isWord(node)) walker.frequency(node) else 0
     }
 
     /** Whether the decoder's top two readings of a stroke sit within [GLIDE_CLOSE_GAP]. */
@@ -2624,6 +2764,33 @@ class SuggestionEngine(
             )
             .take(limit)
             .map { displayForm(spelling.getValue(it.key)) }
+    }
+
+    /**
+     * [word]'s plural, possessive and other close forms ([WordForms]), likeliest
+     * first: what stays on the strip in front of the next words when a lift
+     * finished [word] early (#1587). Narrower than [glideKin], whose shorter
+     * and looser neighbours would take those words' places. Empty on a
+     * phonetic layout, where a guess is never made.
+     */
+    fun glideForms(word: String, limit: Int): List<String> {
+        if (word.isEmpty() || limit <= 0 || !glideRomanization.isEmpty) return emptyList()
+        val lower = word.lowered()
+        val english = englishSources
+        val best = HashMap<String, Double>()
+        val stem = WordForms.stem(lower)
+        for (src in walkSources()) {
+            for (s in TrieCompleter.complete(src.walker, stem, GLIDE_KIN_SCAN)) {
+                val form = s.word.lowered()
+                if (!WordForms.isFormOf(form, lower, english) || suppressed(s.word)) continue
+                best.merge(s.word, src.rankScore(s.frequency) + rankOffset(s.word), ::maxOf)
+            }
+        }
+        return best.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
+            .map { displayForm(it.key) }
+            .distinct()
+            .take(limit)
     }
 
     /**
@@ -2912,6 +3079,7 @@ class SuggestionEngine(
         // k / 2 makes that exactly k.
         val walked = beam.search(
             walkSources(), lower, proximity, k / 2, beamWorkspace.get(),
+            maxEdits = maxOf(FuzzyBeamSearch.defaultMaxEdits(lower.length), typoAllowance(lower.length)),
             touch = scoring, habits = editHabitsField, keys = keys,
         )
         val ranked = dampMismatchedLanguages(walked)
@@ -3245,12 +3413,19 @@ class SuggestionEngine(
     /**
      * Whether [wordChecker] accepts [word] as typed, case and all: Hunspell
      * knows German `Haus` and not `haus`. Short words are left to the lists,
-     * which answer them better than rules do.
+     * which answer them better than rules do. On Arabic, also a known stem
+     * with a pronoun ending ([ArabicClitics.hasKnownStem]), checker or none.
      */
     private fun spellAccepted(word: String): Boolean {
         val checker = wordChecker
-        if (checker === WordChecker.NONE || word.length < MIN_SPELL_CHECK_LENGTH) return false
-        return checker.accepts(word)
+        if (word.length < MIN_SPELL_CHECK_LENGTH) return false
+        if (checker !== WordChecker.NONE && checker.accepts(word)) return true
+        // Arabic's own rule for a pronoun ending on a known stem (#1311),
+        // which Ayaspell and the lists both cover only in part.
+        return primaryLanguageId == ArabicClitics.LANGUAGE && ArabicClitics.hasKnownStem(word.lowered()) { stem ->
+            inDictionaries(stem) || userLexicon.contains(stem) ||
+                checker !== WordChecker.NONE && stem.length >= MIN_SPELL_CHECK_LENGTH && checker.accepts(stem)
+        }
     }
 
     /**
@@ -3482,6 +3657,15 @@ class SuggestionEngine(
         private const val USER_WORD_WEIGHT = 500
 
         /**
+         * The most a learned word's glide score may stand over the word
+         * lists' score for the same word, in nats (#1584): about e times its
+         * listed frequency, two units of alignment cost at the fitted shape
+         * weight. Enough to settle a near tie for the user's word, never a
+         * stroke that fits another word clearly better.
+         */
+        private const val GLIDE_LEARNED_LIFT = 1.0
+
+        /**
          * Imported word lists usually carry no frequency column, so every
          * word lands at 1 and would rank below the bundled list's rarest
          * tail. This lifts them to roughly mid-dictionary — present and
@@ -3494,6 +3678,15 @@ class SuggestionEngine(
 
         /** How many one-edit words a known word keeps on the strip ([knownWordSlips]). */
         private const val KNOWN_WORD_SLIPS = 2
+
+        /**
+         * One-edit words of a known word the context chooses its
+         * [KNOWN_WORD_SLIPS] from, when a word came before it ([byContext]).
+         */
+        private const val KNOWN_WORD_SLIP_POOL = 6
+
+        /** Chips it takes to show a completion, the word typed and its slip ([slipKeepsItsPlace]). */
+        private const val TYPED_AND_SLIP_CHIPS = 3
 
         /** Nats a known word's slip stays under it at best: ln 2, half as likely. */
         private val KNOWN_WORD_SLIP_GAP = ln(2.0)
@@ -3685,6 +3878,9 @@ class SuggestionEngine(
         /** Below this the slider also lets a two-edit word fire, for hands that often miss twice (#1055). */
         private const val TWO_EDIT_FIXES_BELOW = 1.5
 
+        /** The most typos [typoPercent] lets one correction fix, whatever the word's length. */
+        const val MAX_TYPO_EDITS = 3
+
         /**
          * How much rarer than the strip's best word a swapped-back word may be
          * and still be applied ([swapFix]). `want` against `what` for `wnat` is
@@ -3770,6 +3966,11 @@ class SuggestionEngine(
          * Spanish `mas`/`más` at 15.
          */
         private const val ACCENT_SHADOW_RATIO = 20.0
+
+        /** The languages whose `е` may be a `ё` written without its dots; see [yoFix]. */
+        private val YO_LANGUAGES = setOf("ru", "be")
+        private const val CYRILLIC_IE = 'е'
+        private const val CYRILLIC_IO = 'ё'
 
         /**
          * How many times the best one-edit fix must outscore a listed spelling,
@@ -3971,6 +4172,13 @@ class SuggestionEngine(
 
         /** How many words the buffer is the start of a phonetic strip offers. */
         private const val PHONETIC_COMPLETIONS = 2
+
+        /**
+         * Uses that make a learned word the user's own on a phonetic strip
+         * (#1557): typed twice, or added by hand, and it completes right after
+         * the head. Once is every word ever committed.
+         */
+        private const val PHONETIC_OWN_WORD_MIN_COUNT = 2
 
         /** Keys typed before a phonetic strip offers words the buffer begins. */
         private const val PHONETIC_COMPLETION_MIN_KEYS = 2
@@ -4268,6 +4476,9 @@ class SuggestionEngine(
          */
         private const val OCTOPUS_CORRECTION_DEPTH = 5
 
+        /** How many readings of an ambiguous buffer dense mode fans out from. */
+        private const val OCTOPUS_AMBIGUOUS_HEADS = 3
+
         /** Dense-mode filler sits this far below the worst ranked candidate, so
          * the words the engine actually ranked keep their own keys and the fan
          * only fills what is left. */
@@ -4399,6 +4610,17 @@ class SuggestionEngine(
         }
         if (tails.isNotEmpty()) mergeCompoundTails(lower, tails, foundedCompounds, walked, merged)
         if (accented != null) merged.merge(accented.first, accented.second, ::maxOf)
+        // What a Vietnamese syllable could be with more marks on it (#1593):
+        // the walk has no place for the rarer ones, and does not read a letter
+        // with one mark as the same letter with two.
+        val toneForms = if (!ambiguous && primaryLanguageId == VietnameseForms.LANGUAGE) {
+            VietnameseForms.of(lower, walkSources())
+        } else {
+            emptyMap()
+        }
+        for ((word, score) in toneForms) merged.merge(word, score, ::maxOf)
+        val formsLead = toneFormsFirst && lower.length >= 2 && toneForms.isNotEmpty()
+        val isForm = { word: String -> word.lowercase() in toneForms }
         // A word the lists spell only in capitals, typed in small letters, is
         // more likely the start of a longer word than the acronym: Polish
         // `si` is się far oftener than SI, `ce` celu than CE. It stays on the
@@ -4410,8 +4632,10 @@ class SuggestionEngine(
             }
         }
         val slips = when {
-            known -> knownWordSlips(lower, walked, merged, touch)
-            accented != null -> knownWordSlips(lower, walked, merged, touch, accented.second)
+            known -> knownWordSlips(lower, walked, merged, touch, previous = previousWord, previous2 = previousWord2)
+            accented != null -> knownWordSlips(
+                lower, walked, merged, touch, accented.second, previous = previousWord, previous2 = previousWord2,
+            )
             else -> emptySet()
         }
         // A word typed without its apostrophe — "thats" for that's, "cest"
@@ -4573,7 +4797,7 @@ class SuggestionEngine(
                 // must never decide a tie.
                 compareByDescending<Pair<String, Double>> { it.second }.thenBy { it.first }
             )
-        val ranked = sorted
+        val ranked = (if (formsLead) sorted.partition { isForm(it.first) }.let { it.first + it.second } else sorted)
             .asSequence()
             .map { it.first }
             .filterNot(::suppressed)
@@ -4606,11 +4830,18 @@ class SuggestionEngine(
             null
         }
 
+        val typedWord = accented?.first?.lowercase() ?: lower
+        val slipped = slipKeepsItsPlace(
+            reordered ?: ranked, sorted.map { it.first }, typedWord, slips, minOf(limit, phoneticSlots),
+        )
         val order = completionStaysShown(
-            slipsStayBelow(reordered ?: ranked, accented?.first?.lowercase() ?: lower, slips, limit),
+            slipsStayBelow(slipped, typedWord, slips, limit, phoneticSlots),
             completion,
             phoneticSlots,
-        )
+        ).let { list ->
+            // Again after the model's pass, which may have moved them.
+            if (formsLead) list.partition(isForm).let { it.first + it.second } else list
+        }
         if (caseExact) {
             // Expanded before the slice: one key can be two words here, and a
             // key whose spellings all disagree with what was typed is none.
@@ -4725,26 +4956,70 @@ class SuggestionEngine(
         merged: HashMap<String, Double>,
         touch: List<TouchPoint?>?,
         typedScore: Double? = null,
+        previous: String? = null,
+        previous2: String? = null,
     ): Set<String> {
         val typed = typedScore
             ?: walked.firstOrNull { it.edits == 0 && it.completedChars == 0 && it.word.lowercase() == lower }?.score
             ?: listedScore(lower)?.also { merged.merge(lower, it, ::maxOf) }
             ?: return emptySet()
         val ceiling = typed - KNOWN_WORD_SLIP_GAP
-        val fromWalk = slipsOf(lower, walked).take(KNOWN_WORD_SLIPS).map { it.word to it.score }.toList()
+        val prev = previous?.lowered()?.takeIf { it.isNotEmpty() }
+        val prev2 = previous2?.lowered()?.takeIf { it.isNotEmpty() }
+        // With a word before it, more one-edit words stand for the two places
+        // than fit in them, and the sentence picks (see [slipContext]).
+        val fromWalk = slipsOf(lower, walked)
+            .take(if (prev != null) KNOWN_WORD_SLIP_POOL else KNOWN_WORD_SLIPS)
+            .map { it.word to it.score }
+            .toList()
         // A walk that came back short of [WALK_K] ran out of words rather than
-        // room, so it already holds every one-edit word there is.
-        val slips = if (fromWalk.size >= KNOWN_WORD_SLIPS || walked.size < WALK_K) {
+        // room, so it already holds every one-edit word there is. Cut short,
+        // the tries are read too: for want of two slips, or for a word the
+        // walk had no room for that the sentence may be asking for.
+        val pool = if (walked.size < WALK_K || (prev == null && fromWalk.size >= KNOWN_WORD_SLIPS)) {
             fromWalk
         } else {
-            (fromWalk + directSlips(lower, touch, fromWalk.map { it.first })).take(KNOWN_WORD_SLIPS)
+            fromWalk + directSlips(lower, touch, fromWalk.map { it.first })
         }
+        val slips = byContext(pool, prev, prev2).take(KNOWN_WORD_SLIPS)
         // A step under the ceiling per place, so two slips that both reach it
         // keep their order rather than falling back to the alphabet's.
         slips.forEachIndexed { i, (word, score) ->
             merged.merge(word, minOf(score, ceiling - i * KNOWN_WORD_SLIP_STEP), ::maxOf)
         }
         return slips.mapTo(HashSet()) { it.first.lowercase() }
+    }
+
+    /**
+     * [pool], a known word's one-edit words best first, reordered by what the
+     * words before say of each (#979): the class of slip where one key
+     * stands for its neighbour between two common words, `is` for `us`,
+     * `in` for `on`. The walk ranks them on frequency and key distance
+     * alone, so after "tell" the slips of `is` were `it` and `in`, and `us`
+     * never got a place; the sentence is what tells them apart. Each word's
+     * score is lifted by the same bounded [contextBoost] the strip gives
+     * every candidate, then sorted; with no evidence for any of them the
+     * walk's order stands as it was.
+     */
+    private fun byContext(
+        pool: List<Pair<String, Double>>,
+        prev: String?,
+        prev2: String?,
+    ): List<Pair<String, Double>> {
+        if (prev == null || pool.size < 2) return pool
+        val lifts = pool.map { (word, _) -> slipContext(prev, prev2, word.lowercase()) }
+        if (lifts.all { it == 0.0 }) return pool
+        return pool.indices.sortedByDescending { pool[it].second + lifts[it] }.map { pool[it] }
+    }
+
+    /** The context lift [suggest] gives [candidate] after [prev] and [prev2]; see [byContext]. */
+    private fun slipContext(prev: String, prev2: String?, candidate: String): Double {
+        val count = contextCount(prev, prev2, candidate)
+        return when {
+            count > 0 -> contextBoost(count)
+            englishSources && seedBigrams.follows(prev, candidate) -> SEED_CONTEXT_BOOST
+            else -> 0.0
+        }
     }
 
     /**
@@ -4811,6 +5086,38 @@ class SuggestionEngine(
     }
 
     /**
+     * [order], cut from [all], with a known word's best slip back on it when
+     * the words that start with it filled the list (#979): `mist` starts
+     * *mistake*, *mistakes* and *mister*, so neither it nor `most` was among
+     * the words kept, and the slip a shorter or commoner word always shows
+     * was missing for no reason but that.
+     *
+     * A slip has to stand behind the word typed ([slipsStayBelow]), so a word
+     * typed that missed all [visible] chips goes second, where the strip puts
+     * it anyway when the list has no chip for it. That takes three chips.
+     */
+    private fun slipKeepsItsPlace(
+        order: List<String>,
+        all: List<String>,
+        lower: String,
+        slips: Set<String>,
+        visible: Int,
+    ): List<String> {
+        if (slips.isEmpty()) return order
+        val placed = if (order.indexOfFirst { it.lowercase() == lower } in 0 until visible) {
+            order
+        } else {
+            val typed = all.firstOrNull { it.lowercase() == lower }
+            if (typed == null || visible < TYPED_AND_SLIP_CHIPS) return order
+            val rest = order.filterNot { it.lowercase() == lower }
+            rest.take(1) + typed + rest.drop(1)
+        }
+        if (placed.any { it.lowercase() in slips }) return placed
+        val slip = all.firstOrNull { it.lowercase() in slips && !suppressed(it) } ?: return placed
+        return placed + slip
+    }
+
+    /**
      * [order] with [slips] behind the word typed. A slip is on the strip as a
      * second thought, so context may not put it first: after `hello`, the word
      * `words` typed in full stays ahead of `world`, one letter off. The typed
@@ -4818,17 +5125,35 @@ class SuggestionEngine(
      * `thats` (#215).
      *
      * Nor ahead of the words that start with what was typed (#979): a slip
-     * waits in the strip's last slot, of [limit], so `is` offers `us` where a
-     * glance finds it without it pushing `isn't` or `issue` aside.
+     * waits in the last slot the strip shows, so `is` offers `us` where a
+     * glance finds it without it pushing `isn't` or `issue` aside. That is
+     * the last of [visible] chips, not of [limit] words asked for: with a
+     * swipe for more suggestions on, [limit] is the whole pool the pages read,
+     * and the slip went to the end of it, off the strip: a `thr` known as a
+     * word showed *three* and *through* on three chips, never *the*.
+     *
+     * And behind a contraction that stands on those chips, the same letters
+     * with the apostrophe put back ([declaredReading]): two slips take two of
+     * three chips, which left `its` offering `it` and `is` but not `it's`,
+     * and `wed` no `we'd`.
      */
-    private fun slipsStayBelow(order: List<String>, lower: String, slips: Set<String>, limit: Int): List<String> {
+    private fun slipsStayBelow(
+        order: List<String>,
+        lower: String,
+        slips: Set<String>,
+        limit: Int,
+        visible: Int,
+    ): List<String> {
         if (slips.isEmpty()) return order
-        val isSlip = { word: String -> word.lowercase() in slips && word.filter(Char::isLetterOrDigit).lowercase() != lower }
+        val sameLetters = { word: String -> word.filter(Char::isLetterOrDigit).lowercase() == lower }
+        val isSlip = { word: String -> word.lowercase() in slips && !sameLetters(word) }
         val moved = order.filter(isSlip)
         if (moved.isEmpty()) return order
         val rest = order.filterNot(isSlip)
         val typedAt = rest.indexOfFirst { it.lowercase() == lower }
-        val at = maxOf(limit - moved.size, typedAt + 1).coerceIn(0, rest.size)
+        val shown = minOf(limit, visible.coerceAtLeast(1))
+        val offerAt = rest.take(shown).indexOfFirst { it.lowercase() != lower && sameLetters(it) }
+        val at = maxOf(shown - moved.size, typedAt + 1, offerAt + 1).coerceIn(0, rest.size)
         return rest.subList(0, at) + moved + rest.subList(at, rest.size)
     }
 
@@ -5067,11 +5392,29 @@ class SuggestionEngine(
         // reranker — and the walk alone is only its raw first half. Ranking the
         // keys off that half was the bug: the board disagreed with the strip
         // beside it, and the strip was the one that was right.
+        // With several letters to a key the buffer is anchor letters, so the
+        // keys say how much of a word is typed. The readings as long as the
+        // keys come out first: they have no next key, there are many of them,
+        // and their places pushed the words that do have one under the floor
+        // ([OCTOPUS_SCORE_SPREAD]) (#1572).
+        val ambiguous = keys?.isAmbiguous == true
+        val offered = if (ambiguous) {
+            pool.filter { octopusDivergence(composing, it, keys) < it.length }
+        } else {
+            pool
+        }
         val candidates = ArrayList<OctopusCandidate>()
-        for ((place, word) in pool.withIndex()) {
+        for ((place, word) in offered.withIndex()) {
             // A word that carries on from the buffer is a completion; one that
-            // does not is the engine offering a fix.
-            val kind = if (word.lowercase().startsWith(lower)) {
+            // does not is the engine offering a fix. Compared with the anchor
+            // letters, every word on such a board read as a fix: only the first
+            // five could float, and none with corrections off.
+            val continues = if (ambiguous) {
+                octopusDivergence(composing, word, keys) >= composing.length
+            } else {
+                word.lowercase().startsWith(lower)
+            }
+            val kind = if (continues) {
                 OctopusKind.COMPLETION
             } else {
                 OctopusKind.CORRECTION
@@ -5102,7 +5445,16 @@ class SuggestionEngine(
         // the whole engine. Dense mode is the one exception, and it is asking
         // for the board to be filled in so many words.
         if (dense && OctopusKind.COMPLETION in kinds && lower.length >= OCTOPUS_MIN_PREFIX) {
-            candidates.addAll(octopusFan(lower, candidates))
+            if (ambiguous) {
+                // Fanned from what the keys most likely spell, since the anchor
+                // letters are seldom the start of any word.
+                candidates.filter { it.kind == OctopusKind.COMPLETION }
+                    .mapTo(LinkedHashSet()) { it.word.take(lower.length).lowercase() }
+                    .take(OCTOPUS_AMBIGUOUS_HEADS)
+                    .forEach { head -> candidates.addAll(octopusFan(head, candidates)) }
+            } else {
+                candidates.addAll(octopusFan(lower, candidates))
+            }
         }
         if (candidates.isEmpty()) return emptyList()
         return assignOctopus(composing, candidates, keys, keyOf, limit, spread, perKey)
@@ -5662,10 +6014,33 @@ class SuggestionEngine(
             .let { words ->
                 if (exact && phoneticPick(language, composing) == null) words.sortedByDescending { it == phonetic } else words
             }
-        val plain = (listed.asSequence() + rest.asSequence()).filterNot(::suppressed).toList()
+        val ruled = (listed.asSequence() + rest.asSequence()).filterNot(::suppressed).toList()
+        // #1567: the user's own words the spelling folds to. A word they
+        // taught in a spelling the rules do not write (রহমাতুল্লাহি where
+        // "rohmatullahi" reads রহ্মাতুল্লাহি) is in no list, so the fold above
+        // never met it, and only a prefix of the reading found the user's
+        // words: the word came back once the commit was reopened in Bangla,
+        // never while it was being typed. Offered after the head; it is the
+        // head itself when the head is no word of the list and the user has
+        // used theirs more (or moved it up).
+        val own = if (exact || listed.isNotEmpty()) emptyList() else ownPhoneticSiblings(backend, composing, rebuild = limit > 1)
+        val ownLeads = own.isNotEmpty() && phoneticPick(language, composing) == null &&
+            ruled.firstOrNull().let { head ->
+                head == null || (
+                    index.frequencyOf(head) == 0 &&
+                        userLexicon.isEstablished(own[0], PHONETIC_OWN_WORD_MIN_COUNT) &&
+                        ownWordScore(own[0]) > ownWordScore(head)
+                    )
+            }
+        val plain = when {
+            own.isEmpty() -> ruled
+            ownLeads -> (own + ruled).distinct()
+            else -> (ruled.take(1) + own + ruled.drop(1)).distinct()
+        }
         // Whatever the map or an earlier pick says about the buffer is an
-        // answer, and so is a recognised ending. Nothing there to correct.
-        val settled = exact || listed.isNotEmpty() || hasEnding || phoneticPick(language, composing) != null
+        // answer, and so is a recognised ending or the user's own word.
+        // Nothing there to correct.
+        val settled = exact || listed.isNotEmpty() || hasEnding || ownLeads || phoneticPick(language, composing) != null
         val fix = if (settled) {
             null
         } else {
@@ -5735,6 +6110,60 @@ class SuggestionEngine(
             i++
         }
         return out.toString()
+    }
+
+    /** The user's native-script words of one phonetic language, filed by the index's key. */
+    private class OwnPhoneticWords(
+        val language: String,
+        val index: PhoneticIndex,
+        val mutations: Long,
+        val byKey: Map<String, List<String>>,
+    )
+
+    @Volatile
+    private var ownPhoneticWords: OwnPhoneticWords? = null
+
+    /**
+     * The user's own words in [backend]'s script that [composing] folds to the
+     * same key as ([PhoneticIndex.wordKey]), most used first: the siblings a
+     * word list would have given, had it held them (#1567). Empty for an index
+     * with no such key.
+     *
+     * Filed once per change to the lexicon, not per keystroke. [rebuild] false
+     * (the main thread's commit preview) takes the filing as it stands, since
+     * the strip's own pass on the worker refiles it first.
+     */
+    private fun ownPhoneticSiblings(backend: PhoneticBackend, composing: String, rebuild: Boolean): List<String> {
+        val index = backend.index
+        val key = index.inputKey(composing)?.takeIf { it.isNotEmpty() } ?: return emptyList()
+        val language = backend.scheme.languageId
+        val mutations = userLexicon.mutationCount()
+        var filed = ownPhoneticWords?.takeIf { it.language == language && it.index === index }
+        if (filed == null || (rebuild && filed.mutations != mutations)) {
+            if (!rebuild && filed == null) return emptyList()
+            filed = fileOwnPhoneticWords(backend, mutations).also { ownPhoneticWords = it }
+        }
+        val words = filed.byKey[key] ?: return emptyList()
+        return words.filterNot(::suppressed)
+            .sortedWith(compareByDescending<String> { ownWordScore(it) }.thenBy { it })
+    }
+
+    private fun fileOwnPhoneticWords(backend: PhoneticBackend, mutations: Long): OwnPhoneticWords {
+        val index = backend.index
+        val isNative = backend.scheme.isNative
+        val byKey = HashMap<String, MutableList<String>>()
+        for ((word, _) in userLexicon.allWords()) {
+            if (word.isEmpty() || !word.all { isNative(it) || it == '‌' || it == '‍' }) continue
+            val key = index.wordKey(word)?.takeIf { it.isNotEmpty() } ?: continue
+            byKey.getOrPut(key) { ArrayList(1) }.add(word)
+        }
+        return OwnPhoneticWords(backend.scheme.languageId, index, mutations, byKey)
+    }
+
+    /** How strongly the user holds [word] as their own: its uses, moved by its rank adjustment. */
+    private fun ownWordScore(word: String): Double {
+        val count = userLexicon.frequencyOf(word)
+        return if (count <= 0) Double.NEGATIVE_INFINITY else ln(1.0 + count) + rankOffset(word)
     }
 
     /** Tuning hook for [nearestLiteral]'s weight per edit. */
@@ -6000,7 +6429,14 @@ class SuggestionEngine(
         if (phoneticCandidateLists[backend.scheme.languageId] != PhoneticCandidateList.STRIP) {
             val completions = phoneticCompletions(backend, composing, ours, previousWord, previousWord2)
             if (completions.isEmpty()) return ours
-            return (ours.take(1) + byFrequency(backend.index, ours.drop(1), completions)).distinct().take(limit)
+            // #1557: a word the user has typed again and again (or added by
+            // hand) comes straight after the head, the way a learned English
+            // word completes from its first letters. Ranked by the list
+            // alone it waited behind every reading of the buffer, and a word
+            // the list lacks never got past them at all.
+            val own = completions.filter { userLexicon.isEstablished(it, PHONETIC_OWN_WORD_MIN_COUNT) }
+            val rest = if (own.isEmpty()) completions else completions.filterNot { it in own }
+            return (ours.take(1) + own + byFrequency(backend.index, ours.drop(1), rest)).distinct().take(limit)
         }
         val depth = maxOf(limit, PHONETIC_CANDIDATE_STRIP_DEPTH)
         val avro = PhoneticCandidates.build(backend, composing, depth, avroDesktop, ::suppressed)
@@ -6030,8 +6466,9 @@ class SuggestionEngine(
         if (count <= 0 || readings.isEmpty() || composing.length < PHONETIC_COMPLETION_MIN_KEYS) return emptyList()
         val index = backend.index
         // A flat list (every word at one count) has nothing to rank by: its
-        // completions would come in word order, a guess, not an offer.
-        if (index.maxFrequency <= 1) return emptyList()
+        // completions would come in word order, a guess, not an offer. The
+        // user's own words still have their counts (#1557).
+        val listRanked = index.maxFrequency > 1
         val prefixes = LinkedHashSet<String>()
         prefixes.add(backend.scheme.transliterate(composing))
         prefixes.add(readings.first())
@@ -6042,9 +6479,11 @@ class SuggestionEngine(
             if (prefix.length < PHONETIC_COMPLETION_MIN_LETTERS) continue
             // A list may hold ড় ঢ় য় either way; ask with both.
             for (form in listOf(prefix, bengaliPrecomposed(prefix), bengaliDecomposed(prefix)).distinct()) {
-                for (word in index.completions(form, NATIVE_COMPLETION_POOL)) {
-                    if (word.length <= form.length) continue
-                    scores.merge(word, ln(1.0 + index.frequencyOf(word)) / scale, ::maxOf)
+                if (listRanked) {
+                    for (word in index.completions(form, NATIVE_COMPLETION_POOL)) {
+                        if (word.length <= form.length) continue
+                        scores.merge(word, ln(1.0 + index.frequencyOf(word)) / scale, ::maxOf)
+                    }
                 }
                 for (learned in userLexicon.complete(WordKey.of(form), NATIVE_COMPLETION_POOL)) {
                     if (learned.word.length <= form.length) continue
@@ -6585,8 +7024,9 @@ class SuggestionEngine(
      * unfiltered: what [nextWords] offers on an empty buffer, and what
      * [carryFollowers] keeps on the strip once letters are typed. Empty with
      * no word before. [personal] keeps the user's own pairs and triples,
-     * contacts and the context model, leaving out skip-grams, the corpus pack
-     * and the seed pairs.
+     * contacts, the context model and [largeNextWords], leaving out
+     * skip-grams, the corpus pack and the seed pairs. [large] false leaves
+     * [largeNextWords] out too.
      */
     private fun followerOrder(
         previousWord: String?,
@@ -6594,6 +7034,7 @@ class SuggestionEngine(
         previousWord3: String?,
         limit: Int,
         personal: Boolean = false,
+        large: Boolean = true,
     ): LinkedHashSet<String> {
         val prev = previousWord?.lowered() ?: return LinkedHashSet()
         val ordered = LinkedHashSet<String>()
@@ -6636,6 +7077,10 @@ class SuggestionEngine(
                 ordered.addAll(userLexicon.skip2Followers(prev3, limit))
             }
         }
+        // The larger model's, when it has answered for this sentence: behind
+        // the user's own habits like the context model's, which it beat on
+        // sentences neither had seen.
+        if (large) largeNextWords?.let { ordered.addAll(it.after(sentence, prev)) }
         // The context model's likeliest next words: after the user's own
         // habits, which know this user, and before the corpus pack, which it
         // reads the same text as and reads further back into the sentence.
@@ -6755,7 +7200,9 @@ class SuggestionEngine(
         }
         val carried = (
             shown.asSequence() + followerOrder(
-                previousWord, previousWord2, previousWord3, FOLLOWER_POOL, personal = reach.carryPersonalOnly,
+                previousWord, previousWord2, previousWord3, FOLLOWER_POOL,
+                // The larger model's words ride along only where they were shown.
+                personal = reach.carryPersonalOnly, large = false,
             ).asSequence()
             )
             .filter { val k = WordKey.of(it); k.length > key.length && k.startsWith(key) }
@@ -6889,7 +7336,10 @@ class SuggestionEngine(
         fastTyping: Boolean = false,
         ownCapital: Boolean = false,
     ): CorrectionDecision {
-        val decision = decideCorrectionOf(word, touch, timingMultiplier, previousWord, keys, fastTyping)
+        val decision = withListCapital(
+            word,
+            decideCorrectionOf(word, touch, timingMultiplier, previousWord, keys, fastTyping),
+        )
         val fixed = decision.apply ?: return decision
         if (!ownCapital || word.firstOrNull()?.isUpperCase() != true) return decision
         val lower = word.lowered()
@@ -6911,6 +7361,7 @@ class SuggestionEngine(
         } else if (word == lower) {
             dictionaryCapital(lower)?.let { return it }
         }
+        yoFix(word, lower)?.let { return it }
         // An all-caps word is a deliberate acronym or shout, not a typo of a
         // lowercase word — don't "correct" it away when the user asked us not to.
         if (lower.length < 3) {
@@ -6921,7 +7372,11 @@ class SuggestionEngine(
             if (whole?.apply != null) return whole
             val accent = shortAccentFix(word, lower, touch)
             if (accent.apply != null || accent.offer != null) return accent
-            return whole ?: accent
+            // Two letters may go on to the ordinary rules when the user asked
+            // for it (#1541): Russian `yf` for *на*, `ub` for *но*.
+            if (!correctTwoLetterWords || lower.codePointCount(0, lower.length) != 2 || whole?.offer != null) {
+                return whole ?: accent
+            }
         }
         if (skipAllCapsAutocorrect && isAllCaps(word)) return NO_CORRECTION
         val ordinary = keepHead(lower, decideOrdinary(word, lower, touch, timingMultiplier, keys, previousWord, fastTyping))
@@ -7158,6 +7613,24 @@ class SuggestionEngine(
      * one fix offered for a lower-case "i" was the thing that kept it there.
      */
     private fun dictionaryCapital(lower: String): CorrectionDecision? {
+        val spelling = capitalOf(lower) ?: return null
+        if (suppressed(lower)) return null
+        // An undo blocks it for the run of typing that earned it, and two
+        // retire it. One remembered undo only handicaps: a capital the list
+        // asks for has no rival to lose to, so treating that as a block left it
+        // no way to fire again and be kept, which is how the pair is forgiven.
+        when (correctionStats.penalty(lower, spelling)) {
+            CorrectionStats.Penalty.BLOCKED, CorrectionStats.Penalty.PROBATION -> return null
+            CorrectionStats.Penalty.PENALIZED, CorrectionStats.Penalty.NONE -> Unit
+        }
+        return CorrectionDecision(apply = spelling, certainty = 1.0)
+    }
+
+    /**
+     * The capital [dictionaryCapital] gives [lower], or null when the word is
+     * written in small letters. See there for whose capital counts.
+     */
+    private fun capitalOf(lower: String): String? {
         val listed = listSpelling(lower)
         val own = userLexicon.displayOf(lower)
         fun asked(spelling: String?): String? =
@@ -7170,17 +7643,29 @@ class SuggestionEngine(
             // list's "I" for good.
             own != null && own != lower -> own.takeIf { it == listed }
             else -> listed ?: asked(systemWordCases[lower])
-        }?.takeIf { it != lower } ?: return null
-        if (suppressed(lower)) return null
-        // An undo blocks it for the run of typing that earned it, and two
-        // retire it. One remembered undo only handicaps: a capital the list
-        // asks for has no rival to lose to, so treating that as a block left it
-        // no way to fire again and be kept, which is how the pair is forgiven.
-        when (correctionStats.penalty(lower, spelling)) {
-            CorrectionStats.Penalty.BLOCKED, CorrectionStats.Penalty.PROBATION -> return null
-            CorrectionStats.Penalty.PENALIZED, CorrectionStats.Penalty.NONE -> Unit
         }
-        return CorrectionDecision(apply = spelling, certainty = 1.0)
+        return spelling?.takeIf { it != lower }
+    }
+
+    /**
+     * [decision] with its fix spelled the way [dictionaryCapital] spells a word
+     * typed right (#1539): `fruhstuck` corrects to *Frühstück*, the noun's
+     * capital included, exactly as `frühstück` typed with its umlauts commits
+     * as *Frühstück*. Only for a [word] typed with no capital at all, since a
+     * shifted or shouted one has already given the fix its case, and only for
+     * a fix that came out in small letters; a language whose capitals are
+     * letters ([caseExact]) picks its spelling elsewhere.
+     */
+    private fun withListCapital(word: String, decision: CorrectionDecision): CorrectionDecision {
+        if (caseExact || word != word.lowered()) return decision
+        fun cased(fix: String?): String? {
+            if (fix == null || ' ' in fix || fix != fix.lowered()) return fix
+            return capitalOf(fix)?.takeUnless { suppressed(fix) } ?: fix
+        }
+        val apply = cased(decision.apply)
+        val offer = cased(decision.offer)
+        if (apply == decision.apply && offer == decision.offer) return decision
+        return decision.copy(apply = apply, offer = offer)
     }
 
     /**
@@ -7362,8 +7847,9 @@ class SuggestionEngine(
      *
      * The taps are kept for [recheckPrevious] either way, so "I live on
      * London" can still become "in" once "London" lands. Never a texting
-     * form ([TEXTING_SHORT_FORMS]), a contact or app name, or a word only the
-     * user's own dictionary holds. Null when the decoder does not run.
+     * form ([TEXTING_SHORT_FORMS]) or a word that [standsAsTyped]: Indonesian
+     * `ia` beside English `is`, or a `bg` the user added for "background".
+     * Null when the decoder does not run.
      */
     private fun shortWholeReading(
         word: String,
@@ -7373,8 +7859,7 @@ class SuggestionEngine(
     ): CorrectionDecision? {
         if (!readWholePhrases || lower.isEmpty() || !lower.all(WordContext::isWordChar)) return null
         noteTaps(lower, touch, timingMultiplier)
-        if (lower in TEXTING_SHORT_FORMS || contacts.contains(lower) || apps.contains(lower)) return null
-        if (!inDictionaries(lower) && userLexicon.isEstablished(lower, learnedWordMinCount)) return null
+        if (lower in TEXTING_SHORT_FORMS || standsAsTyped(lower)) return null
         val whole = wholeReading(lower, touch, timingMultiplier) ?: return null
         whole.apply?.let { fixed ->
             return CorrectionDecision(
@@ -7384,6 +7869,36 @@ class SuggestionEngine(
             )
         }
         return whole.offer?.let { CorrectionDecision(offer = matchCase(word, it)) }
+    }
+
+    /**
+     * Whether [lower] is a word the decoder must leave as typed, at the space
+     * ([wholeReading]) and on a second look ([recheckPrevious],
+     * [rejoinPrevious], [edgeLetter]).
+     *
+     * Always so for a word the user vouched for: one added by hand or put in
+     * Android's personal dictionary, a contact, an app, a word of a clip or
+     * note they asked to have suggested. The decoder weighs a word by its
+     * counts, so an `abt` the user added lost to `bat`, a swap away and far
+     * commoner, though the one-word rules never touch an added word.
+     *
+     * And so for a word the primary language's lists do not hold but the user
+     * has learned, or another of their languages holds: Indonesian `ia` typed
+     * beside English is a word, not `is` with a slip, as the one-word rules
+     * have always treated it. The decoder reads every list alike and weighs
+     * the words around it on English pairs, so on its own it read such words
+     * as English slips. A word the primary's lists hold is still read, at the
+     * higher bar for a listed word: real words typed for others (`on` for
+     * `in`) are what it is there to catch.
+     */
+    private fun standsAsTyped(lower: String): Boolean {
+        if (lower.isEmpty()) return false
+        if (userLexicon.isAddedByHand(lower) || systemDictionary.contains(lower)) return true
+        if (contacts.contains(lower) || apps.contains(lower) || passages.contains(lower)) return true
+        if (activeDictionary.contains(lower) || customDictionary.contains(lower)) return false
+        return userLexicon.isEstablished(lower, learnedWordMinCount) ||
+            secondaryDictionaries.any { it.source.contains(lower) } ||
+            (englishAsSecondary && !englishSources && dictionary.contains(lower))
     }
 
     /**
@@ -7419,6 +7934,44 @@ class SuggestionEngine(
     }
 
     /**
+     * [word] with the `ё` its `е` stands for put back, in Russian and
+     * Belarusian (#1541): `еще` is *ещё*, `ее` is *её*. Most people never type
+     * `ё`, it hides on a long press, and a list that only writes the word
+     * with it left the typed spelling unknown, or corrected it to something
+     * else a key away.
+     *
+     * Only for those two languages. [Accents] stays Latin and Greek, and the
+     * walk with it, because elsewhere in Cyrillic a letter with a mark is a
+     * letter of its own (`й` is not `и`). Applied the way an accent twin is:
+     * when the typed spelling is no word of its own, or only a rare stand-in
+     * for the `ё` spelling ([ACCENT_SHADOW_RATIO]); a word both ways that is
+     * common as typed (`все` and `всё`) stands. A word the user added, one in
+     * Android's dictionary or one a hand-made list holds is theirs as typed.
+     * Null when there is nothing to put back.
+     */
+    private fun yoFix(word: String, lower: String): CorrectionDecision? {
+        if (baseLanguage(primaryLanguageId) !in YO_LANGUAGES || CYRILLIC_IE !in lower || CYRILLIC_IO in lower) {
+            return null
+        }
+        val (twin, twinScore) = accentedLookup(lower, twin = { label, expected ->
+            label == CYRILLIC_IO && expected == CYRILLIC_IE
+        }) ?: return null
+        if (twin == lower || suppressed(twin)) return null
+        val typed = dictionaryScore(lower)
+        val known = typed != Double.NEGATIVE_INFINITY || userLexicon.isEstablished(lower, learnedWordMinCount)
+        if (known) {
+            if (systemDictionary.contains(lower) || userLexicon.isAddedByHand(lower) || curatedHolds(lower)) return null
+            if (typed == Double.NEGATIVE_INFINITY || twinScore - typed < ln(ACCENT_SHADOW_RATIO)) return null
+        }
+        val fixed = matchCase(word, twin)
+        return when (correctionStats.penalty(lower, twin)) {
+            CorrectionStats.Penalty.NONE -> CorrectionDecision(apply = fixed, certainty = 1.0)
+            CorrectionStats.Penalty.BLOCKED -> null
+            else -> CorrectionDecision(offer = fixed)
+        }
+    }
+
+    /**
      * Whether the word lists hold [lower] only as the accentless spelling of a
      * far commoner word (#200).
      *
@@ -7430,14 +7983,15 @@ class SuggestionEngine(
      * without the long-press. Under the ratio both spellings are words people
      * mean: Polish `ze` and `że`, Spanish `mas` and `más`.
      *
-     * A word in Android's personal dictionary was put there by the user, and
-     * is never shadowed. [customDictionary] earns no such exemption: for every
+     * A word in Android's personal dictionary, or one added by hand to the
+     * keyboard's own, was put there by the user, and is never shadowed.
+     * [customDictionary] earns no such exemption: for every
      * language but English and Bengali it is where the *downloaded* list
      * lives, beside anything imported, so exempting it exempted the very list
      * that holds `juz`.
      */
     private fun accentShadowed(lower: String, touch: List<TouchPoint?>?): Boolean {
-        if (systemDictionary.contains(lower) || curatedHolds(lower)) return false
+        if (systemDictionary.contains(lower) || userLexicon.isAddedByHand(lower) || curatedHolds(lower)) return false
         // A word typed with marks of its own was typed by someone who writes
         // them: Vietnamese `đen` (black) is not `đến` (to arrive) with its
         // tone left off, however much commoner `đến` is.
@@ -7470,8 +8024,10 @@ class SuggestionEngine(
      *
      * A spelling is such a typo when it ranks below [TYPO_SHADOW_MIN_RANK] in
      * every list that holds it and a one-edit fix outscores it
-     * [TYPO_SHADOW_RATIO] times over. A word in Android's personal dictionary
-     * was put there by the user, and is never shadowed.
+     * [TYPO_SHADOW_RATIO] times over. A word in Android's personal dictionary,
+     * or one added by hand to the keyboard's own, was put there by the user,
+     * and is never shadowed: an `abt` the user added stays `abt` even on a
+     * list that counts it as a slip.
      */
     private fun typoShadowed(
         lower: String,
@@ -7479,7 +8035,7 @@ class SuggestionEngine(
         keys: KeySets? = null,
         ratio: Double = TYPO_SHADOW_RATIO,
     ): Boolean {
-        if (systemDictionary.contains(lower) || curatedHolds(lower)) return false
+        if (systemDictionary.contains(lower) || userLexicon.isAddedByHand(lower) || curatedHolds(lower)) return false
         var typed = Double.NEGATIVE_INFINITY
         val holders = ArrayList<Pair<TrieWalker, Int>>(2)
         for (src in walkSources()) {
@@ -7706,6 +8262,8 @@ class SuggestionEngine(
         lower: String,
         sources: List<FuzzyBeamSearch.WalkSource> = walkSources(),
         ranked: Boolean = false,
+        /** Whether the list's letter `label` may stand where `expected` was typed; see [yoFix]. */
+        twin: (label: Char, expected: Char) -> Boolean = Accents::isAccentOf,
     ): Pair<String, Double>? {
         var bestWord: String? = null
         var best = Double.NEGATIVE_INFINITY
@@ -7732,7 +8290,7 @@ class SuggestionEngine(
                 var next: ArrayList<Pair<Char, Int>>? = null
                 for (i in 0 until count) {
                     val label = children.labels[i]
-                    if (label != expected && !Accents.isAccentOf(label, expected)) continue
+                    if (label != expected && !twin(label, expected)) continue
                     (next ?: ArrayList<Pair<Char, Int>>(2).also { next = it }).add(label to children.nodes[i])
                 }
                 for ((label, child) in next ?: return) {
@@ -8102,15 +8660,30 @@ class SuggestionEngine(
         // a word (`ma`, `ta`, `jeté`), not because a tokenizer cut `m'a` at
         // its apostrophe: it is offered the elision and never rewritten to it.
         val vouched = typed != Double.NEGATIVE_INFINITY && curatedHolds(lower)
+        // A word the user put in their dictionary, Android's personal
+        // dictionary or the grammar's own list of fused spellings that are
+        // words (`ta`, `ma`) is a word they mean: the elision is offered on
+        // the strip and never committed over it (#1520).
+        val kept = userLexicon.isAddedByHand(lower) || systemDictionary.contains(lower) || rules.isWordToo(lower)
         for (split in splits) {
+            // `ta` is *t'a*: a function word whose accented twin is another
+            // word keeps the spelling typed unless [Elisions] respells it.
+            val bare = rules.keepsBare(split)
             val (word, score) = rules.respelled(split)
                 ?.let { spelled ->
                     dictionaryScore(spelled, own).takeIf { it > Double.NEGATIVE_INFINITY }?.let { spelled to it }
                 }
-                ?: listedElision(split, own)
+                ?: listedElision(split, own, accents = !bare)
+                ?: (if (bare) dictionaryScore(split.rest, own).takeIf { it > Double.NEGATIVE_INFINITY }?.let { split.rest to it } else null)
                 ?: accentedLookup(split.rest, own)
                 ?: continue
-            if (suppressed(word)) continue
+            val spelling = split.spell(word)
+            // The blacklist names what the strip shows, the whole elision.
+            if (suppressed(word) || suppressed(spelling)) continue
+            // An elision the user took back, or set to Never under Corrections
+            // you undid, is held back the way an undone contraction is
+            // ([contractionReading]): offered, never committed (#1520).
+            val undone = correctionStats.penalty(lower, spelling) != CorrectionStats.Penalty.NONE
             // A spelling no word begins with is an elision whatever a list
             // has counted: `aujourdhui` is never a word, and `hui` is never
             // anything else, so the ratio between them says nothing.
@@ -8124,14 +8697,17 @@ class SuggestionEngine(
             // it, so a spelling the ratio rewrites still leads and a real word
             // that splits still trails; unknown, it scores as its word does.
             val shown = if (known) {
-                typedRank + (score - typed) - price
+                val apart = typedRank + (score - typed) - price
+                // Held back, it trails what was typed, the way the space bar
+                // leaves it: a strip leading with it would be the bug again.
+                if (kept || undone) minOf(apart, typedRank - DECLARED_BEHIND) else apart
             } else {
                 dictionaryScore(word.lowercase(), own, ranked = true).takeIf { it.isFinite() } ?: score
             }
             val reading = ElisionReading(
-                spelling = split.spell(word),
+                spelling = spelling,
                 score = shown,
-                shadowed = !known || (!vouched && score - typed >= price),
+                shadowed = !kept && !undone && (!known || (!vouched && score - typed >= price)),
             )
             if (best == null || reading.score > best.score) best = reading
         }
@@ -8149,8 +8725,13 @@ class SuggestionEngine(
     private fun listedElision(
         split: Elisions.Split,
         own: List<FuzzyBeamSearch.WalkSource>,
+        accents: Boolean = true,
     ): Pair<String, Double>? {
-        val rests = listOfNotNull(split.rest, accentedLookup(split.rest, own)?.first).distinct()
+        val rests = if (accents) {
+            listOfNotNull(split.rest, accentedLookup(split.rest, own)?.first).distinct()
+        } else {
+            listOf(split.rest)
+        }
         var best: Pair<String, Double>? = null
         var bestWhole = Double.NEGATIVE_INFINITY
         for (rest in rests) {
@@ -8224,10 +8805,11 @@ class SuggestionEngine(
             val rare = rareSpellingFix(word, lower, touch, keys)
             // A listed word is read whole too, held to the decoder's far higher
             // bar for a word a list holds: the last word of a message has no
-            // next word to give it away. Never a word only the user's own
-            // dictionary, contacts or apps know, and never one with digits.
+            // next word to give it away. Never a word the user vouched for or
+            // only another of their languages holds ([standsAsTyped]), and
+            // never one with digits.
             if (rare == null && readWholePhrases && inDictionaries(lower) && lower.none { it.isDigit() } &&
-                !contacts.contains(lower) && !apps.contains(lower)
+                !standsAsTyped(lower)
             ) {
                 val listed = wholeReading(lower, touch, timingMultiplier)
                 listed?.apply?.let { fixed ->
@@ -8286,6 +8868,7 @@ class SuggestionEngine(
         // silent-replacement decision stays on the same top-8 it has always
         // judged: a rank-20 word must never fire as a correction, nor may it
         // appear as the runner-up that tightens (or loosens) the gate.
+        val typos = typoAllowance(lower.length)
         val shaped = rankedFor(
             lower, FuzzyBeamSearch.AUTOCORRECT_K / 2, touch, keys,
         ).take(FuzzyBeamSearch.AUTOCORRECT_K).filter { c ->
@@ -8315,7 +8898,7 @@ class SuggestionEngine(
             val correctionShaped = if (digitFix) {
                 true
             } else if (c.slips > 0) {
-                c.completedChars == 0 && c.edits - c.slips <= 1 &&
+                c.completedChars == 0 && c.edits - c.slips <= maxOf(1, typos) &&
                     (slipFixes == SlipFixes.EAGER || !mixesSlips(c)) && slipsLean(lower, c, touch)
             } else when (c.edits) {
                 // The typed word with its accents put back is a fix in place:
@@ -8326,8 +8909,13 @@ class SuggestionEngine(
                     c.completedChars == 1 && c.word != lower
                 }
                 1 -> c.completedChars == 0
-                2 -> c.completedChars == 0 && autocorrectConfidence < TWO_EDIT_FIXES_BELOW
-                else -> false
+                // A typo budget from the user's setting replaces the classic
+                // two-edit rule outright (#1541).
+                else -> c.completedChars == 0 && if (typos > 0) {
+                    c.edits <= typos
+                } else {
+                    c.edits == 2 && autocorrectConfidence < TWO_EDIT_FIXES_BELOW
+                }
             }
             // A digit-carrying word is only ever fixed in place: same length,
             // letters untouched, the digit swapped for a letter. A deletion
@@ -9083,7 +9671,7 @@ class SuggestionEngine(
         // memory says: in such a language a capital is a letter, and the one
         // vote the memory keeps per key cannot tell two words apart.
         if (caseExact) caseSpellings(key).firstOrNull()?.let { return it }
-        userLexicon.displayOf(key)?.let { return it }
+        userLexicon.displayOf(key)?.let { own -> if (!shoutedEverydayWord(key, own)) return own }
         // Pinned with no spelling on file is pinned in small letters: the
         // store keeps no shape for "ok", so nothing else may give it one (#1043).
         if (userLexicon.isCasePinned(key)) return word
@@ -9104,6 +9692,23 @@ class SuggestionEngine(
      * a name added on purpose ("Wasi", "Boston") is no list's word and keeps
      * its capital.
      */
+    /**
+     * Whether [own], the personal dictionary's spelling of [key], is a word
+     * the lists write in small letters held in capitals throughout ("FOR"),
+     * with nobody having kept those capitals on purpose (#1433).
+     *
+     * A shout is never a spelling of an everyday word: it is caps lock, a
+     * heading, or a stroke drawn twice through shift, and every glide and
+     * suggestion of the word then came out shouted, mid-sentence or not. The
+     * card's Keep these capitals switch turned off left it there for good,
+     * since a glide casts no vote to wear it down. So it is only honoured
+     * pinned; an acronym the lists know ("FBI") is the lists' capital, read
+     * after this, and a name of the user's own is no list's word.
+     */
+    private fun shoutedEverydayWord(key: String, own: String): Boolean =
+        own.codePointCount(0, own.length) > 1 && lettersAllUpper(own) &&
+            !userLexicon.isCasePinned(key) && spellsInLowerCase(key)
+
     private fun platformCapital(key: String, listed: String?): String? =
         systemWordCases[key]?.takeIf { it == listed || !inDictionaries(key, includePlatform = false) }
 
@@ -9137,3 +9742,90 @@ class SuggestionEngine(
 
 /** The key [SuggestionEngine.phoneticPicks] files a pick under. */
 fun phoneticPickKey(languageId: String, typed: String): String = "$languageId\u0000$typed"
+
+/**
+ * A read-only set of words packed end to end into one string and found by
+ * binary search, for the big fixed word sets the engine only ever asks
+ * `in` of ([SuggestionEngine.offensiveWords], [SuggestionEngine.regionalAvoid]).
+ *
+ * A `HashSet<String>` spends about 28 bytes on each short word's `String` and
+ * another 40 on its node and table slot; here a word costs its characters and
+ * one `Int` of [starts], so English's 7,748 offensive words are 96 KB instead
+ * of 530 KB a set. A look-up is about 13 short comparisons where the hash
+ * set made one, asked once per candidate the strip weighs.
+ */
+internal class PackedWordSet private constructor(
+    /** Every word, distinct and in [String.compareTo] order, end to end. */
+    private val text: String,
+    /** Word `i` is `text[starts[i] until starts[i + 1]]`. */
+    private val starts: IntArray,
+) : AbstractSet<String>() {
+
+    override val size: Int get() = starts.size - 1
+
+    override fun contains(element: String): Boolean {
+        var low = 0
+        var high = size - 1
+        while (low <= high) {
+            val mid = (low + high) ushr 1
+            val cmp = compareAt(mid, element)
+            when {
+                cmp < 0 -> low = mid + 1
+                cmp > 0 -> high = mid - 1
+                else -> return true
+            }
+        }
+        return false
+    }
+
+    /** Word [i] against [key], ordered as [String.compareTo] orders them, without cutting the word out. */
+    private fun compareAt(i: Int, key: String): Int {
+        val start = starts[i]
+        val length = starts[i + 1] - start
+        val shared = minOf(length, key.length)
+        for (k in 0 until shared) {
+            val diff = text[start + k] - key[k]
+            if (diff != 0) return diff
+        }
+        return length - key.length
+    }
+
+    override fun iterator(): Iterator<String> = object : Iterator<String> {
+        private var next = 0
+
+        override fun hasNext(): Boolean = next < size
+
+        override fun next(): String {
+            if (next >= size) throw NoSuchElementException()
+            val word = text.substring(starts[next], starts[next + 1])
+            next++
+            return word
+        }
+    }
+
+    /** [other] in place of this when the two hold the same words, so equal sets are kept once. */
+    fun sameAs(other: Set<String>): Set<String> =
+        if (other is PackedWordSet && other.text == text && other.starts.contentEquals(starts)) other else this
+
+    companion object {
+        private val EMPTY = PackedWordSet("", IntArray(1))
+
+        /** [words] packed; a set that already is one comes back as it is. */
+        fun of(words: Set<String>): PackedWordSet {
+            if (words is PackedWordSet) return words
+            if (words.isEmpty()) return EMPTY
+            val sorted = words.toTypedArray()
+            sorted.sort()
+            val starts = IntArray(sorted.size + 1)
+            var total = 0
+            for ((i, word) in sorted.withIndex()) {
+                starts[i] = total
+                total += word.length
+            }
+            starts[sorted.size] = total
+            val text = StringBuilder(total)
+            for (word in sorted) text.append(word)
+            return PackedWordSet(text.toString(), starts)
+        }
+    }
+}

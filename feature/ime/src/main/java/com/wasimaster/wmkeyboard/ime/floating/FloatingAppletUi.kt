@@ -50,7 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ChevronLeft
+import com.wasimaster.wmkeyboard.core.icons.IconSlots
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Close
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.DragHandle
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Opacity
@@ -69,7 +69,7 @@ import com.wasimaster.wmkeyboard.ime.PanelMode
 import com.wasimaster.wmkeyboard.ime.R
 import com.wasimaster.wmkeyboard.ime.clock.ClockCallbacks
 import com.wasimaster.wmkeyboard.ime.todo.TodoCallbacks
-import com.wasimaster.wmkeyboard.ime.ui.CalculatorPanel
+import com.wasimaster.wmkeyboard.ime.ui.CalculatorBox
 import com.wasimaster.wmkeyboard.ime.ui.CaptureCaretHandle
 import com.wasimaster.wmkeyboard.ime.ui.ConverterCallbacks
 import com.wasimaster.wmkeyboard.ime.ui.CurrencyPanel
@@ -88,20 +88,26 @@ import com.wasimaster.wmkeyboard.ime.ui.ClipboardBoxHistory
 import com.wasimaster.wmkeyboard.ime.ui.ClipboardFieldCallbacks
 import com.wasimaster.wmkeyboard.ime.ui.DictionaryHeaderSearchBar
 import com.wasimaster.wmkeyboard.ime.ui.DictionaryPanel
-import com.wasimaster.wmkeyboard.ime.ui.FullBleedHeaderHeight
 import com.wasimaster.wmkeyboard.ime.ui.LocalSearchActions
 import com.wasimaster.wmkeyboard.ime.ui.MediaControlPanel
 import com.wasimaster.wmkeyboard.ime.ui.MediaHeaderSearchBar
 import com.wasimaster.wmkeyboard.ime.ui.SearchActions
+import com.wasimaster.wmkeyboard.ime.ui.ToolCircle
 import com.wasimaster.wmkeyboard.ime.ui.WebSearchPanel
 import com.wasimaster.wmkeyboard.ime.ui.WikipediaBoxPanel
 import com.wasimaster.wmkeyboard.ime.ui.calendar.CalendarPanel
 import com.wasimaster.wmkeyboard.core.settings.boxBare
 import com.wasimaster.wmkeyboard.core.settings.boxFrameless
 import com.wasimaster.wmkeyboard.ime.ui.searchAttribution
+import com.wasimaster.wmkeyboard.core.settings.WikiPlace
+import com.wasimaster.wmkeyboard.ime.WikiTarget
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.tools.ImageResult
 import com.wasimaster.wmkeyboard.core.tools.WebResult
+import com.wasimaster.wmkeyboard.ime.ui.kit.LocalPanelHeaderMemory
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelHeaderMemory
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelHeaderRow
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelMetrics
 
 /**
  * What the floating box (#1155) needs of the keyboard to run a tool's panel
@@ -174,7 +180,8 @@ internal class AppletToolCallbacks(
     val onWebResultOpen: (WebResult) -> Unit,
     val onImageResult: (ImageResult) -> Unit,
     val onOpenToolSettings: (ToolbarTool) -> Unit,
-    val onWikiOpen: (String) -> Unit,
+    val onWikiOpen: (WikiTarget) -> Unit,
+    val onWikiSearchIn: (WikiPlace) -> Unit,
     val onWikiBack: () -> Unit,
     val onWikiLoadLinks: () -> Unit,
     val onWikiLoadFull: () -> Unit,
@@ -379,6 +386,7 @@ internal fun FloatingAppletFrame(
                                 anchor = state.captureAnchorIndex(),
                                 onSelect = callbacks.onSelect,
                                 onSelectionAction = callbacks.onSelectionAction,
+                                keysDown = state.captureKeysLowered,
                             )
                         } else {
                             CaptureCaretHandle(0, {})
@@ -386,6 +394,7 @@ internal fun FloatingAppletFrame(
                         CompositionLocalProvider(
                             LocalCaptureCaret provides caret,
                             com.wasimaster.wmkeyboard.ime.ui.LocalInFloatingBox provides true,
+                            LocalPanelHeaderMemory provides PanelHeaderMemory.Box,
                             LocalSelectionOverlay provides selectionOverlay,
                             LocalSelectionTools provides selectionTools,
                         ) {
@@ -579,9 +588,9 @@ private fun AppletTab(
  * Only the [com.wasimaster.wmkeyboard.core.settings.AppletTools] have one here.
  */
 @Composable
-private fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: AppletCallbacks, onClose: () -> Unit) {
+internal fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: AppletCallbacks, onClose: () -> Unit) {
     when (panel) {
-        PanelMode.CALCULATOR -> CalculatorPanel(state, callbacks.onInsert, callbacks.converter)
+        PanelMode.CALCULATOR -> CalculatorBox(state, callbacks.onInsert, callbacks.converter)
         PanelMode.UNIT_CONVERT -> UnitConverterPanel(state, callbacks.onInsert, callbacks.converter, callbacks.onPrefillConsumed)
         PanelMode.CURRENCY -> CurrencyPanel(
             state = state,
@@ -630,7 +639,7 @@ private fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: App
             onResume = callbacks.box.onMediaResume,
         )
         PanelMode.DICTIONARY -> Column(Modifier.fillMaxSize()) {
-            BoxSearchHeader {
+            PanelHeaderRow {
                 DictionaryHeaderSearchBar(
                     state = state,
                     onSearchToggle = callbacks.box.onDictionarySearchToggle,
@@ -655,6 +664,7 @@ private fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: App
                 onQueryTap = if (own) callbacks.onQueryTap else ({}),
                 onRetry = callbacks.box.onMediaRetry,
                 onOpen = callbacks.box.onWikiOpen,
+                onSearchIn = callbacks.box.onWikiSearchIn,
                 onBack = callbacks.box.onWikiBack,
                 onLoadLinks = callbacks.box.onWikiLoadLinks,
                 onLoadFull = callbacks.box.onWikiLoadFull,
@@ -665,7 +675,7 @@ private fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: App
             val own = state.panel == PanelMode.NONE
             val shown = if (own) state else state.copy(mediaQuery = "", mediaSearchActive = false)
             Column(Modifier.fillMaxSize()) {
-                BoxSearchHeader {
+                PanelHeaderRow {
                     MediaHeaderSearchBar(
                         state = shown,
                         placeholder = stringResource(
@@ -694,28 +704,7 @@ private fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: App
         PanelMode.PLUGINS -> Column(Modifier.fillMaxSize()) {
             val running = state.plugins as? com.wasimaster.wmkeyboard.ime.PluginPanelUi.Running
             if (running != null) {
-                // The keyboard's panel header, which the box does not have:
-                // Back (a page, then the list), the page title, the plugin's buttons.
-                Row(
-                    Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = callbacks.plugins.onBack) {
-                        Icon(
-                            Icons.Outlined.ChevronLeft,
-                            contentDescription = stringResource(R.string.ime_applet_back),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        running.host?.title.orEmpty(),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    com.wasimaster.wmkeyboard.ime.ui.PluginHeaderActions(running, callbacks.plugins.onEvent)
-                }
+                PluginBoxHeader(running, callbacks.plugins)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 com.wasimaster.wmkeyboard.ime.ui.PluginPanel(
@@ -734,17 +723,28 @@ private fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: App
     }
 }
 
-/** A search tool's header row in the box (#1265): its search bar, at the panel header's height. */
+/**
+ * The keyboard's panel header over a running plugin, which the box does not
+ * have: Back (a page, then the list), the page title, the plugin's buttons.
+ */
 @Composable
-private fun BoxSearchHeader(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(FullBleedHeaderHeight)
-            .padding(horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        content = content,
-    )
+private fun PluginBoxHeader(running: com.wasimaster.wmkeyboard.ime.PluginPanelUi.Running, callbacks: AppletPluginCallbacks) {
+    PanelHeaderRow {
+        ToolCircle(
+            slot = IconSlots.CHROME_PANEL_BACK,
+            description = stringResource(R.string.ime_applet_back),
+            active = false,
+            onClick = callbacks.onBack,
+        )
+        Text(
+            running.host?.title.orEmpty(),
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(start = PanelMetrics.TitleInset),
+        )
+        com.wasimaster.wmkeyboard.ime.ui.PluginHeaderActions(running, callbacks.onEvent)
+    }
 }
 
 private val IdleTranslate = TranslateCallbacks()

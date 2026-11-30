@@ -1461,6 +1461,24 @@ class SuggestionEngineTest {
         assertNull(e.shouldAutocorrect("is"))
     }
 
+    @Test fun `the words before pick which slips a known word offers`() {
+        // #979 follow-up: `is` typed for `us`. On frequency and key distance
+        // alone `it` and `in` take both places (`us` is one key over but
+        // rarer); after a word the user writes `us` after, it is `us`.
+        val dictionary = Trie().apply {
+            insert("is", 9_000)
+            insert("it", 9_000)
+            insert("in", 9_000)
+            insert("us", 1_500)
+        }
+        val lexicon = UserLexicon(null).apply { repeat(50) { learnBigram("zork", "us") } }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), lexicon)
+        assertTrue("us" !in e.suggest("is", previousWord = null, limit = 5))
+        val s = e.suggest("is", previousWord = "zork", limit = 5)
+        assertEquals("is", s.first())
+        assertTrue("us offered in $s", "us" in s)
+    }
+
     @Test fun `a slip waits in the strip's last slot, behind the completions`() {
         // #979: `us` for `is`, demoted, so it never pushes a completion aside.
         val dictionary = Trie().apply {
@@ -1471,6 +1489,44 @@ class SuggestionEngineTest {
         }
         val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null))
         assertEquals(listOf("is", "issue", "us"), e.suggest("is", previousWord = null, limit = 3))
+    }
+
+    @Test fun `a slip stays on the chips shown when the pages ask for more words`() {
+        // Telegram 12025: with a swipe for more suggestions on, the service
+        // asks for the whole page pool, and the slip went to its end, off a
+        // strip of three chips.
+        val dictionary = Trie().apply {
+            insert("is", 9_000)
+            insert("issue", 6_000)
+            insert("island", 5_000)
+            insert("isle", 4_000)
+            insert("isolate", 3_000)
+            insert("us", 8_000)
+        }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null))
+        val s = e.suggest("is", previousWord = null, limit = 20, phoneticSlots = 3)
+        assertEquals("us", s[2])
+    }
+
+    @Test fun `a word whose completions fill the list keeps its place and its slip`() {
+        // #979 follow-up: `mist` starts so many commoner words that neither
+        // it nor `most`, one key over, was among the words kept.
+        val dictionary = Trie().apply {
+            insert("mist", 300)
+            insert("most", 4_000)
+            for (end in listOf("ake", "akes", "aken", "er", "ress", "rust", "reat", "ook", "aking", "ime")) {
+                insert("mist$end", 5_000)
+            }
+        }
+        val e = SuggestionEngine(dictionary, BengaliPhoneticIndex(emptyList()), UserLexicon(null))
+        for (limit in listOf(3, 20)) {
+            val s = e.suggest("mist", previousWord = null, limit = limit, phoneticSlots = 3)
+            assertTrue("a completion still leads $s", s[0].startsWith("mist") && s[0] != "mist")
+            assertEquals(listOf("mist", "most"), s.subList(1, 3))
+        }
+        // Two chips have no room for the three of them.
+        assertTrue("most" !in e.suggest("mist", previousWord = null, limit = 2, phoneticSlots = 2))
+        assertNull(e.shouldAutocorrect("mist"))
     }
 
     @Test fun `a rare known word still offers its slip when completions crowd the walk`() {

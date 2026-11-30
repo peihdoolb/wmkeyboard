@@ -3,7 +3,10 @@ package com.wasimaster.wmkeyboard.core.plugins
 import androidx.annotation.Keep
 import com.wasimaster.wmkeyboard.core.modules.FeatureModules
 import com.wasimaster.wmkeyboard.core.modules.GatedLibrary
+import com.wasimaster.wmkeyboard.core.modules.ModuleFailure
 import com.wasimaster.wmkeyboard.core.modules.ModuleState
+import com.wasimaster.wmkeyboard.core.modules.askAgain
+import com.wasimaster.wmkeyboard.plugins.R
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
 
@@ -40,11 +43,28 @@ object PythonNative {
     /** Where the `plugins` module stands, for the screens that wait on it. */
     val moduleState: StateFlow<ModuleState> get() = FeatureModules.plugins.state
 
+    /** What the last [requestModule] found: a failure it was retrying, else the state it left. */
+    @Volatile
+    private var asked: ModuleState? = null
+
     /** Asks for the module. Idempotent. */
-    fun requestModule() = FeatureModules.plugins.requestInstall()
+    fun requestModule() {
+        asked = FeatureModules.plugins.askAgain()
+    }
+
+    /**
+     * What a plugin says while the runtime is not here: still downloading,
+     * or why it is not, as Play or the download gave it, never "downloading"
+     * for a fetch that failed (Telegram 12443).
+     */
+    fun notReady(): PluginText {
+        val state = asked?.takeIf { !FeatureModules.plugins.installed } ?: moduleState.value
+        val message = ModuleFailure.notHere(state, R.string.core_plugins_error_not_ready, R.string.core_plugins_error_runtime_failed_online)
+        return if (message.arg.isEmpty()) PluginText.of(message.res) else PluginText.of(message.res, message.arg)
+    }
 
     // ART reports itself as Dalvik; Robolectric and plain JUnit run on a desktop JVM.
-    private val onJvm: Boolean = System.getProperty("java.vm.name") != "Dalvik"
+    internal val onJvm: Boolean = System.getProperty("java.vm.name") != "Dalvik"
 
     private val jvmLoaded: Boolean by lazy { runCatching { load() }.isSuccess }
 
@@ -108,6 +128,16 @@ object PythonNative {
 
     /** Calls `transform(text, action)`. Result JSON with `value`. */
     @JvmStatic external fun nativeTransform(handle: Long, text: String, actionId: String): String
+
+    /**
+     * A file preview from the plugin's `@plugin.preview(id)`: [request] is
+     * `{"id", "name", "extension", "mime", "size", "modified", "truncated"}`
+     * and [data] the file's first bytes. Result JSON with `ui`.
+     */
+    @JvmStatic external fun nativePreview(handle: Long, request: String, data: ByteArray): String
+
+    /** A grid thumbnail, as [nativePreview]: result JSON with `value`, the picture in base64, or null. */
+    @JvmStatic external fun nativeThumbnail(handle: Long, request: String, data: ByteArray): String
 
     /** Steps and time the last call used, against its limits. JSON. */
     @JvmStatic external fun nativeUsage(handle: Long): String

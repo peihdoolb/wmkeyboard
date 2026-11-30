@@ -13,11 +13,13 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.ArrowF
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Block
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.CheckCircle
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Code
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Preview
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Delete
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.DeleteSweep
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Handyman
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.MoreVert
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.PowerSettingsNew
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Public
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Settings
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ToggleOn
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Widgets
@@ -55,6 +57,7 @@ import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.addons.AddonType
 import com.wasimaster.wmkeyboard.core.plugins.PluginFile
 import com.wasimaster.wmkeyboard.core.plugins.PluginImportResult
+import com.wasimaster.wmkeyboard.core.plugins.PluginDevMode
 import com.wasimaster.wmkeyboard.core.plugins.PluginLog
 import com.wasimaster.wmkeyboard.core.plugins.PluginManifestResult
 import com.wasimaster.wmkeyboard.core.plugins.ParkedPlugin
@@ -303,6 +306,8 @@ internal fun PluginsScreen(repository: SettingsRepository, settings: LiveSetting
         }
     }
 
+    PluginDeveloperModeGroup()
+
     // Outside the master switch: the Lua plugins went whether or not plugins
     // are on now, and their data is the user's either way.
     if (retired.isNotEmpty() || parked.isNotEmpty()) RetiredPluginsGroup(store, retired, parked)
@@ -404,6 +409,55 @@ internal fun PluginsScreen(repository: SettingsRepository, settings: LiveSetting
             confirmButton = {
                 TextButton({ importMessage = null }) { Text(stringResource(CommonR.string.common_ok)) }
             },
+        )
+    }
+}
+
+/**
+ * Plugin developer mode: while on, `wmpy` on a computer connected over adb
+ * installs and updates plugins without the confirmation screen, and plugin
+ * logs go to the system log ([PluginDevMode], [com.wasimaster.wmkeyboard.core.plugins.PluginDevProvider]).
+ *
+ * Outside the master switch, so a mode left on stays in view to be turned
+ * off even after plugins are. Turning it on asks first; turning it off does not.
+ */
+@Composable
+private fun PluginDeveloperModeGroup() {
+    val context = LocalContext.current
+    var on by remember { mutableStateOf(PluginDevMode.isOn(context)) }
+    var confirm by remember { mutableStateOf(false) }
+    SettingsGroup(stringResource(R.string.plugin_dev_group_title), level = SettingLevel.STANDARD) {
+        item {
+            ToggleSetting(
+                R.string.plugin_dev_mode_title,
+                stringResource(if (on) R.string.plugin_dev_mode_subtitle_on else R.string.plugin_dev_mode_subtitle_off),
+                on,
+                info = stringResource(R.string.plugin_dev_mode_info),
+                icon = Icons.Outlined.Code,
+                default = false,
+            ) { wanted ->
+                if (wanted) {
+                    confirm = true
+                } else {
+                    PluginDevMode.setOn(context, false)
+                    on = false
+                }
+            }
+        }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.plugin_dev_mode_confirm_title)) },
+            text = { Text(stringResource(R.string.plugin_dev_mode_info)) },
+            confirmButton = {
+                TextButton({
+                    PluginDevMode.setOn(context, true)
+                    on = true
+                    confirm = false
+                }) { Text(stringResource(R.string.plugin_dev_mode_confirm_button)) }
+            },
+            dismissButton = { TextButton({ confirm = false }) { Text(stringResource(CommonR.string.common_cancel)) } },
         )
     }
 }
@@ -698,6 +752,45 @@ private fun PluginProvidersGroup(plugin: InstalledPlugin, repository: SettingsRe
     }
 }
 
+/**
+ * The file types this plugin shows in the keyboard's file manager, and the
+ * ones it colours. Nothing to switch: a preview is offered as a "View with"
+ * chip on a file of its type, and a grammar colours that type's text.
+ */
+@Composable
+private fun PluginFileTypesGroup(plugin: InstalledPlugin) {
+    fun types(extensions: List<String>, names: List<String>, mimes: List<String> = emptyList()): String =
+        (extensions.map { ".$it" } + names + mimes).take(MAX_LISTED_TYPES).joinToString(", ") +
+            if (extensions.size + names.size + mimes.size > MAX_LISTED_TYPES) " …" else ""
+    SettingsGroup(stringResource(R.string.plugins_file_types_title), info = stringResource(R.string.plugins_file_types_info)) {
+        for (preview in plugin.previews) {
+            item(key = "preview:${preview.id}") {
+                val kinds = types(preview.extensions, preview.names, preview.mimes)
+                WmRow(
+                    title = preview.name.ifBlank { plugin.displayName },
+                    subtitle = if (preview.thumbnails) {
+                        stringResource(R.string.plugins_file_types_preview_thumbnails, kinds)
+                    } else {
+                        stringResource(R.string.plugins_file_types_preview, kinds)
+                    },
+                    icon = Icons.Outlined.Preview,
+                )
+            }
+        }
+        for (syntax in plugin.syntax) {
+            item(key = "syntax:${syntax.id}") {
+                WmRow(
+                    title = syntax.name.ifBlank { syntax.id },
+                    subtitle = stringResource(R.string.plugins_file_types_syntax, types(syntax.extensions, syntax.names)),
+                    icon = Icons.Outlined.Code,
+                )
+            }
+        }
+    }
+}
+
+private const val MAX_LISTED_TYPES = 12
+
 /** One plugin: what it may do, what it has stored, its log, and how to remove it. */
 @Composable
 internal fun PluginDetailScreen(
@@ -713,6 +806,7 @@ internal fun PluginDetailScreen(
     val plugin = remember(revision) { store.plugin(pluginId) }
     var refresh by remember { mutableIntStateOf(0) }
     var confirmUninstall by remember { mutableStateOf(false) }
+    var publishing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val place = settings.watch {
         pluginToolPlaceIn(it.toolbarTools, it.toolboxOrder, it.toolbox.folders, pluginId, it.toolbarBehavior.secondRowTools)
@@ -784,6 +878,24 @@ internal fun PluginDetailScreen(
                 onClick = { scope.launch { openPluginCode(context, store, pluginId, onNavigate) } },
             )
         }
+        // The installed copy, as Export writes it, to the community repository's review.
+        item(visible = !OfflineBuild.isThisBuild, waitsOnSetting = false) {
+            WmRow(
+                title = stringResource(R.string.community_publish_plugin_title),
+                icon = Icons.Outlined.Public,
+                subtitle = stringResource(R.string.community_publish_plugin_subtitle),
+                onClick = { publishing = true },
+            )
+        }
+    }
+
+    if (publishing) {
+        PublishPluginDialog(
+            name = plugin.displayName,
+            payload = {
+                java.io.ByteArrayOutputStream().also { out -> check(store.export(pluginId, out)) { "could not export $pluginId" } }.toByteArray()
+            },
+        ) { publishing = false }
     }
 
     // A plugin with a panel can be a tool of its own: pinned to the toolbar or
@@ -840,6 +952,8 @@ internal fun PluginDetailScreen(
     }
 
     if (plugin.providers.isNotEmpty()) PluginProvidersGroup(plugin, repository, settings)
+
+    if (plugin.previews.isNotEmpty() || plugin.syntax.isNotEmpty()) PluginFileTypesGroup(plugin)
 
     SettingsGroup(stringResource(R.string.plugins_storage_title), level = SettingLevel.STANDARD) {
         item {

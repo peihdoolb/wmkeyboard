@@ -5690,9 +5690,7 @@
     <string name="layout_editor_arrow_row_title">Rând taste săgeți</string>
     <string name="layout_editor_autosave_label">Aplicația salvează fiecare modificare</string>
     <string name="layout_editor_bottom_row_caption">Tastatura afișează diferit rândul de jos al acestui strat, din cauza acestor setări ale tastelor din rândul de jos. Grila de mai sus arată rândul așa cum îl afișează tastatura:</string>
-    <string name="layout_editor_bottom_row_laid_out_info">Setările tastelor de pe rândul de jos modifică rândul de jos al fiecărui layout. Acestea pot ascunde tasta 🌐, o pot muta, o pot schimba cu virgula sau o pot transforma într-o tastă emoji. Cu această opțiune activată, acest strat își păstrează rândul de jos așa cum îl creezi aici, iar acele setări nu îl modifică. Când activezi acest lucru, sau muți ori schimbi o tastă pe care setările au modificat-o, stratul păstrează rândul așa cum l-a afișat tastatura, deci nicio tastă nu se mișcă. Dezactivează acest lucru pentru a permite setărilor să modifice din nou rândul.</string>
     <string name="layout_editor_bottom_row_laid_out_off_subtitle">Mutarea sau modificarea unei taste pe care setările au schimbat-o activează această opțiune</string>
-    <string name="layout_editor_bottom_row_laid_out_on_subtitle">Setările tastelor din rândul de jos nu modifică acest strat</string>
     <string name="layout_editor_bottom_row_laid_out_title">Păstrați acest rând de jos așa cum este aici</string>
     <string name="layout_editor_bottom_row_setting_off">%1$s: oprit</string>
     <string name="layout_editor_bottom_row_settings_subtitle">Schimbă ceea ce face tastatura în rândul de jos al fiecărui aspect</string>
@@ -6855,7 +6853,6 @@
     <string name="netlog_filter_incognito">Incognito</string>
     <string name="netlog_filter_only">Doar %1$s</string>
     <string name="netlog_filter_remove_desc">Afișează totul din nou</string>
-    <string name="netlog_invisible_body">Trei componente Google ale aplicației fac propriile cereri, în afara codului care completează acest jurnal. ML Kit (scris de mână, scanare text, scanare QR, decupaje de stickere și traducere pe dispozitiv, doar în ediția completă) raportează utilizarea către Google. Serviciile Play descarcă fonturi după nume. Construcțiile din Play Store întreabă Play Store despre actualizări și componente la cerere.</string>
     <string name="netlog_invisible_link">Citește ce trimite fiecare</string>
     <string name="netlog_invisible_title">Ce nu poate vedea acest ecran</string>
     <string name="netlog_keep_info">Jurnalul păstrează până la 2.000 de rânduri și 30 de zile de totaluri, doar pe dispozitivul tău. Fiecare rând conține funcția, serverul, adresa fără interogare, dimensiunea, rezultatul și ora. Nu conține niciodată ceea ce ai tastat, căutat sau trimis și nu conține niciodată chei API. Backup-urile nu îl includ.</string>
@@ -8191,7 +8188,6 @@
     <string name="privacy_native_downloads_confirm_title">Descarci fișiere pe care F-Droid nu le-a verificat?</string>
     <string name="privacy_native_downloads_info">Această versiune F-Droid omite bibliotecile native din spatele unor funcții, cum ar fi tastarea vocală offline și verificarea gramaticală. Cu această setare activată, tastatura descarcă o bibliotecă prima dată când funcția are nevoie de ea, din depozitul de date WM Keyboard de pe GitHub. Activând acest lucru, alegeți să ocoliți verificările F-Droid: F-Droid nu a construit sau revizuit aceste fișiere. Înainte ca tastatura să folosească un fișier, acesta compară fișierul cu o sumă de control care este încorporată în această aplicație. De asemenea, puteți importa singur fișierele din Setări › Despre › Stocare.</string>
     <string name="privacy_native_downloads_title">Descarcă bibliotecile de funcții</string>
-    <string name="privacy_on_device_info">Tastarea funcționează complet pe acest dispozitiv. Listele de cuvinte, predicția, autocorecția, transliterarea și căutarea emoji fac parte din aplicație și niciuna dintre ele nu are nevoie de o conexiune la rețea. Aplicația nu colectează nimic despre dumneavoastră și nu are propriile instrumente de analiză. Recunoașterea scrisului de mână, scanarea textului și scanarea QR sunt construite pe ML Kit de la Google, care raportează propriile diagnostice către Google în timp ce le utilizați. Doar un instrument folosește rețeaua și doar în momentul în care îl apăsați: traducere, meteo, căutare web, căutare de imagini, GIF-uri, stickere, căutare în dicționar și instrumentele AI. Puteți dezactiva fiecare dintre ele din ecranul Instrumente.</string>
     <string name="privacy_other_apps_group_title">Alte aplicații</string>
     <string name="privacy_permissions_accessibility_subtitle">Păstrați gesturile tastaturii în timp ce TalkBack este activat</string>
     <string name="privacy_permissions_accessibility_title">Serviciu de accesibilitate</string>

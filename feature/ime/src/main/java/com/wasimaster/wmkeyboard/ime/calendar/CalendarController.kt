@@ -9,6 +9,7 @@ import android.os.Looper
 import android.provider.CalendarContract
 import android.text.format.DateUtils
 import androidx.core.content.ContextCompat
+import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.settings.CalendarSaveMode
 import com.wasimaster.wmkeyboard.core.settings.CalendarToolSettings
 import com.wasimaster.wmkeyboard.core.settings.InviteSettings
@@ -16,22 +17,34 @@ import com.wasimaster.wmkeyboard.core.tools.DeviceCalendar
 import com.wasimaster.wmkeyboard.core.tools.DeviceCalendarEvent
 import com.wasimaster.wmkeyboard.core.tools.DeviceCalendarInfo
 import com.wasimaster.wmkeyboard.core.tools.DeviceCalendarWrite
+import com.wasimaster.wmkeyboard.core.tools.CalendarWriteResult
 import com.wasimaster.wmkeyboard.core.tools.EventWeatherRules
 import com.wasimaster.wmkeyboard.core.tools.StoredEvent
+import com.wasimaster.wmkeyboard.core.tools.ToolHttp
 import com.wasimaster.wmkeyboard.core.tools.ToolPrefill
+import com.wasimaster.wmkeyboard.core.tools.calendar.Availability
+import com.wasimaster.wmkeyboard.core.tools.calendar.CalendarBackend
+import com.wasimaster.wmkeyboard.core.tools.calendar.DeviceCalendarBackend
 import com.wasimaster.wmkeyboard.core.tools.calendar.CalendarOp
+import com.wasimaster.wmkeyboard.core.tools.calendar.CountryHolidays
 import com.wasimaster.wmkeyboard.core.tools.calendar.EditScope
 import com.wasimaster.wmkeyboard.core.tools.calendar.EventDate
 import com.wasimaster.wmkeyboard.core.tools.calendar.EventDraft
 import com.wasimaster.wmkeyboard.core.tools.calendar.EventTimes
 import com.wasimaster.wmkeyboard.core.tools.calendar.EventWrites
 import com.wasimaster.wmkeyboard.core.tools.calendar.Guest
+import com.wasimaster.wmkeyboard.core.tools.calendar.Holidays
+import com.wasimaster.wmkeyboard.core.tools.calendar.OnThisDayCache
+import com.wasimaster.wmkeyboard.core.tools.calendar.OnThisDayClient
+import com.wasimaster.wmkeyboard.core.tools.calendar.OnThisDayEvent
 import com.wasimaster.wmkeyboard.core.tools.calendar.RRule
 import com.wasimaster.wmkeyboard.core.tools.calendar.Recurrence
 import com.wasimaster.wmkeyboard.core.tools.calendar.SeriesInfo
 import com.wasimaster.wmkeyboard.ime.R
 import com.wasimaster.wmkeyboard.ime.calendar.invite.InviteFlow
 import com.wasimaster.wmkeyboard.ime.calendar.invite.InviteNet
+import com.wasimaster.wmkeyboard.ime.ui.calendar.CalendarText
+import com.wasimaster.wmkeyboard.ime.wmcalendar.WmCalendarLink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,19 +54,24 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Calendar
 import java.util.Formatter
+import java.util.Locale
 import java.util.TimeZone
 
 /**
  * The keyboard half of the Calendar tool: the month view's data, the event
  * detail sheet, and the composer that adds and changes events.
  *
- * Reads and writes go through [DeviceCalendar] and [DeviceCalendarWrite] on
- * the IO dispatcher; what to write is decided by the pure [EventWrites], so
- * splitting a series is the tested code path, not this one. Owned by the
- * service and built on first use; nothing queries the provider until the
- * panel opens.
+ * Events are read, and new ones added, through a [CalendarBackend]: the
+ * phone's calendar provider, or WM Calendar when it is chosen and installed
+ * ([WmCalendarLink.backend]). Changing and deleting an event stay with the
+ * phone's provider through [DeviceCalendarWrite]; WM Calendar's events are
+ * changed in WM Calendar. Everything runs on the IO dispatcher; what to write
+ * is decided by the pure [EventWrites], so splitting a series is the tested
+ * code path, not this one. Owned by the service and built on first use;
+ * nothing queries a calendar until the panel opens.
  */
 @Suppress("detekt.LargeClass", "detekt.TooManyFunctions")
 internal class CalendarController(
@@ -81,6 +99,10 @@ internal class CalendarController(
     private val saveInvites: ((InviteSettings) -> InviteSettings) -> Unit = {},
     /** Whether an invitation may reach the network now: online, and data saving's state. */
     private val inviteNet: () -> InviteNet = { InviteNet() },
+    /** The phone's own region, the country holidays (#1589) are for until one is picked. */
+    private val phoneRegion: () -> String? = { null },
+    /** Whether "On this day" (#1589) may reach the network now. */
+    private val onThisDayNet: () -> OnThisDayNet = { OnThisDayNet() },
 ) {
 
     private val app = context.applicationContext
@@ -104,6 +126,18 @@ internal class CalendarController(
         ticketName = { app.getString(R.string.ime_invite_ticket_name) },
     )
 
+    /** The events of the past on a day (#1589). */
+    private val onThisDay = OnThisDayFlow(
+        state = _state,
+        scope = scope,
+        cache = { OnThisDayCache(File(app.cacheDir, OnThisDayCache.DIR)) },
+        language = { OnThisDayClient.languageFor(settings().onThisDayLanguage, Locale.getDefault().language) },
+        net = { onThisDayNet() },
+        describe = { e ->
+            if (e == null) app.getString(CommonR.string.common_error_generic) else ToolHttp.friendlyMessage(app, e)
+        },
+    )
+
     private val weatherSource = EventWeatherSource()
     private var weatherJob: Job? = null
     private var forecastJob: Job? = null
@@ -114,6 +148,9 @@ internal class CalendarController(
     private var conflictJob: Job? = null
     private var guestJob: Job? = null
     private var observer: ContentObserver? = null
+
+    /** Where events come from, picked again each time the panel opens or the keyboard comes back. */
+    private var backend: CalendarBackend = DeviceCalendarBackend
 
     /** A write waiting on the grant the trampoline is asking for. */
     private var pending: Pending? = null
@@ -142,10 +179,12 @@ internal class CalendarController(
                 scopePrompt = null,
                 undo = null,
                 invite = null,
+                onThisDay = null,
             )
         }
         refreshGrants()
         watch()
+        loadHolidays()
         when (prefill) {
             is ToolPrefill.Calendar -> showDay(EventDate(prefill.year, prefill.month, prefill.day))
             is ToolPrefill.CalendarEvent -> {
@@ -164,6 +203,7 @@ internal class CalendarController(
         open = false
         endTextIfAny()
         unwatch()
+        onThisDay.end()
         _state.update { it.copy(sheet = null, scopePrompt = null, undo = null, guestSuggestions = emptyList()) }
     }
 
@@ -171,17 +211,28 @@ internal class CalendarController(
     fun onKeyboardShown() {
         if (!open) return
         refreshGrants()
+        loadHolidays()
+        // Back from its settings, perhaps with it off or in another language.
+        if (settings().onThisDay) onThisDay.refresh() else onThisDay.close()
         reloadMonth()
         reloadDay()
         finishPending()
     }
 
     private fun refreshGrants() {
-        val read = DeviceCalendar.canRead(app)
+        val next = WmCalendarLink.backend(app)
+        if (next.id != backend.id) {
+            // Another calendar: its own calendar list, and its own way of telling about changes.
+            unwatch()
+            backend = next
+            _state.update { it.copy(calendars = emptyList(), busyDays = emptySet(), dayEvents = emptyList()) }
+            if (open) watch()
+        }
+        val read = backend.canRead(app)
         _state.update {
             it.copy(
                 canRead = read,
-                canWrite = DeviceCalendar.canWrite(app),
+                canWrite = backend.canWrite(app),
                 contactsAllowed = ContextCompat.checkSelfPermission(app, android.Manifest.permission.READ_CONTACTS) ==
                     android.content.pm.PackageManager.PERMISSION_GRANTED,
             )
@@ -191,7 +242,7 @@ internal class CalendarController(
 
     private fun finishPending() {
         val waiting = pending ?: return
-        if (!DeviceCalendar.canWrite(app)) {
+        if (!backend.canWrite(app)) {
             pending = null
             _state.update { it.copy(error = CalendarError.NO_ACCESS) }
             return
@@ -206,7 +257,8 @@ internal class CalendarController(
 
     /** Outside changes (a sync, the calendar app) show while the panel is open. */
     private fun watch() {
-        if (observer != null || !DeviceCalendar.canRead(app)) return
+        // WM Calendar's bridge tells of no changes; its events are read again as the panel opens.
+        if (observer != null || backend.id != CalendarBackend.DEVICE || !DeviceCalendar.canRead(app)) return
         val o = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
                 reloadMonth()
@@ -348,6 +400,17 @@ internal class CalendarController(
             is CalendarAction.OpenEvent -> openEvent(action.event)
             is CalendarAction.OpenWeather -> openForecast(action.event)
             CalendarAction.OpenDayWeather -> openDayForecast()
+            CalendarAction.OnThisDayOpen -> onThisDay.open(_state.value.selected)
+            CalendarAction.OnThisDayBack -> onThisDay.close()
+            is CalendarAction.OnThisDayStep -> {
+                val day = (_state.value.onThisDay?.date ?: return).plusDays(action.by.toLong())
+                showDay(day)
+                onThisDay.step(day)
+            }
+            CalendarAction.OnThisDayRetry -> onThisDay.retry()
+            CalendarAction.OnThisDayAllowData -> onThisDay.allowData()
+            is CalendarAction.OnThisDayInsert -> insertOnThisDay(action.event)
+            is CalendarAction.OnThisDayLink -> openLink(action.url)
             CalendarAction.ForecastRefresh -> fetchForecast(force = true)
             CalendarAction.ForecastBack -> {
                 val day = _forecast.value?.day
@@ -496,11 +559,12 @@ internal class CalendarController(
     }
 
     private fun reloadMonth() {
-        if (!DeviceCalendar.canRead(app)) return
+        val source = backend
+        if (!source.canRead(app)) return
         val s = _state.value
         monthJob?.cancel()
         monthJob = scope.launch {
-            val days = withContext(Dispatchers.IO) { DeviceCalendar.busyDays(app, s.shownYear, s.shownMonth) }
+            val days = withContext(Dispatchers.IO) { source.busyDays(app, s.shownYear, s.shownMonth) }
             if (_state.value.shownYear == s.shownYear && _state.value.shownMonth == s.shownMonth) {
                 _state.update { it.copy(busyDays = days) }
             }
@@ -508,18 +572,64 @@ internal class CalendarController(
     }
 
     private fun reloadDay() {
-        if (!DeviceCalendar.canRead(app)) {
+        val source = backend
+        if (!source.canRead(app)) {
             _state.update { it.copy(dayEvents = emptyList()) }
             return
         }
         val day = _state.value.selected
         dayJob?.cancel()
         dayJob = scope.launch {
-            val events = withContext(Dispatchers.IO) { DeviceCalendar.eventsForDay(app, day.year, day.month, day.day) }
+            val events = withContext(Dispatchers.IO) { source.eventsForDay(app, day) }
             if (_state.value.selected == day) {
                 _state.update { it.copy(dayEvents = events) }
                 loadWeather(events)
                 loadDayForecast(day)
+            }
+        }
+    }
+
+    // ---- Holidays (#1589) ----------------------------------------------
+
+    private var holidayJob: Job? = null
+
+    /** What [CalendarUi.holidays] was read for; null while there are none. */
+    private var holidaysFor: HolidayKey? = null
+
+    private data class HolidayKey(val country: String, val others: Boolean, val language: String)
+
+    /**
+     * Reads the holidays out of the app's own file, when the setting, the
+     * country or the phone's language is not what they were read for. They
+     * need no calendar access, so a panel waiting for that shows them too.
+     */
+    private fun loadHolidays() {
+        val tool = settings()
+        val language = Locale.getDefault().language
+        val key = HolidayKey(Holidays.countryFor(tool.holidayCountry, phoneRegion()), tool.otherHolidays, language)
+            .takeIf { tool.holidays && it.country.isNotEmpty() }
+        if (key == holidaysFor) return
+        holidaysFor = key
+        holidayJob?.cancel()
+        if (key == null) {
+            _state.update { it.copy(holidays = emptyMap()) }
+            return
+        }
+        holidayJob = scope.launch {
+            val marks = withContext(Dispatchers.IO) {
+                runCatching { Holidays.load(app, key.country) }.getOrNull()?.let { marksOf(it, key) }.orEmpty()
+            }
+            _state.update { it.copy(holidays = marks) }
+        }
+    }
+
+    private fun marksOf(found: CountryHolidays, key: HolidayKey): Map<EventDate, List<HolidayMark>> {
+        val local = found.language.isNotEmpty() && found.language == key.language
+        return buildMap {
+            for ((day, list) in found.days) {
+                val shown = list.filter { key.others || it.public }
+                if (shown.isEmpty()) continue
+                put(day, shown.map { HolidayMark(it.localName.takeIf { own -> local && own.isNotEmpty() } ?: it.name, it.public, it.mayShift) })
             }
         }
     }
@@ -695,7 +805,9 @@ internal class CalendarController(
 
     private fun loadCalendars() {
         scope.launch {
-            val list = withContext(Dispatchers.IO) { DeviceCalendar.writableCalendars(app) }
+            val source = backend
+            val list = withContext(Dispatchers.IO) { source.calendars(app) }
+            if (source.id != backend.id) return@launch
             _state.update { s ->
                 // A draft started before the list arrived gets its calendar now.
                 val d = s.draft?.takeIf { it.calendarId < 0 }?.copy(calendarId = defaultCalendar(list)?.id ?: -1L)
@@ -706,8 +818,13 @@ internal class CalendarController(
 
     private fun openEvent(event: DeviceCalendarEvent) {
         scope.launch {
-            val stored = withContext(Dispatchers.IO) { DeviceCalendarWrite.load(app, event.id, event.begin, event.end) } ?: return@launch
-            val series = withContext(Dispatchers.IO) { DeviceCalendarWrite.series(app, stored) }
+            val inPlace = backend.editsInPlace
+            val stored = if (inPlace) {
+                withContext(Dispatchers.IO) { DeviceCalendarWrite.load(app, event.id, event.begin, event.end) } ?: return@launch
+            } else {
+                readOnly(event)
+            }
+            val series = if (inPlace) withContext(Dispatchers.IO) { DeviceCalendarWrite.series(app, stored) } else null
             val kept = _state.value.weather[weatherKey(event)]
             _state.update {
                 it.copy(view = CalendarView.DETAIL, detail = stored, series = series, undo = null, detailWeather = kept, detailEvent = event)
@@ -778,7 +895,7 @@ internal class CalendarController(
                 conflicts = emptyList(),
             )
         }
-        if (_state.value.calendars.isEmpty() && DeviceCalendar.canRead(app)) loadCalendars()
+        if (_state.value.calendars.isEmpty() && backend.canRead(app)) loadCalendars()
         checkConflicts()
         // A new event starts with its title box open, so the keys can type straight away.
         if (draft.eventId == null && draft.title.isEmpty()) startText(CalendarTextField.TITLE)
@@ -804,13 +921,14 @@ internal class CalendarController(
     private fun checkConflicts() {
         conflictJob?.cancel()
         val d = _state.value.draft
-        if (d == null || d.allDay || !DeviceCalendar.canRead(app) || d.endsBeforeStart) {
+        val source = backend
+        if (d == null || d.allDay || !source.canRead(app) || d.endsBeforeStart) {
             _state.update { it.copy(conflicts = emptyList()) }
             return
         }
         conflictJob = scope.launch {
             delay(CONFLICT_DEBOUNCE_MS)
-            val found = withContext(Dispatchers.IO) { DeviceCalendar.eventsBetween(app, d.startMillis, d.endMillis) }
+            val found = withContext(Dispatchers.IO) { source.eventsBetween(app, d.startMillis, d.endMillis) }
                 .filter { e ->
                     !e.allDay && e.begin < d.endMillis && e.end > d.startMillis &&
                         e.id != d.eventId && e.id != _state.value.series?.masterId
@@ -831,12 +949,16 @@ internal class CalendarController(
             if (openDraftInApp(d)) _state.update { it.copy(view = CalendarView.MONTH, draft = null, draftBase = null) }
             return
         }
-        if (!DeviceCalendar.canWrite(app)) {
+        if (!backend.canWrite(app)) {
+            if (backend.id != CalendarBackend.DEVICE) {
+                _state.update { it.copy(error = CalendarError.NO_ACCESS) }
+                return
+            }
             pending = Pending.Save
             launch(trampoline(com.wasimaster.wmkeyboard.app.CalendarWritePermissionActivity::class.java))
             return
         }
-        val calendars = _state.value.calendars.ifEmpty { DeviceCalendar.writableCalendars(app) }
+        val calendars = _state.value.calendars.ifEmpty { backend.calendars(app) }
         val calendarId = d.calendarId.takeIf { id -> calendars.any { it.id == id } } ?: defaultCalendar(calendars)?.id
         if (calendarId == null) {
             _state.update { it.copy(error = CalendarError.NO_CALENDAR, calendars = calendars) }
@@ -861,7 +983,7 @@ internal class CalendarController(
      * asks which occurrences first and the move can be undone.
      */
     private fun moveEvent(event: DeviceCalendarEvent, minutes: Int) {
-        if (minutes == 0 || event.allDay || !event.canModify) return
+        if (minutes == 0 || event.allDay || !event.canModify || !backend.editsInPlace) return
         if (!DeviceCalendar.canWrite(app)) {
             pending = Pending.Move(event, minutes)
             launch(trampoline(com.wasimaster.wmkeyboard.app.CalendarWritePermissionActivity::class.java))
@@ -890,11 +1012,16 @@ internal class CalendarController(
         val series = _state.value.series
         val base = _state.value.draftBase
         _state.update { it.copy(busy = true) }
+        val source = backend
         scope.launch {
             val (result, undoOps) = withContext(Dispatchers.IO) {
-                val ops = if (d.eventId == null) {
-                    EventWrites.create(d)
-                } else {
+                if (d.eventId == null) {
+                    // A new event goes to the backend in use; only the phone's can be taken back here.
+                    val id = source.save(app, d)
+                    val undo = if (source.id == CalendarBackend.DEVICE) id?.let { CalendarUndo(CalendarUndo.Kind.ADDED, listOf(CalendarOp.Delete(it))) } else null
+                    return@withContext CalendarWriteResult(id != null, id) to undo
+                }
+                val ops = run {
                     val s = editScope ?: EditScope.ALL
                     val before = if (s == EditScope.FOLLOWING && series != null && RRule.count(series.rule) != null) {
                         DeviceCalendarWrite.occurrencesBefore(app, series.masterId, series.masterStart, series.originalInstanceTime)
@@ -1025,6 +1152,12 @@ internal class CalendarController(
     // ---- Out of the keyboard ---------------------------------------------
 
     private fun openInApp(event: StoredEvent) {
+        if (!backend.editsInPlace) {
+            // WM Calendar's ids are its own: it opens on its own screen, where the event is changed.
+            val intent = app.packageManager.getLaunchIntentForPackage(WmCalendarLink.APP_PACKAGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (intent == null || runCatching { app.startActivity(intent) }.isFailure) _state.update { it.copy(error = CalendarError.NO_APP) }
+            return
+        }
         val intent = Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id))
             .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, event.instanceBegin)
             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.instanceEnd)
@@ -1051,7 +1184,25 @@ internal class CalendarController(
         return ok
     }
 
-    /** A published invitation's page, or Pretix's page for what it still needs, in the browser. */
+    /**
+     * "29 Nov, 1987: what happened (Wikipedia, link)". The link is the page
+     * the words are from: they are CC BY-SA, so it goes wherever they go.
+     */
+    private fun insertOnThisDay(event: OnThisDayEvent) {
+        val shown = _state.value.onThisDay ?: return
+        val source = shown.found?.sourceUrl ?: return
+        insertText(
+            app.getString(
+                R.string.ime_calendar_otd_insert,
+                CalendarText.dayMonth(shown.date),
+                CalendarText.pastYear(app, event.year),
+                event.text,
+                source,
+            ),
+        )
+    }
+
+    /** A published invitation's page, or Pretix's page for what it still needs, or an "On this day" page, in the browser. */
     private fun openLink(url: String) {
         launch(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
@@ -1089,9 +1240,37 @@ internal class CalendarController(
     // ---- Helpers -------------------------------------------------------
 
     private fun defaultCalendar(list: List<DeviceCalendarInfo>): DeviceCalendarInfo? {
+        // The setting names one of the phone's calendars; WM Calendar puts its own default first.
+        if (backend.id != CalendarBackend.DEVICE) return list.firstOrNull { it.primary } ?: list.firstOrNull()
         val wanted = settings().defaultCalendarId
         return list.firstOrNull { it.id == wanted } ?: list.firstOrNull()
     }
+
+    /** An event of a backend the keyboard does not change in place, as the detail sheet shows it. */
+    private fun readOnly(event: DeviceCalendarEvent): StoredEvent = StoredEvent(
+        id = event.id,
+        calendarId = event.calendarId,
+        calendarName = _state.value.calendars.firstOrNull { it.id == event.calendarId }?.name.orEmpty(),
+        color = event.color,
+        title = event.title,
+        location = event.location.orEmpty(),
+        notes = "",
+        dtStart = event.begin,
+        dtEnd = event.end,
+        duration = null,
+        rrule = null,
+        allDay = event.allDay,
+        timezone = if (event.allDay) "UTC" else TimeZone.getDefault().id,
+        availability = Availability.BUSY,
+        originalId = null,
+        originalInstanceTime = null,
+        reminders = emptyList(),
+        guests = emptyList(),
+        ownerAccount = "",
+        canModify = false,
+        instanceBegin = event.begin,
+        instanceEnd = event.end,
+    )
 
     private fun localMidnight(date: EventDate): Long = EventTimes.millis(date, 0, TimeZone.getDefault())
 

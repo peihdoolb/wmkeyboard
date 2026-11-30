@@ -3,7 +3,7 @@
   "version": 1,
   "layout": {
     "id": "asset_gb_ur_urdu_pakistan",
-    "name": "Urdu (Gboard)",
+    "name": "Urdu Pakistan (Gboard)",
     "langId": "ur",
     "ruleSets": [
       "arabic_hamza"
@@ -647,10 +647,12 @@
               "width": 1.5
             },
             {
-              "label": ",",
+              "label": "<",
+              "output": ">",
               "longPress": [
-                "!",
-                "?"
+                "≥",
+                "»",
+                "›"
               ],
               "role": "Comma"
             },
@@ -668,14 +670,12 @@
               "width": 4
             },
             {
-              "label": ".",
+              "label": ">",
+              "output": "<",
               "longPress": [
-                "…",
-                ",",
-                "?",
-                "!",
-                ":",
-                ";"
+                "≤",
+                "«",
+                "‹"
               ],
               "role": "Period"
             },

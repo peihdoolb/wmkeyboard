@@ -2,6 +2,7 @@ package com.wasimaster.wmkeyboard.app
 
 import com.wasimaster.wmkeyboard.core.settings.BarRow
 import com.wasimaster.wmkeyboard.core.settings.DefaultBarOrder
+import com.wasimaster.wmkeyboard.core.settings.DynamicStickerSettings
 import com.wasimaster.wmkeyboard.core.settings.GifSettings
 import com.wasimaster.wmkeyboard.core.settings.KeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.RecentWordPlacement
@@ -60,6 +61,14 @@ class BarRowListTest {
     fun `sticker row is listed only while stickers are offered as you type`() {
         val on = KeyboardSettings()
         assertEquals(BarRow.STICKERS, barRowsListed(DefaultBarOrder, on).first())
+        // Dynamic stickers in the row keep it listed on their own.
+        val dynamicOnly = KeyboardSettings(gif = GifSettings(stickerSuggest = false, dynamic = DynamicStickerSettings(enabled = true)))
+        assertEquals(true, BarRow.STICKERS in barRowsListed(DefaultBarOrder, dynamicOnly))
+        val panelOnly = KeyboardSettings(
+            gif = GifSettings(stickerSuggest = false, dynamic = DynamicStickerSettings(enabled = true, inTray = false)),
+        )
+        assertEquals(false, BarRow.STICKERS in barRowsListed(DefaultBarOrder, panelOnly))
+        // They are off by default, so turning the user's own stickers off is enough.
         val off = KeyboardSettings(gif = GifSettings(stickerSuggest = false))
         val listed = barRowsListed(DefaultBarOrder, off)
         assertEquals(false, BarRow.STICKERS in listed)

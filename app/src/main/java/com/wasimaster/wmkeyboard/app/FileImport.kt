@@ -1,5 +1,6 @@
 package com.wasimaster.wmkeyboard.app
 
+import com.wasimaster.wmkeyboard.core.vocab.VocabImportLanguage
 import com.wasimaster.wmkeyboard.core.vocab.VocabPacks
 import com.wasimaster.wmkeyboard.core.vocab.VocabPackFile
 import com.wasimaster.wmkeyboard.core.vocab.VocabPack
@@ -224,6 +225,8 @@ object WMFileTypes {
         ConfigBackup.FILE_EXTENSION,
         ConfigBackup.ENCRYPTED_FILE_EXTENSION,
         StickerPackFile.FILE_EXTENSION,
+        // A pack of dynamic sticker templates (Lottie documents with their rules), the builder's export.
+        com.wasimaster.wmkeyboard.core.stickers.dynamic.DynPackFile.FILE_EXTENSION,
         IconPackFile.FILE_EXTENSION,
         SnippetFile.FILE_EXTENSION,
         PluginFile.FILE_EXTENSION,
@@ -404,6 +407,16 @@ object WMFileTypes {
         data object Icons : Opened
 
         /**
+         * A zip of theme files, as Export selected writes it: no manifest, a
+         * `.wmtheme.json` per theme. Read again from the uri on import, a
+         * theme at a time ([ThemeBundles]).
+         */
+        data object ThemeBundle : Opened
+
+        /** A pack of dynamic sticker templates, `.wmdynstickers`: its manifest's tag says so. */
+        data object DynamicStickers : Opened
+
+        /**
          * A WhatsApp sticker pack, the `.wastickers` the sticker-maker apps
          * export. Carries what the dialog needs to say — the title, the
          * author and the count — and nothing else: the importer re-opens
@@ -531,8 +544,11 @@ object WMFileTypes {
         /** An emoji keyword pack, in its TSV shape or the data repository's JSON. */
         data object EmojiKeywords : Opened
 
-        /** An Anki deck or collection (`.apkg`, `.colpkg`), for the vocabulary tool. */
-        data object AnkiDeck : Opened
+        /**
+         * An Anki deck or collection (`.apkg`, `.colpkg`), for the vocabulary
+         * tool. Already read, for the language it may state.
+         */
+        data class AnkiDeck(val read: VocabPacks.ReadResult?) : Opened
 
         /**
          * A word language model (`.wmlm`) that is not one of the catalogue's
@@ -997,6 +1013,12 @@ object WMFileTypes {
      * because a ZIP of pictures with no such file is any ZIP of pictures.
      */
     private fun identifyManifestless(context: android.content.Context, uri: Uri, names: List<String>): Opened {
+        // A zip of theme files: Export selected writes a theme file first, and
+        // nothing but theme files. Opened from a file manager it was nobody's
+        // (Telegram 13613), though the theme screen's import took it.
+        if (names.firstOrNull()?.endsWith(".${ThemeCodec.FILE_EXTENSION}", ignoreCase = true) == true) {
+            return Opened.ThemeBundle
+        }
         // A FUTO theme: no manifest, only its settings file beside the
         // pictures. `theme.txt` is a common name, so the read has to find
         // FUTO's colours before the file counts as one.
@@ -1028,7 +1050,15 @@ object WMFileTypes {
         // a language pack is enough, since the import reports on every file.
         OfflineImport.kindOfArchive(names)?.let { return Opened.OfflineFiles(it) }
         // An Anki deck, by the collection every export carries.
-        if (names.any { it.substringAfterLast('/').startsWith("collection.anki2") }) return Opened.AnkiDeck
+        if (names.any { it.substringAfterLast('/').startsWith("collection.anki2") }) {
+            return Opened.AnkiDeck(
+                runCatching {
+                    context.contentResolver.requireInputStream(uri).use {
+                        VocabPacks.read(context.filesDir, displayName(context, uri), it)
+                    }
+                }.getOrNull(),
+            )
+        }
         // Dictionaries for suggestions: AOSP's compiled ones, or a Hunspell pair
         // as LibreOffice and Firefox package them.
         val lower = names.map { it.lowercase() }
@@ -1063,6 +1093,7 @@ object WMFileTypes {
      */
     internal fun archiveKindFor(manifest: String): Opened = when {
         manifest.contains("\"${IconPackFile.FORMAT}\"") -> Opened.Icons
+        manifest.contains("\"${com.wasimaster.wmkeyboard.core.stickers.dynamic.DynPackFile.FORMAT}\"") -> Opened.DynamicStickers
         manifest.contains("\"${StickerPackFile.FORMAT}\"") -> Opened.Stickers
         manifest.contains("\"${PluginFile.FORMAT}\"") -> Opened.Plugin
         SoundPackFile.recognises(manifest) -> Opened.SoundPack
@@ -2019,6 +2050,31 @@ private fun guessFileLanguage(locale: String?): String {
 }
 
 /**
+ * [offer] with what saves [read] as a vocabulary pack, after the language
+ * step when its language is a question, as on the packs screen (#1594).
+ */
+private fun vocabProposal(
+    context: android.content.Context,
+    read: VocabPacks.ReadResult.Read,
+    offer: ImportProposal,
+): ImportProposal {
+    val plan = VocabImportLanguage.plan(listOf(vocabImportItem(read)))
+    val save: suspend (String) -> String = { chosen ->
+        val result = withContext(Dispatchers.IO) {
+            runCatching { VocabPacks.save(context.filesDir, plan.languageOf(0, chosen), read) }.getOrNull()
+        }
+        when (result) {
+            is VocabPacks.ImportResult.Imported -> context.resources.getQuantityString(
+                R.plurals.import_vocab_done, result.wordCount, result.wordCount,
+            )
+            else -> context.getString(R.string.import_vocab_error)
+        }
+    }
+    val start = plan.start ?: return offer.copy(apply = { save(VocabImportLanguage.DEFAULT) })
+    return offer.copy(language = start, applyWithLanguage = save)
+}
+
+/**
  * Turns a read file into what the dialog should say and do. Every branch mirrors
  * the equivalent in-app import so an opened file and a picked file behave the
  * same — including reading first and asking before anything is written.
@@ -2030,7 +2086,19 @@ private fun rememberProposal(
     context: android.content.Context,
     uri: Uri,
     onImported: () -> Unit,
-): ImportProposal = remember(state) {
+): ImportProposal = remember(state) { proposalFor(state, repository, context, uri, onImported) }
+
+/**
+ * The proposal itself, outside composition: the dialog remembers it, and the
+ * keyboard's file preview words a file with it ([describeForKeyboard]).
+ */
+private fun proposalFor(
+    state: WMFileTypes.Opened,
+    repository: SettingsRepository,
+    context: android.content.Context,
+    uri: Uri,
+    onImported: () -> Unit,
+): ImportProposal = run {
     when (state) {
         is WMFileTypes.Opened.Theme -> {
             val themeName = state.theme.name
@@ -2321,25 +2389,20 @@ private fun rememberProposal(
             },
         )
 
-        WMFileTypes.Opened.AnkiDeck -> ImportProposal(
-            titleRes = R.string.import_anki_title,
-            body = context.getString(R.string.import_anki_body),
-            apply = {
-                val result = withContext(Dispatchers.IO) {
-                    runCatching {
-                        context.contentResolver.requireInputStream(uri).use {
-                            VocabPacks.import(context.filesDir, "en", WMFileTypes.displayName(context, uri), it)
-                        }
-                    }.getOrNull()
-                }
-                when (result) {
-                    is VocabPacks.ImportResult.Imported -> context.resources.getQuantityString(
-                        R.plurals.import_vocab_done, result.wordCount, result.wordCount,
-                    )
-                    else -> context.getString(R.string.import_vocab_error)
-                }
-            },
-        )
+        is WMFileTypes.Opened.AnkiDeck -> when (val read = state.read) {
+            is VocabPacks.ReadResult.Read -> vocabProposal(
+                context,
+                read,
+                ImportProposal(
+                    titleRes = R.string.import_anki_title,
+                    body = context.getString(R.string.import_anki_body),
+                ),
+            )
+            else -> ImportProposal(
+                titleRes = R.string.import_anki_title,
+                body = context.getString(R.string.import_vocab_error),
+            )
+        }
 
         is WMFileTypes.Opened.LanguageModel -> ImportProposal(
             titleRes = R.string.import_name_title,
@@ -2523,31 +2586,17 @@ private fun rememberProposal(
             },
         )
 
-        is WMFileTypes.Opened.Vocabulary -> ImportProposal(
-            titlePluralRes = R.plurals.import_vocab_title,
-            titleQuantity = state.pack.words.size,
-            body = context.getString(R.string.import_vocab_body, state.pack.meta.name.ifBlank { WMFileTypes.displayName(context, uri) }),
-            apply = {
-                // The stream is re-opened rather than the parsed pack re-encoded,
-                // so the file lands byte for byte as it was shared.
-                val result = withContext(Dispatchers.IO) {
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        VocabPacks.import(
-                            context.filesDir,
-                            state.pack.meta.langId.ifBlank { "en" },
-                            WMFileTypes.displayName(context, uri),
-                            stream,
-                        )
-                    }
-                }
-                when (result) {
-                    is VocabPacks.ImportResult.Imported -> context.resources.getQuantityString(
-                        R.plurals.import_vocab_done, result.wordCount, result.wordCount,
-                    )
-                    else -> context.getString(R.string.import_vocab_error)
-                }
-            },
-        )
+        is WMFileTypes.Opened.Vocabulary -> WMFileTypes.displayName(context, uri).let { name ->
+            vocabProposal(
+                context,
+                VocabPacks.ReadResult.Read(state.pack, name, packFile = true, stated = setOf(state.pack.meta.langId)),
+                ImportProposal(
+                    titlePluralRes = R.plurals.import_vocab_title,
+                    titleQuantity = state.pack.words.size,
+                    body = context.getString(R.string.import_vocab_body, state.pack.meta.name.ifBlank { name }),
+                ),
+            )
+        }
 
         // Drawn by [StickerFileImport] before a proposal is asked for (see
         // [ImportFileDialog]); a sticker pack is a page to pick from, not one
@@ -2555,6 +2604,41 @@ private fun rememberProposal(
         WMFileTypes.Opened.Stickers, is WMFileTypes.Opened.WhatsAppStickers -> ImportProposal(
             titleRes = R.string.import_stickers_title,
             body = context.getString(R.string.import_stickers_body),
+        )
+
+        WMFileTypes.Opened.DynamicStickers -> ImportProposal(
+            titleRes = R.string.import_dynstickers_title,
+            body = context.getString(R.string.import_dynstickers_body),
+            apply = {
+                val store = com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.get(context)
+                val name = WMFileTypes.displayName(context, uri).substringBeforeLast('.')
+                val result = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.requireInputStream(uri).use {
+                            store.importArchive(it, com.wasimaster.wmkeyboard.core.stickers.dynamic.PackSource.USER, name)
+                        }
+                    }.getOrDefault(com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.ImportResult.Failed)
+                }
+                dynImportMessage(context, result)
+            },
+        )
+
+        WMFileTypes.Opened.ThemeBundle -> ImportProposal(
+            titleRes = R.string.import_theme_bundle_title,
+            body = context.getString(R.string.import_theme_bundle_body),
+            apply = {
+                val read = withContext(Dispatchers.IO) {
+                    ThemeBundles.read(context, uri, "custom_${System.currentTimeMillis()}")
+                }
+                if (read.isEmpty()) {
+                    context.getString(R.string.theme_import_wrong_file_error)
+                } else {
+                    // One write for the whole zip, as the theme screen's import
+                    // does; none of them is switched to.
+                    repository.replaceCustomThemes(emptyList(), read)
+                    context.resources.getQuantityString(R.plurals.pick_import_summary, read.size, read.size)
+                }
+            },
         )
 
         WMFileTypes.Opened.Icons -> ImportProposal(
@@ -3324,3 +3408,67 @@ private fun configProposal(
         }
     },
 )
+
+/**
+ * What the Files tool's preview shows for a file this app imports: the
+ * dialog's own heading, wording, notes and picture of the contents, read the
+ * way opening the file from a file manager reads it. Null for anything the
+ * dialog would only open in the editor, turn down, or (a recording) offer as
+ * a key sound. Blocking; the keyboard calls it off the main thread.
+ */
+internal fun describeForKeyboard(
+    context: android.content.Context,
+    uri: Uri,
+    name: String,
+): com.wasimaster.wmkeyboard.ime.files.ImportableFiles.Found? {
+    val state = WMFileTypes.identify(context, uri, name)
+    when (state) {
+        WMFileTypes.Opened.Text,
+        WMFileTypes.Opened.Unrecognized,
+        WMFileTypes.Opened.Unreadable,
+        WMFileTypes.Opened.KeySound,
+        WMFileTypes.Opened.ClinkProtected,
+        -> return null
+        else -> Unit
+    }
+    // Another keyboard's backup is a list to tick in a dialog of its own, so
+    // its placeholder proposal says nothing: the keyboard and what is in it.
+    if (state is WMFileTypes.Opened.ForeignBackupFile) {
+        val backup = state.backup
+        val parts = listOf(
+            R.string.foreign_backup_section_layouts to backup.layouts.size,
+            R.string.foreign_backup_section_themes to backup.themes.size,
+            R.string.foreign_backup_section_languages to backup.languages.size,
+            R.string.foreign_backup_section_words to backup.dictionaries.size + backup.personalWords.size,
+            R.string.foreign_backup_section_settings to backup.settings.size,
+        ).filter { it.second > 0 }.map { (res, n) -> "${context.getString(res)}: $n" }
+        return com.wasimaster.wmkeyboard.ime.files.ImportableFiles.Found(
+            title = context.getString(R.string.foreign_backup_title, keyboardName(context, backup.keyboard)),
+            body = context.getString(R.string.foreign_backup_intro),
+            notes = parts,
+            visual = null,
+        )
+    }
+    // Only the wording is used: the work in it runs in the import dialog,
+    // which reads the file again when Import opens it.
+    val proposal = proposalFor(state, SettingsRepository(context.applicationContext), context, uri) {}
+    // Sticker packs and the download screens' files open dialogs of their
+    // own, so their proposals carry no work; any other proposal without
+    // work is a file that would only be turned down.
+    val ownDialog = state == WMFileTypes.Opened.Stickers || state is WMFileTypes.Opened.WhatsAppStickers ||
+        state is WMFileTypes.Opened.OfflineFiles
+    if (!proposal.actionable && !ownDialog) return null
+    val title = when {
+        proposal.titlePluralRes != 0 ->
+            context.resources.getQuantityString(proposal.titlePluralRes, proposal.titleQuantity, proposal.titleQuantity)
+        proposal.titleArg != null -> context.getString(proposal.titleRes, proposal.titleArg)
+        else -> context.getString(proposal.titleRes)
+    }
+    return com.wasimaster.wmkeyboard.ime.files.ImportableFiles.Found(
+        title = title,
+        body = proposal.body,
+        notes = proposal.repairs,
+        visual = { ImportFilePreview(state, uri) },
+    )
+}
+

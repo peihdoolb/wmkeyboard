@@ -144,6 +144,7 @@
     <!-- Data saver held an AI request back. Retry is the panel's own action, and it means yes. -->
     <string name="ime_ai_error_metered_ask">Data saver is on. Retry to send this over mobile data.</string>
     <string name="ime_ai_error_metered_blocked">AI is turned off while you are on mobile data. You can change this in Settings, under Data saver.</string>
+    <string name="ime_voice_gemini_needs_key">Gemini voice typing needs a Gemini API key. Add one to its row on the voice list, or to Gemini on the AI list.</string>
     <string name="ime_voice_server_metered_ask">Data saver is on. Press the microphone again to send your voice over mobile data.</string>
     <string name="ime_voice_server_metered_blocked">The transcription server is turned off while you are on mobile data. You can change this in Settings, under Data saver.</string>
     <string name="ime_ai_error_only_reasoning">The model used the whole response to reason. Try again, or turn on “Show reasoning” in the settings.</string>
@@ -166,6 +167,11 @@
     <!-- Handwriting on the keys, from the keyboard service. -->
     <string name="ime_service_handwriting_need_model_toast">Download a handwriting model to write on the keyboard. The download is in Settings, under Handwriting.</string>
     <string name="ime_service_handwriting_download_error">The download did not work. Check your connection and try again.</string>
+    <!-- The model is on the phone, but the recogniser failed to read the ink (it did not start, or a library would not load). -->
+    <string name="ime_service_handwriting_recognize_error">The handwriting recogniser did not start on this phone. Try again.</string>
+
+    <!-- Said once per layout, when a layout that keeps its own bottom row (a Japanese flick pad, a row edited in the layout editor) first shows its 🌐 key as the emoji key. %1$s is the layout's name. The quoted setting is "Emoji key instead of 🌐" under Layout & size > Bottom row keys. -->
+    <string name="ime_service_globe_opens_emoji_toast">On %1$s, the 🌐 key now opens emoji, as on your other layouts. To keep the 🌐 key, turn off “Emoji key instead of 🌐” in Layout &amp; size › Bottom row keys.</string>
 
     <!-- Toolbar switches: what the keyboard says after a tap. -->
     <string name="ime_service_incognito_field_toast">This field is always incognito</string>
@@ -289,6 +295,23 @@
     <string name="ime_ai_button_label">Ask AI about this screen</string>
     <string name="ime_floating_menu_label">Quick menu</string>
     <string name="ime_floating_lookup_label">Look up a word</string>
+    <string name="ime_floating_translate_screen_label">Translate the screen</string>
+    <!-- Translate the screen (#1592): the bar over the app, and the translations over its text. -->
+    <string name="ime_screen_translate_reading">Reading the screen…</string>
+    <string name="ime_screen_translate_working">Translating…</string>
+    <string name="ime_screen_translate_nothing">There is no text here that the keyboard can read. Games, pictures, video and apps that hide their text cannot be translated.</string>
+    <!-- %1$s is the language the Translate tool translates into. -->
+    <string name="ime_screen_translate_same">There is nothing here to translate into %1$s</string>
+    <string name="ime_screen_translate_partly">Some of the text was not translated</string>
+    <string name="ime_screen_translate_models">The translator on this phone needs a download for this text. Open the Translate settings to get it.</string>
+    <string name="ime_screen_translate_settings">Open the Translate settings</string>
+    <string name="ime_screen_translate_original">Show the original</string>
+    <string name="ime_screen_translate_show">Show the translation</string>
+    <string name="ime_screen_translate_copy">Copy the translation</string>
+    <!-- What a tap, and a press and hold, on one translation do, for a screen reader. -->
+    <string name="ime_screen_translate_whole">Show all of it</string>
+    <string name="ime_screen_translate_with_original">Show it with the original</string>
+    <string name="ime_screen_translate_unavailable">This version of WM Keyboard cannot read the screen</string>
     <string name="ime_floating_write_clip_label">Write a clip</string>
     <string name="ime_floating_pick_hint">Tap a word to look it up</string>
     <string name="ime_floating_pick_nothing">There is no text there to look up</string>

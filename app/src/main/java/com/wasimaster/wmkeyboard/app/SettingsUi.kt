@@ -2,6 +2,7 @@ package com.wasimaster.wmkeyboard.app
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import com.wasimaster.wmkeyboard.core.settings.TopBarButton
 import com.wasimaster.wmkeyboard.app.share.ShareSheetRoute
 import android.os.Build
 import android.view.HapticFeedbackConstants
@@ -132,6 +133,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -427,6 +429,7 @@ internal val SettingsRouteColors: Map<String, Color> = mapOf(
     "emoji" to Color(0xFFFFB300),
     "emoji/panel" to Color(0xFFFFB300),
     "emoji/mixes" to Color(0xFFFFCA28),
+    "dynamic_stickers" to Color(0xFFBA68C8),
     "voice" to Color(0xFF7E57C2),
     "clipboard" to Color(0xFF42A5F5),
     "clipboard/history" to Color(0xFF42A5F5),
@@ -436,6 +439,8 @@ internal val SettingsRouteColors: Map<String, Color> = mapOf(
     // from are the same feature.
     "expander" to Color(0xFF26A69A),
     "tools" to Color(0xFFFF7043),
+    APP_SHORTCUTS_ROUTE to Color(0xFFFF7043),
+    CustomButtons.ROUTE to Color(0xFFFF7043),
     "sticker_packs" to Color(0xFFF06292),
     "vocab/packs" to Color(0xFF8E24AA),
     "vocab/lists" to Color(0xFF8E24AA),
@@ -482,6 +487,7 @@ internal val SettingsRouteColors: Map<String, Color> = mapOf(
     "backup/history" to Color(0xFF78909C),
     "backup/contents" to Color(0xFF78909C),
     "about" to Color(0xFF90A4AE),
+    "about/top_bar" to Color(0xFF90A4AE),
     "licenses" to Color(0xFF90A4AE),
     "supporters" to Color(0xFFFFB300),
     // Behind the version row's seven taps, so it keeps About's grey.
@@ -503,6 +509,7 @@ internal val SettingsRouteColors: Map<String, Color> = mapOf(
     // A child of Clipboard, so it keeps the parent's blue.
     "phoneformats" to Color(0xFF42A5F5),
     "cliprules" to Color(0xFF42A5F5),
+    "clipdetects" to Color(0xFF42A5F5),
     "hwshortcuts" to Color(0xFF5C6BC0),
     "emojikeywords" to Color(0xFFFFB300),
     // A child of the emoji panel, so it keeps the emoji amber. The
@@ -523,6 +530,8 @@ internal val SettingsRouteColors: Map<String, Color> = mapOf(
     // Children of the Send files tool, so they keep that tool's teal.
     "send/instances" to Color(0xFF26A69A),
     "send/history" to Color(0xFF26A69A),
+    // The Files tool's amber, as above.
+    "files/servers" to Color(0xFFFFA000),
 )
 
 /** The accent for a route with no colour of its own. */
@@ -636,7 +645,7 @@ internal class AdvancedFolds(
             return
         }
         val others = settings.value.appUi.advancedOpen.filter {
-            it != id && it in onScreen && it.startsWith("$route/") && !it.endsWith(MORE_FOLD_SUFFIX)
+            it != id && it in onScreen && it.startsWith("$route/") && !it.endsWith(MORE_FOLD_SUFFIX) && !it.endsWith(CLOSED_FOLD_SUFFIX)
         }
         val close = others.sortedBy { used[it] ?: 0L }.take((others.size - (limit - 1)).coerceAtLeast(0))
         if (close.isEmpty()) toggle(id, true) else openClosing(id, close)
@@ -645,6 +654,9 @@ internal class AdvancedFolds(
     companion object {
         /** What ends the id of a group's "more settings" fold. */
         const val MORE_FOLD_SUFFIX = "#more"
+
+        /** What ends the stored id of a fold that is open by default and was closed. */
+        const val CLOSED_FOLD_SUFFIX = "#closed"
     }
 }
 
@@ -1141,6 +1153,14 @@ internal val LocalScreenReveal = compositionLocalOf<ScreenReveal?> { null }
  * user's own drag from the page moving under it; null anywhere else.
  */
 internal val LocalScreenScroll = compositionLocalOf<ScrollState?> { null }
+
+/** Where [WmScreen]'s page is, inside its scroll: what a place in the page is measured from. */
+internal class ScreenPagePlace {
+    var at: LayoutCoordinates? = null
+}
+
+/** [WmScreen]'s [ScreenPagePlace], beside [LocalScreenScroll]; null anywhere else. */
+internal val LocalScreenPagePlace = compositionLocalOf<ScreenPagePlace?> { null }
 
 /**
  * Whether a group of [rowCount] rows should compose yet. True everywhere
@@ -1697,6 +1717,14 @@ internal class SettingsSnackbar(
                 duration = SnackbarDuration.Short,
             )
             if (result == SnackbarResult.ActionPerformed) onUndo()
+        }
+    }
+
+    /** Says [message] with nothing to press, replacing whatever the bar was saying. */
+    fun say(message: String) {
+        scope.launch {
+            host.currentSnackbarData?.dismiss()
+            host.showSnackbar(message = message, duration = SnackbarDuration.Short)
         }
     }
 }
@@ -2602,6 +2630,9 @@ internal fun WmCollapsingTopBar(
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val density = LocalDensity.current
+    // The quick buttons the user put in the bar (#1579), past the search
+    // button the furniture width already counts.
+    val topBarExtraWidth = topBarExtraWidth(route)
     val collapsedPx = with(density) { CollapsedBarHeight.toPx() }
     // A subtitle that stays through the collapse has to fit the strip, so it
     // is one line whatever the caller asked for.
@@ -2782,7 +2813,7 @@ internal fun WmCollapsingTopBar(
         // measured before the shrink, hence the divide.
         val titleMax = minOf(
             barWidth - startXDp - TitleInset,
-            (barWidth - CollapsedFurnitureWidth - if (keepIcon) barIconLane else 0.dp) /
+            (barWidth - CollapsedFurnitureWidth - topBarExtraWidth - if (keepIcon) barIconLane else 0.dp) /
                 collapsedScale,
         ).coerceAtLeast(0.dp)
         Box(
@@ -2943,6 +2974,7 @@ internal fun WmScreen(
                 }
             }
         }
+        val pageReached = remember { BooleanArray(1) }
         val settled = rememberScreenSettled()
         LaunchedEffect(settled) {
             if (!settled) return@LaunchedEffect
@@ -2955,14 +2987,20 @@ internal fun WmScreen(
                 reveal.wave++
             }
         }
-        CompositionLocalProvider(LocalScreenReveal provides reveal, LocalScreenScroll provides scrollState) {
+        val pagePlace = remember { ScreenPagePlace() }
+        CompositionLocalProvider(
+            LocalScreenReveal provides reveal,
+            LocalScreenScroll provides scrollState,
+            LocalScreenPagePlace provides pagePlace,
+        ) {
             Column(
                 modifier = Modifier
                     .padding(padding)
                     .fillMaxSize()
                     .nestedScroll(scrollLock)
                     .verticalScroll(scrollState)
-                    .holdScrolledPlace(scrollState),
+                    .holdScrolledPlace(scrollState, pageReached)
+                    .onPlaced { pagePlace.at = it },
                 verticalArrangement = Arrangement.Top,
             ) {
                 // The same air under the bar whatever comes first. A group
@@ -3004,11 +3042,37 @@ internal fun WmScreen(
  * they are and the room the row left stays as empty space below, which goes
  * as soon as the reader scrolls up past it. Read in layout only, so a scroll
  * costs this node a relayout and recomposes nothing.
+ *
+ * [reached] is set once the content has come down to the place held; see
+ * [heldPageHeight]. A plain box: only this layout reads it.
  */
-private fun Modifier.holdScrolledPlace(scroll: ScrollState): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val floor = scroll.value + scroll.viewportSize
-    layout(placeable.width, maxOf(placeable.height, floor)) { placeable.place(0, 0) }
+private fun Modifier.holdScrolledPlace(scroll: ScrollState, reached: BooleanArray): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val viewport = scroll.viewportSize
+        if (viewport > 0 && placeable.height >= scroll.value + viewport) reached[0] = true
+        layout(placeable.width, heldPageHeight(placeable.height, scroll.value, viewport, reached[0])) {
+            placeable.place(0, 0)
+        }
+    }
+
+/**
+ * How tall a page [content] pixels long is drawn while it is scrolled
+ * [scrolled] pixels down a window of [viewport]: long enough to stay where
+ * the reader is, with at most half a window of empty space under the rows.
+ *
+ * Without that limit a page that lost most of its rows at once (the ones the
+ * settings depth hides, when what had drawn them ended) kept its place far
+ * below its last row and stood there empty, which reads as a crash (#1608).
+ *
+ * The limit waits until the content has [reached] the place once. A page
+ * coming back off the back stack restores its offset before a list read from
+ * storage has filled in, and cutting the hold there would lose the place.
+ */
+internal fun heldPageHeight(content: Int, scrolled: Int, viewport: Int, reached: Boolean): Int {
+    val held = scrolled + viewport
+    val most = if (reached) content + viewport / 2 else Int.MAX_VALUE
+    return maxOf(content, minOf(held, most))
 }
 
 /** Height a scrolling body leaves free under a floating action button. */
@@ -3217,7 +3281,10 @@ private fun WmScreenFrame(
                                 actions = {
                                     // Ahead of the screen's own, so an overflow
                                     // menu keeps the bar's last place (#898).
-                                    SettingsSearchButton(route)
+                                    // The user's quick buttons first (#1579),
+                                    // then search, if they kept it.
+                                    TopBarQuickButtons(route)
+                                    if (TopBarButton.SEARCH in LocalTopBarButtons.current) SettingsSearchButton(route)
                                     FavouritesButton(crumbTitle ?: title)
                                     // Shows only once this visit changed something (#1242).
                                     PageUndoButton()
@@ -3257,10 +3324,15 @@ private fun WmScreenFrame(
                 floatingActionButton = {
                     // The new settings bar floats over the foot of the window,
                     // where the buttons sit: they ride up above it while it is
-                    // there (#1348). Its height counts the navigation bar and
-                    // its own margin, which the buttons' place already has.
+                    // there (#1348). Its height counts its own margin, and the
+                    // navigation bar unless it stands on a docked foot (#1618);
+                    // the buttons' place already has both.
                     val barDp = with(LocalDensity.current) { NewSettings.barHeight.toDp() }
-                    val navDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val navDp = if (NewSettings.footHeight > 0) {
+                        0.dp
+                    } else {
+                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    }
                     val lift by animateDpAsState(
                         if (NewSettings.barHeight > 0) (barDp - navDp - NEW_SETTINGS_FAB_MARGIN).coerceAtLeast(0.dp) else 0.dp,
                         label = "fabLift",
@@ -3292,7 +3364,13 @@ private fun WmScreenFrame(
                 },
                 snackbarHost = { SnackbarHost(snackbarHost) },
                 bottomBar = {
-                    if (preview != null && preview.open) KeyboardPreviewBar(preview) else slots.dock?.invoke()
+                    // Only around something: to the Scaffold an empty box is a
+                    // bottom bar, and the page would lose its system bar padding.
+                    if (preview != null && preview.open) {
+                        ScreenFoot { KeyboardPreviewBar(preview) }
+                    } else {
+                        slots.dock?.let { ScreenFoot(it) }
+                    }
                 },
                 content = { padding ->
                     // Always wrapped, whether or not the screen has a refresh: the

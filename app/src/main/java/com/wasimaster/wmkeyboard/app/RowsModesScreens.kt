@@ -117,6 +117,7 @@ import com.wasimaster.wmkeyboard.core.settings.stripHidden
 import com.wasimaster.wmkeyboard.core.settings.AppGroup
 import com.wasimaster.wmkeyboard.core.settings.ModeField
 import com.wasimaster.wmkeyboard.core.settings.ModeOrientation
+import com.wasimaster.wmkeyboard.core.settings.ModeStartOn
 import com.wasimaster.wmkeyboard.core.settings.ModeScreenSize
 import com.wasimaster.wmkeyboard.core.settings.OneHandedMode
 import com.wasimaster.wmkeyboard.core.tools.BuiltInSymbolSets
@@ -242,11 +243,15 @@ private fun barRowShown(row: BarRow, settings: KeyboardSettings): Boolean = when
     BarRow.DICTIONARY -> settings.rows.dictionaryBarEnabled
     BarRow.MACROS -> settings.selectionMacros.enabled &&
         settings.selectionMacros.placement == SelectionMacroPlacement.OWN_ROW
-    BarRow.STICKERS -> settings.gif.stickerSuggest
+    BarRow.STICKERS -> stickerRowInUse(settings)
     BarRow.RECENT -> settings.suggestionStrip.recentWordBar
     BarRow.SECOND_TOOLBAR -> settings.toolbarBehavior.secondRow
     BarRow.KEYBOARD -> true
 }
+
+/** Whether anything offers stickers while typing: the user's own, or dynamic stickers. */
+private fun stickerRowInUse(settings: KeyboardSettings): Boolean =
+    settings.gif.stickerSuggest || (settings.gif.dynamic.enabled && settings.gif.dynamic.inTray)
 
 /**
  * The rows the order list offers, out of the stored order.
@@ -261,7 +266,7 @@ internal fun barRowsListed(order: List<BarRow>, settings: KeyboardSettings): Lis
     order.filter { row ->
         when (row) {
             BarRow.TOOLS -> settings.toolbarBehavior.placement.isOwnRow
-            BarRow.STICKERS -> settings.gif.stickerSuggest
+            BarRow.STICKERS -> stickerRowInUse(settings)
             // Inline they are part of the strip's entry, as the tools are.
             BarRow.RECENT -> settings.rows.recentWordPlacement == RecentWordPlacement.OWN_ROW
             // A row that is switched off on the Toolbar page (#1217).
@@ -570,6 +575,7 @@ internal fun RowsSettings(
                 options = listOf(
                     RecentWordPlacement.OWN_ROW to stringResource(R.string.rows_recent_words_placement_row),
                     RecentWordPlacement.INLINE to stringResource(R.string.rows_recent_words_placement_inline),
+                    RecentWordPlacement.STACKED to stringResource(R.string.rows_recent_words_placement_stacked),
                 ),
                 selected = settings.watch { it.rows.recentWordPlacement },
                 default = SettingsDefaults.rows.recentWordPlacement,
@@ -1404,11 +1410,13 @@ private fun ReorderRow(
                 .fillMaxWidth()
                 .height(rowHeight),
         ) {
+            // The place in the list, in the gutter a list row's leading icon would have.
             Text(
                 stringResource(R.string.rows_reorder_position_label, position),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(28.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.padding(start = 12.dp, end = 4.dp).width(24.dp),
             )
             content()
             if (onDelete != null) {
@@ -1420,14 +1428,21 @@ private fun ReorderRow(
                     )
                 }
             }
-            Icon(
-                Icons.Outlined.DragHandle,
-                contentDescription = stringResource(R.string.rows_reorder_handle_desc, label),
+            // A full 48 dp grip, clear of the screen's edge; the icon in its middle.
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .padding(start = 8.dp)
-                    .size(28.dp)
+                    .padding(end = 4.dp)
+                    .size(48.dp)
                     .then(handle),
-            )
+            ) {
+                Icon(
+                    Icons.Outlined.DragHandle,
+                    contentDescription = stringResource(R.string.rows_reorder_handle_desc, label),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
         }
     }
 }
@@ -1444,6 +1459,8 @@ internal fun <T> ReorderDialog(
     label: (T) -> String,
     onConfirm: (List<T>) -> Unit,
     onDismiss: () -> Unit,
+    /** The row's own body in place of [label]'s line; see [ReorderableColumn]. */
+    content: (@Composable RowScope.(T) -> Unit)? = null,
 ) {
     var working by remember { mutableStateOf(items) }
     AlertDialog(
@@ -1452,7 +1469,7 @@ internal fun <T> ReorderDialog(
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                 CaptionText(stringResource(R.string.rows_reorder_caption))
-                ReorderableColumn(working, label, onReorder = { working = it })
+                ReorderableColumn(working, label, onReorder = { working = it }, content = content)
             }
         },
         confirmButton = {
@@ -1477,6 +1494,8 @@ internal fun <T> ReorderSetting(
     items: List<T>,
     label: (T) -> String,
     icon: ImageVector? = null,
+    /** Each row's own body in the dialog, in place of its label. */
+    content: (@Composable RowScope.(T) -> Unit)? = null,
     onReordered: (List<T>) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -1503,6 +1522,7 @@ internal fun <T> ReorderSetting(
                 onReordered(it)
             },
             onDismiss = { open = false },
+            content = content,
         )
     }
 }
@@ -1573,34 +1593,35 @@ internal fun ModesSettings(
         ) { scope.launch { repository.setModesEnabled(true) } }
     }
     SettingsGroup {
-        if (!modesOn) return@SettingsGroup
-        item(level = SettingLevel.STANDARD) {
-            ChoiceSetting(
-                R.string.modes_manual_duration_title,
-                subtitle = stringResource(R.string.modes_manual_duration_subtitle),
-                options = listOf(
-                    ManualModeDuration.UNTIL_APP_CHANGES to
-                        stringResource(R.string.modes_manual_duration_app_label),
-                    ManualModeDuration.UNTIL_CHANGED to
-                        stringResource(R.string.modes_manual_duration_changed_label),
-                    ManualModeDuration.FOR_EACH_APP to
-                        stringResource(R.string.modes_manual_duration_each_app_label),
-                ),
-                selected = settings.watch { it.rows.manualModeDuration },
-                info = stringResource(R.string.modes_manual_duration_info),
-                default = SettingsDefaults.rows.manualModeDuration,
-                detail = { duration ->
-                    ChoiceDetail(
-                        stringResource(
-                            when (duration) {
-                                ManualModeDuration.UNTIL_CHANGED -> R.string.modes_manual_duration_changed_desc
-                                ManualModeDuration.FOR_EACH_APP -> R.string.modes_manual_duration_each_app_desc
-                                ManualModeDuration.UNTIL_APP_CHANGES -> R.string.modes_manual_duration_app_desc
-                            },
-                        ),
-                    )
-                },
-            ) { scope.launch { repository.setManualModeDuration(it) } }
+        dependsOn(modesOn) {
+            item(level = SettingLevel.STANDARD) {
+                ChoiceSetting(
+                    R.string.modes_manual_duration_title,
+                    subtitle = stringResource(R.string.modes_manual_duration_subtitle),
+                    options = listOf(
+                        ManualModeDuration.UNTIL_APP_CHANGES to
+                            stringResource(R.string.modes_manual_duration_app_label),
+                        ManualModeDuration.UNTIL_CHANGED to
+                            stringResource(R.string.modes_manual_duration_changed_label),
+                        ManualModeDuration.FOR_EACH_APP to
+                            stringResource(R.string.modes_manual_duration_each_app_label),
+                    ),
+                    selected = settings.watch { it.rows.manualModeDuration },
+                    info = stringResource(R.string.modes_manual_duration_info),
+                    default = SettingsDefaults.rows.manualModeDuration,
+                    detail = { duration ->
+                        ChoiceDetail(
+                            stringResource(
+                                when (duration) {
+                                    ManualModeDuration.UNTIL_CHANGED -> R.string.modes_manual_duration_changed_desc
+                                    ManualModeDuration.FOR_EACH_APP -> R.string.modes_manual_duration_each_app_desc
+                                    ManualModeDuration.UNTIL_APP_CHANGES -> R.string.modes_manual_duration_app_desc
+                                },
+                            ),
+                        )
+                    },
+                ) { scope.launch { repository.setManualModeDuration(it) } }
+            }
         }
     }
     SettingsGroup(stringResource(R.string.modes_group_title)) {
@@ -1679,16 +1700,17 @@ internal fun ModesSettings(
         onNavigate(modeEditRoute("mode_custom_${System.currentTimeMillis()}"))
     }
     SettingsGroup(stringResource(R.string.modes_rearrange_group_title), level = SettingLevel.ADVANCED) {
-        if (!modesOn) return@SettingsGroup
-        item {
-            ToggleSetting(
-                R.string.modes_drag_edits_title,
-                stringResource(R.string.modes_drag_edits_subtitle),
-                settings.watch { it.modeToolOrderEdits },
-                info = stringResource(R.string.modes_drag_edits_info) + "\n\n" +
-                    stringResource(R.string.modes_tool_order_body),
-                default = SettingsDefaults.modeToolOrderEdits,
-            ) { scope.launch { repository.setModeToolOrderEdits(it) } }
+        dependsOn(modesOn) {
+            item {
+                ToggleSetting(
+                    R.string.modes_drag_edits_title,
+                    stringResource(R.string.modes_drag_edits_subtitle),
+                    settings.watch { it.modeToolOrderEdits },
+                    info = stringResource(R.string.modes_drag_edits_info) + "\n\n" +
+                        stringResource(R.string.modes_tool_order_body),
+                    default = SettingsDefaults.modeToolOrderEdits,
+                ) { scope.launch { repository.setModeToolOrderEdits(it) } }
+            }
         }
     }
     confirmDelete?.let { mode ->
@@ -2139,6 +2161,21 @@ internal fun ModeEditor(
                 info = stringResource(R.string.modes_layout_info),
                 detail = inheritDetail(),
             ) { save(current().copy(layoutId = it)) }
+        }
+        // The page a new field opens on (#1546): the number pad for an app
+        // that only ever takes numbers, without a layout of digits for it.
+        item {
+            ChoiceSetting(
+                title = R.string.modes_start_on_title,
+                subtitle = stringResource(R.string.modes_start_on_subtitle),
+                options = listOf(
+                    null to stringResource(R.string.modes_start_on_letters),
+                    ModeStartOn.SYMBOLS to stringResource(R.string.modes_start_on_symbols),
+                    ModeStartOn.NUMBER_PAD to stringResource(R.string.modes_start_on_number_pad),
+                ),
+                selected = settings.watch { modeIn(it).startOn },
+                info = stringResource(R.string.modes_start_on_info),
+            ) { save(current().copy(startOn = it)) }
         }
         item {
             var themePickerOpen by remember { mutableStateOf(false) }

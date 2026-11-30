@@ -92,6 +92,8 @@ import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.PanelMode
 import com.wasimaster.wmkeyboard.ime.PluginPanelUi
 import com.wasimaster.wmkeyboard.ime.R
+import com.wasimaster.wmkeyboard.ime.ui.kit.LocalPanelHeader
+import com.wasimaster.wmkeyboard.ime.ui.kit.PanelMetrics
 import com.wasimaster.wmkeyboard.ime.ui.send.QrImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -533,7 +535,10 @@ private fun RunningPlugin(
     // as unfocused, and pressing it takes them back.
     val caretHandle = LocalCaptureCaret.current
     val reclaim = caretHandle.onFocusSwitch?.takeIf { caretHandle.toApp }
-    val host = remember(state, onInputFocus, onPaste, reclaim) { KeyboardInputHost(state, onInputFocus, onPaste, reclaim) }
+    val caretAt = caretHandle.at
+    val host = remember(state, caretAt, onInputFocus, onPaste, reclaim) {
+        KeyboardInputHost(state, caretAt, onInputFocus, onPaste, reclaim)
+    }
     // The focus switch for the box taking the keys sits in the header
     // ([PluginHeaderActions]), not on a row of its own above the plugin.
     Box(Modifier.fillMaxSize()) {
@@ -728,7 +733,11 @@ internal fun PluginPanelUi.Running.showsAccessMark(): Boolean =
 @Composable
 internal fun PluginHeaderActions(panel: PluginPanelUi.Running, onEvent: (PluginEvent) -> Unit) {
     val kb = LocalKbTheme.current
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        modifier = Modifier.padding(end = LocalPanelHeader.current.gap),
+        horizontalArrangement = Arrangement.spacedBy(PanelMetrics.ChipGap),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         // Draws itself only while one of the plugin's boxes has the keys.
         FieldFocusSwitch(LocalCaptureCaret.current)
         if (panel.showsAccessMark()) {
@@ -750,7 +759,15 @@ internal fun PluginHeaderActions(panel: PluginPanelUi.Running, onEvent: (PluginE
 private const val MAX_COMMANDS = 3
 
 /** The style the running panel remembers, built without a composition so a test can check each colour's source. */
-internal fun keyboardPluginStyle(kb: KbTheme, pluginId: String? = null, store: PluginStore? = null): PluginPanelStyle =
+internal fun keyboardPluginStyle(
+    kb: KbTheme,
+    pluginId: String? = null,
+    store: PluginStore? = null,
+    /** Plugin grammars for `ui.code`, on top of the keyboard's own colours. */
+    grammars: ((String) -> com.wasimaster.wmkeyboard.core.plugins.PluginSyntax.Grammar?)? = null,
+    /** The font a file preview of a font file draws `ui.font_sample` in. */
+    previewFont: androidx.compose.ui.text.font.FontFamily? = null,
+): PluginPanelStyle =
     PluginPanelStyle(
         text = kb.keyText,
         secondaryText = kb.secondaryText,
@@ -770,6 +787,9 @@ internal fun keyboardPluginStyle(kb: KbTheme, pluginId: String? = null, store: P
         icon = { name, tint, size -> Icon(pluginActionIcon(name), contentDescription = null, tint = tint, modifier = Modifier.size(size)) },
         image = { src, alt, modifier -> PluginAssetImage(src, alt, modifier, pluginId, store, kb.secondaryText) },
         qr = { value, size -> QrImage(value, Modifier.size(size)) },
+        highlight = { code, language -> highlightWith(code, language, kb.dark, grammars?.invoke(language)) },
+        previewFont = previewFont,
+        reduceMotion = kb.reduceMotion,
     )
 
 /**
@@ -802,6 +822,7 @@ private fun PluginAssetImage(src: String, alt: String, modifier: Modifier, plugi
  */
 private class KeyboardInputHost(
     private val state: KeyboardUiState,
+    private val caretAt: Int,
     private val focus: (String?) -> Unit,
     private val paste: (String) -> Unit,
     /** The focus switch, while it has the focused box's keys with the app's field (#665). */
@@ -810,6 +831,9 @@ private class KeyboardInputHost(
     override fun value(id: String): String = state.pluginInputs[id].orEmpty()
 
     override fun isFocused(id: String): Boolean = state.pluginFocusedInput == id && !state.captureHandedToApp
+
+    // The caret is the focused box's, the only one drawn with it.
+    override fun caret(id: String): Int = caretAt
 
     override fun onFocus(id: String) {
         if (reclaim != null && state.pluginFocusedInput == id) reclaim.invoke() else focus(id)

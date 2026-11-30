@@ -90,6 +90,10 @@
     <!-- Keyboard chrome: the floating window, one-handed mode, the top strip
          and the toolbar. All of these are content descriptions. -->
     <string name="ime_floating_dock_desc">Dock the keyboard</string>
+    <!-- Shown in place of the floating panel's drag pill for a moment, when
+         the dock button is set to need a second tap or a hold. Keep them short. -->
+    <string name="ime_floating_dock_again">Tap again to dock</string>
+    <string name="ime_floating_dock_hold">Hold to dock</string>
     <string name="ime_floating_resize_desc">Resize the keyboard</string>
     <string name="ime_one_handed_flip_desc">Move the keyboard to the other side</string>
     <string name="ime_one_handed_exit_desc">Leave one-handed mode</string>
@@ -108,6 +112,10 @@
     <string name="ime_password_manager_chip">Open <xliff:g id="app" example="Bitwarden">%1$s</xliff:g></string>
     <string name="ime_password_manager_chip_wm_pass">Fill from WM Pass</string>
     <string name="ime_password_manager_dismiss_desc">Hide the password manager button</string>
+    <string name="ime_password_manager_asked_toast">Treated as a password field. Tap Fill password again to undo.</string>
+    <string name="ime_password_manager_stopped_toast">Back to normal in this field</string>
+    <string name="ime_password_manager_none_toast">No password manager is turned on. Choose one in Android\'s settings, under Passwords or Autofill.</string>
+    <string name="ime_password_manager_no_field_toast">Tap a text field first</string>
     <string name="ime_smart_replies_dismiss_desc">Hide the smart replies</string>
     <string name="ime_candidates_more_desc">More candidates</string>
     <string name="ime_emoji_panel_open_desc">Open the emoji panel</string>
@@ -139,6 +147,10 @@
     <string name="ime_retype_button_nothing">No word to retype. Put the cursor right after a word.</string>
     <string name="ime_retype_button_spent">That word is cleared. Type it again, or pick it from the strip.</string>
     <string name="ime_recent_word_replace_desc">Change <xliff:g id="word" example="form">%1$s</xliff:g> to <xliff:g id="offer" example="from">%2$s</xliff:g></string>
+    <!-- Spoken name of a word written earlier, on the suggestion strip with the recent words stacked in it. A tap selects that word in the text so the next word replaces it. -->
+    <string name="ime_recent_word_select_desc">Select <xliff:g id="word" example="form">%1$s</xliff:g> to type over it</string>
+    <!-- Arrow at the end of the suggestion strip with the recent words stacked in it, shown after an earlier word was selected. It moves the cursor back to the end of the last word written. -->
+    <string name="ime_recent_return_desc">Back to where you were typing</string>
     <!-- Shown over the strip while a held word is slid up or down (#790). %1$s is the word, %2$s its new rank, such as +2 or −3. -->
     <string name="ime_suggestion_rank_badge">\"<xliff:g id="word" example="mary">%1$s</xliff:g>\" rank <xliff:g id="rank" example="+2">%2$s</xliff:g></string>
     <!-- The same, slid back to where it started: lifting changes nothing. -->
@@ -317,6 +329,9 @@
     <string name="ime_clip_chip_code_badge">Code</string>
     <string name="ime_clip_chip_screenshot">Screenshot</string>
     <string name="ime_clip_chip_image">Copied image</string>
+    <string name="ime_tucked_clip_desc">Bring back the copy: %1$s</string>
+    <string name="ime_tucked_clip_picture">Picture</string>
+    <string name="ime_tucked_clip_file">File</string>
     <string name="ime_clip_chip_item">Copied item</string>
     <string name="ime_clip_chip_dismiss_desc">Hide the copied text</string>
     <!-- Accessibility label of a press and hold on a copy's chip on the strip (#612). -->
@@ -452,6 +467,10 @@
     <string name="ime_tool_one_handed">One-handed</string>
     <string name="ime_tool_split">Split</string>
     <string name="ime_tool_floating">Floating</string>
+    <!-- Bubble over a toolbar button whose hold or swipe opens the tool's settings page (#1525). -->
+    <string name="ime_tool_hint_settings">Settings</string>
+    <!-- Bubble over a toolbar button whose hold or swipe opens the tool in a floating box (#1525). -->
+    <string name="ime_tool_hint_float">Float</string>
     <string name="ime_tool_persistent">Keep on screen</string>
     <string name="ime_tool_resize">Resize</string>
     <string name="ime_resize_reset">Reset</string>
@@ -459,6 +478,41 @@
     <plurals name="ime_selection_count">
         <item quantity="one">%1$d character</item>
         <item quantity="other">%1$d characters</item>
+    </plurals>
+    <!-- The Count action's chips (#1569). A tap copies the figure. -->
+    <plurals name="ime_selection_stats_words">
+        <item quantity="one">%1$d word</item>
+        <item quantity="other">%1$d words</item>
+    </plurals>
+    <plurals name="ime_selection_stats_no_spaces">
+        <item quantity="one">%1$d without spaces</item>
+        <item quantity="other">%1$d without spaces</item>
+    </plurals>
+    <plurals name="ime_selection_stats_spaces">
+        <item quantity="one">%1$d space</item>
+        <item quantity="other">%1$d spaces</item>
+    </plurals>
+    <plurals name="ime_selection_stats_lines">
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
+    </plurals>
+    <plurals name="ime_selection_stats_paragraphs">
+        <item quantity="one">%1$d paragraph</item>
+        <item quantity="other">%1$d paragraphs</item>
+    </plurals>
+    <plurals name="ime_selection_stats_sentences">
+        <item quantity="one">%1$d sentence</item>
+        <item quantity="other">%1$d sentences</item>
+    </plurals>
+    <string name="ime_selection_stats_longest_word">Longest word: %1$s</string>
+    <string name="ime_selection_stats_shortest_word">Shortest word: %1$s</string>
+    <plurals name="ime_selection_stats_longest_line">
+        <item quantity="one">Longest line: %1$d character</item>
+        <item quantity="other">Longest line: %1$d characters</item>
+    </plurals>
+    <plurals name="ime_selection_stats_shortest_line">
+        <item quantity="one">Shortest line: %1$d character</item>
+        <item quantity="other">Shortest line: %1$d characters</item>
     </plurals>
     <string name="ime_resize_defaults">Back to defaults</string>
     <string name="ime_resize_defaults_confirm">Tap again to reset</string>
@@ -524,6 +578,7 @@
     <string name="ime_tool_notes">Notes</string>
     <string name="ime_tool_todo">To-do list</string>
     <string name="ime_tool_wm_pass">WM Pass</string>
+    <string name="ime_tool_password_manager">Fill password</string>
     <string name="ime_wmpass_username">Username</string>
     <string name="ime_wmpass_password">Password</string>
     <string name="ime_wmpass_code">Code</string>
@@ -572,6 +627,7 @@
     <string name="ime_wmpass_chip_scan_card">Scan the card</string>
     <string name="ime_wmpass_chip_wifi_code">Fill in from a QR code</string>
     <string name="ime_wmpass_chip_wifi_saved">Pick a network saved on this phone</string>
+    <string name="ime_wmpass_chip_pass_key">Fill from WM Pass</string>
     <string name="ime_wmpass_no_vault">WM Pass has no vault yet. Make one there first.</string>
     <string name="ime_wmpass_off">To use this, turn on Let WM Keyboard fill in WM Pass, under Settings, Security.</string>
     <string name="ime_wmpass_get">Get WM Pass</string>
@@ -1003,6 +1059,7 @@
     <string name="ime_kaomoji_empty_recent">The faces you use show up here.</string>
     <string name="ime_emoji_tab_most_used">Most used</string>
     <string name="ime_emoji_tab_recent">Recent</string>
+    <string name="ime_emoji_tab_suggested">Suggested</string>
     <string name="ime_emoji_clear_recents">Clear recents</string>
     <string name="ime_emoji_favourite">Favourite</string>
     <string name="ime_emoji_favourited">Favourited</string>
@@ -1043,6 +1100,9 @@
     <string name="ime_clip_send_as_sticker">Send as sticker</string>
     <string name="ime_clip_edit">Edit</string>
     <string name="ime_clip_edit_title">Edit clip</string>
+    <!-- Names for the button that saves one of the clip's two editors and opens the other. -->
+    <string name="ime_clip_edit_save_and_tags_desc">Save and edit the tags</string>
+    <string name="ime_clip_edit_save_and_edit_desc">Save and edit the clip</string>
     <string name="ime_clip_edit_save">Save</string>
     <string name="ime_clip_edit_placeholder">Type the clip’s text</string>
     <!-- A clip's own labels (#612): the hold popup's action, and the editor opened on them. -->
@@ -1091,6 +1151,8 @@
     <string name="ime_clip_extract_parts">Extract</string>
     <string name="ime_clip_extract_links">Links</string>
     <string name="ime_clip_extract_places">Places</string>
+    <!-- Section in a clip's Extract list for the parts the user's own detects found, when one has no name (#612). -->
+    <string name="ime_clip_extract_custom">Your detects</string>
     <string name="ime_clip_extract_phones">Phone numbers</string>
     <string name="ime_clip_extract_emails">Email addresses</string>
     <string name="ime_clip_extract_codes">One-time codes</string>
@@ -1132,6 +1194,9 @@
     <string name="ime_clip_filter_all">All</string>
     <string name="ime_clip_filter_images">Images</string>
     <string name="ime_clip_filter_files">Files</string>
+    <!-- The clipboard filter chip that lists the user's notes as clips. -->
+    <string name="ime_clip_filter_notes">Notes</string>
+    <string name="ime_clip_filter_notes_empty">No notes match these filters.</string>
     <!-- Filter showing clips with the same text but for case and spacing (#612). -->
     <string name="ime_clip_filter_duplicates">Duplicates</string>
     <!-- A tag filter chip pressed a second time: only the clips that do not carry tag %1$s. -->

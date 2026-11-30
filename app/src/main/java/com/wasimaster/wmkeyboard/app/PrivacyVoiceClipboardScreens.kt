@@ -22,6 +22,7 @@ import com.wasimaster.wmkeyboard.core.providers.ProviderTool
 import com.wasimaster.wmkeyboard.core.providers.ProviderTypes
 import com.wasimaster.wmkeyboard.core.settings.VoiceChoiceRef
 import com.wasimaster.wmkeyboard.core.settings.resolveProviders
+import com.wasimaster.wmkeyboard.core.settings.aiRows
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -179,6 +180,8 @@ internal fun PrivacySettings(
     }
     IncognitoAppsGroup(repository, settings)
     OtherAppsGroup(repository, onNavigate)
+    // How much of Google's code runs: not in F-Droid's build, which has none.
+    GoogleLibrariesGroup(repository)
     // F-Droid's opt-in and the offline build's import are what a feature's
     // message points to, so they show at every depth; the checksum switch,
     // which is for one rare situation, stays with Everything.
@@ -189,7 +192,7 @@ internal fun PrivacySettings(
     ) {
         item(visible = !OfflineBuild.isThisBuild, level = SettingLevel.STANDARD, weight = 2, waitsOnSetting = false) { DownloadMirrorRow(repository, settings) }
         item(visible = !OfflineBuild.isThisBuild, level = SettingLevel.ADVANCED, waitsOnSetting = false) { VerifyChecksumsRow(repository, settings) }
-        item(visible = FeatureLibraryList.offered) { FeatureLibrariesNavRow() }
+        item(visible = FeatureLibraryList.offered, waitsOnSetting = false) { FeatureLibrariesNavRow() }
         item { FeatureLibrariesRows() }
     }
     SettingsGroup(stringResource(R.string.privacy_data_group_title)) {
@@ -385,6 +388,9 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
     // the keyboard no longer does, so it goes; the values stay stored.
     val voiceOn = settings.watch { it.voiceBar.enabled }
     val micSwitchOn = settings.watch { it.voiceBar.micSwitch }
+    // The AI providers rows the tidy can be sent to (Telegram 13473).
+    val tidyOn = settings.watch { it.voiceBar.aiTidy }
+    val aiProviderRows = settings.watch { it.aiRows() }
     val systemInputOn = settings.watch { it.voiceBar.systemInput }
     SettingsGroup {
         item {
@@ -451,6 +457,15 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
                     info = stringResource(R.string.voice_strip_language_info),
                     default = SettingsDefaults.voiceBar.stripLanguageChip,
                 ) { scope.launch { repository.setVoiceStripLanguageChip(it) } }
+            }
+            item(level = SettingLevel.STANDARD) {
+                ToggleSetting(
+                    R.string.voice_strip_mic_right_title,
+                    stringResource(R.string.voice_strip_mic_right_subtitle),
+                    settings.watch { it.voiceBar.stripMicRight },
+                    info = stringResource(R.string.voice_strip_mic_right_info),
+                    default = SettingsDefaults.voiceBar.stripMicRight,
+                ) { scope.launch { repository.setVoiceStripMicRight(it) } }
             }
         }
         item(level = SettingLevel.STANDARD) {
@@ -580,6 +595,34 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
                 default = SettingsDefaults.voiceBar.aiTidy,
             ) { scope.launch { repository.setVoiceAiTidy(it) } }
         }
+        // Which model tidies, when there is more than one to pick from.
+        if (typingMode != com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.TYPING_PLAIN &&
+            tidyOn && aiProviderRows.size > 1
+        ) {
+            item {
+                val context = LocalContext.current
+                ChoiceSetting(
+                    R.string.voice_ai_tidy_provider_title,
+                    subtitle = stringResource(R.string.voice_ai_tidy_provider_subtitle),
+                    options = listOf("" to stringResource(R.string.toolai_strip_suggest_provider_same)) +
+                        aiProviderRows.map { it.key to providerTitle(context, it) },
+                    selected = settings.watch { s ->
+                        s.ai.voiceTidyProvider.takeIf { key -> aiProviderRows.any { it.key == key } }.orEmpty()
+                    },
+                    default = "",
+                    info = stringResource(R.string.voice_ai_tidy_provider_info),
+                ) { key -> scope.launch { repository.setAiVoiceTidyProvider(key) } }
+            }
+        }
+        item {
+            ToggleSetting(
+                R.string.voice_send_after_title,
+                stringResource(R.string.voice_send_after_subtitle),
+                settings.watch { it.voiceBar.sendAfter },
+                info = stringResource(R.string.voice_send_after_info),
+                default = SettingsDefaults.voiceBar.sendAfter,
+            ) { scope.launch { repository.setVoiceSendAfter(it) } }
+        }
         item {
             ToggleSetting(
                 R.string.voice_mask_swearing_title,
@@ -675,6 +718,24 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
                 info = stringResource(R.string.voice_mic_switch_info),
                 default = SettingsDefaults.voiceBar.micSwitch,
             ) { scope.launch { repository.setVoiceMicSwitch(it) } }
+        }
+        // Only the keyboard's own engines load a model here (#1610); Whistle's
+        // cannot be unloaded at all.
+        if (whisperListed || etListed.isNotEmpty()) item(level = SettingLevel.ADVANCED) {
+            ChoiceSetting(
+                R.string.voice_model_keep_title,
+                subtitle = stringResource(R.string.voice_model_keep_subtitle),
+                info = stringResource(R.string.voice_model_keep_info),
+                options = com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MODEL_KEEP_CHOICES.map { minutes ->
+                    minutes to if (minutes == com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MODEL_KEEP_UNTIL_NEEDED) {
+                        stringResource(R.string.voice_model_keep_until_needed)
+                    } else {
+                        pluralStringResource(R.plurals.voice_model_keep_minutes, minutes, minutes)
+                    }
+                },
+                selected = settings.watch { it.voiceBar.modelKeepMinutes },
+                default = SettingsDefaults.voiceBar.modelKeepMinutes,
+            ) { scope.launch { repository.setVoiceModelKeepMinutes(it) } }
         }
         // The pick behind the switch; read where the rest of the screen's
         // shape is decided, since this builder is not composable.
@@ -859,6 +920,7 @@ internal fun ClipboardSettings(
     val swipeToDelete = settings.watch { it.clipboard.swipeToDelete }
     val clipSearch = settings.watch { it.clipboard.search }
     val clipView = settings.watch { it.clipboard.view }
+    val clipRows = settings.watch { it.clipboard.gridRows }
     // The slider readouts are plain lambdas, so their format strings are
     // resolved here and captured. The format also puts the number through the
     // locale, which is what gives Bengali or Arabic digits.
@@ -982,6 +1044,15 @@ internal fun ClipboardSettings(
                 info = stringResource(R.string.clipboard_grid_rows_info),
                 default = SettingsDefaults.clipboard.gridRows,
             ) { scope.launch { repository.setClipboardGridRows(it) } }
+        }
+        item(visible = clipView == ClipboardView.GRID && !clipRows) {
+            ToggleSetting(
+                R.string.clipboard_keep_deleted_places_title,
+                stringResource(R.string.clipboard_keep_deleted_places_subtitle),
+                settings.watch { it.clipboard.keepDeletedPlaces },
+                info = stringResource(R.string.clipboard_keep_deleted_places_info),
+                default = SettingsDefaults.clipboard.keepDeletedPlaces,
+            ) { scope.launch { repository.setClipboardKeepDeletedPlaces(it) } }
         }
         item {
             val auto = stringResource(R.string.clipboard_lines_auto)
@@ -1252,6 +1323,8 @@ internal fun ClipboardSettings(
             ) { scope.launch { repository.setToastOnCopy(it) } }
         }
     }
+    // Named clipboards (#1542): a group of their own, the Add row alone until one is made.
+    ClipboardShelvesGroup(repository, settings)
     // The shared board (#1201) lives with the places it uses, on Backup &
     // restore; this row at the bottom only points there.
     val boardOn = settings.watch { s ->
@@ -1483,6 +1556,22 @@ internal fun ClipboardHistorySettings(
                 ) { usageAccessRow() }
             }
         }
+        // #1556: shared text into the history, which is how one chosen clip
+        // reaches the keyboard in a work profile or a private space.
+        item(level = SettingLevel.STANDARD) {
+            val context = LocalContext.current
+            var shareOn by remember { mutableStateOf(ClipShareActivity.inShareSheet(context)) }
+            ToggleSetting(
+                R.string.clipboard_share_target_title,
+                stringResource(R.string.clipboard_share_target_subtitle),
+                shareOn,
+                info = stringResource(R.string.clipboard_share_target_info),
+                default = false,
+            ) { on ->
+                ClipShareActivity.setInShareSheet(context, on)
+                shareOn = on
+            }
+        }
     }
 }
 
@@ -1499,6 +1588,7 @@ internal fun ClipboardChipsSettings(
     // What decides which rows the groups hold; each row reads its own value.
     val historyOn = settings.watch { it.clipboard.history }
     val suggestRecent = settings.watch { it.clipboard.suggestRecent }
+    val tuckOn = settings.watch { it.clipboard.tuckExpiredChip }
     val detectEntities = settings.watch { it.clipboard.detectEntities }
     // Every row here reads a clip as it is stored, and nothing is stored with
     // history off. The banner says so and offers the switch, where the old
@@ -1569,6 +1659,34 @@ internal fun ClipboardChipsSettings(
                 info = stringResource(R.string.clipboard_compact_paste_chip_info),
                 default = SettingsDefaults.clipboard.compactPasteChip,
             ) { scope.launch { repository.setClipboardCompactPasteChip(it) } }
+        }
+        item(visible = suggestRecent, level = SettingLevel.STANDARD) {
+            // #1565: a chip whose time ran out waits at the strip's end.
+            ToggleSetting(
+                R.string.clipboard_tuck_expired_chip_title,
+                stringResource(R.string.clipboard_tuck_expired_chip_subtitle),
+                settings.watch { it.clipboard.tuckExpiredChip },
+                info = stringResource(R.string.clipboard_tuck_expired_chip_info),
+                default = SettingsDefaults.clipboard.tuckExpiredChip,
+            ) { scope.launch { repository.setClipboardTuckExpiredChip(it) } }
+        }
+        item(visible = suggestRecent && tuckOn, level = SettingLevel.STANDARD) {
+            // #1565: an active chip tucks itself away early, to keep the strip clear.
+            val secondsFormat = stringResource(R.string.clipboard_tuck_after_seconds)
+            ChoiceSetting(
+                title = R.string.clipboard_tuck_after_title,
+                subtitle = stringResource(R.string.clipboard_tuck_after_subtitle),
+                info = stringResource(R.string.clipboard_tuck_after_info),
+                options = com.wasimaster.wmkeyboard.core.settings.ClipTuckAfterChoices.map { secs ->
+                    secs to when {
+                        secs < 0 -> stringResource(R.string.clipboard_tuck_after_expired)
+                        secs == 0 -> stringResource(R.string.clipboard_tuck_after_now)
+                        else -> secondsFormat.format(secs)
+                    }
+                },
+                selected = settings.watch { it.clipboard.tuckAfterSeconds },
+                default = SettingsDefaults.clipboard.tuckAfterSeconds,
+            ) { scope.launch { repository.setClipboardTuckAfterSeconds(it) } }
         }
         item(visible = suggestRecent, level = SettingLevel.STANDARD) {
             ChoiceSetting(
@@ -1681,6 +1799,31 @@ internal fun ClipboardRulesSettings(
                 route = "phoneformats",
                 onClick = { onNavigate("phoneformats") },
             )
+        }
+        // The user's own detects (#612): their matches offered as parts of a clip, like links.
+        item(visible = detectEntities, level = SettingLevel.ADVANCED) {
+            val count = settings.watch { it.clipboard.detects.size }
+            NavRow(
+                R.string.clipboard_detects_title,
+                subtitle = if (count == 0) {
+                    stringResource(R.string.clipboard_detects_subtitle)
+                } else {
+                    pluralStringResource(R.plurals.clipboard_detects_count_subtitle, count, count)
+                },
+                route = "clipdetects",
+                onClick = { onNavigate("clipdetects") },
+            )
+        }
+        // bun.sh and notes.md: a link or a file name (#612). It decides which
+        // clips are link clips too, so it is here with detection off as well.
+        item(level = SettingLevel.ADVANCED) {
+            ToggleSetting(
+                R.string.clipboard_file_ending_links_title,
+                stringResource(R.string.clipboard_file_ending_links_subtitle),
+                settings.watch { it.clipboard.fileEndingLinks },
+                info = stringResource(R.string.clipboard_file_ending_links_info),
+                default = SettingsDefaults.clipboard.fileEndingLinks,
+            ) { scope.launch { repository.setClipboardFileEndingLinks(it) } }
         }
     }
     SettingsGroup(stringResource(R.string.clipboard_sensitive_group)) {
@@ -1803,6 +1946,8 @@ private fun clipHoldActionLabels(): Map<ClipHoldAction, String> = ClipHoldAction
             ClipHoldAction.PASTE_NEXT -> ImeR.string.ime_clip_paste_next
             ClipHoldAction.COLLECT -> ImeR.string.ime_clip_collect
             ClipHoldAction.SEND_TO_BOARD -> ImeR.string.ime_clip_send_to_board
+            ClipHoldAction.SEND_TO_PROFILE -> ImeR.string.ime_clip_send_to_profile
+            ClipHoldAction.MOVE_TO_CLIPBOARD -> ImeR.string.ime_clip_move_to_clipboard
             ClipHoldAction.SELECT -> ImeR.string.ime_clip_select
             ClipHoldAction.REORDER -> ImeR.string.ime_clip_reorder
             ClipHoldAction.MOVE_TOP -> ImeR.string.ime_clip_move_top

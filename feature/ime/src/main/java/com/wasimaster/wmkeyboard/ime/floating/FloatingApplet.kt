@@ -200,6 +200,9 @@ internal class FloatingApplet(
     /** Closes the box. Safe to call with none open. */
     fun close() = close(notify = true)
 
+    /** Takes the box down without its tool's leaving work: the tool goes on elsewhere (the app's tool screen). */
+    fun dismiss() = close(notify = false)
+
     private fun close(notify: Boolean) {
         val current = view ?: return
         val shown = box.panel
@@ -491,6 +494,11 @@ internal class FloatingApplet(
         current.translationX = if (onLeft) -layout.width.toFloat() else layout.width.toFloat()
         current.animate().translationX(0f).setInterpolator(DecelerateInterpolator()).setDuration(APPEAR_MS).start()
         host.appletTucked(true)
+    }
+
+    /** Into the nearer edge, from outside the box: the app's tool screen, sending its tool to the side (#1571). */
+    fun tuckAway() {
+        if (view != null) tuck(nearLeft())
     }
 
     /** Out of the edge, at its size and place, as a tap on its tab asks. */

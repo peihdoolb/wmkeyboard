@@ -8,10 +8,10 @@ import com.wasimaster.wmkeyboard.core.providers.ProviderTool
 import com.wasimaster.wmkeyboard.core.settings.resolveProviders
 import android.net.ConnectivityManager
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -48,11 +48,14 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FileUpload
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.PlaylistAdd
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Refresh
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.School
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.MoreVert
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -92,6 +95,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.BuildConfig
+import com.wasimaster.wmkeyboard.core.addons.AddonFiles
+import com.wasimaster.wmkeyboard.core.addons.AddonStore
 import com.wasimaster.wmkeyboard.core.addons.AddonType
 import com.wasimaster.wmkeyboard.core.endpoints.ServiceEndpoint
 import com.wasimaster.wmkeyboard.core.script.LanguageRegistry
@@ -135,6 +140,7 @@ import com.wasimaster.wmkeyboard.core.vocab.VocabSense
 import com.wasimaster.wmkeyboard.core.vocab.VocabSpeaker
 import com.wasimaster.wmkeyboard.core.vocab.VocabTranslation
 import com.wasimaster.wmkeyboard.core.vocab.VocabWord
+import com.wasimaster.wmkeyboard.core.util.StartedActivities
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import java.io.File
 import java.util.TimeZone
@@ -241,14 +247,27 @@ internal fun vocabDecisionNow(context: Context, settings: KeyboardSettings, feat
     return status.decide(feature)
 }
 
-/** Plays the word the way the settings say: recording when allowed, else the synthesiser. */
-internal fun speakVocabWord(context: Context, settings: KeyboardSettings, speaker: VocabSpeaker, word: VocabWord) {
+/**
+ * Plays the word the way the settings say: recording when allowed, else the
+ * synthesiser. [packLang] is its pack's language, whose voice reads it unless
+ * that is English; null for a word in no pack.
+ */
+internal fun speakVocabWord(
+    context: Context,
+    settings: KeyboardSettings,
+    speaker: VocabSpeaker,
+    word: VocabWord,
+    packLang: String? = null,
+) {
     val vocab = settings.vocabulary
     val url = word.audioFor(vocab.accent)?.takeIf {
         vocab.audioSource != VocabAudioSource.TTS &&
             vocabDecisionNow(context, settings, MeteredFeature.VOCAB_AUDIO) == MeteredDecision.ALLOWED
     }
-    speaker.speak(word.word, url, vocab.ttsRate, vocab.ttsPitch, vocab.accent.locale)
+    val locale = VocabLanguages.speechLocale(packLang, vocab.accent.locale) { id ->
+        LanguageRegistry.all.firstOrNull { it.id == id }?.localeTag
+    }
+    speaker.speak(word.word, url, vocab.ttsRate, vocab.ttsPitch, locale)
 }
 
 internal fun languageNameFor(code: String): String =
@@ -745,12 +764,32 @@ private data class InstalledVocabPack(val file: File, val pack: VocabPack, val l
 /**
  * What the packs screen showed last time, so coming back paints it on the
  * first frame instead of listing every pack as "not downloaded" until the
- * disk has been read. Process-held and keyed on the pack files and the
- * learning record, like the daily card's draw.
+ * disk has been read. Keyed on the pack files and the learning record, like
+ * the daily card's draw.
+ *
+ * Held while the settings app is in use, not for the process: each entry is
+ * a whole pack, every word with its senses, examples and etymology, up to
+ * 5,000 words (VocabPackFile.MAX_WORDS), so up to about 5 MB a pack
+ * (estimate: about 1 KB a word), and the process is the keyboard's, alive for
+ * days after the screen was last opened. Once no screen of the app has been
+ * started for half a minute ([StartedActivities.onAllStopped]) it goes, and
+ * the next visit reads the disk as the first one did.
  */
 private object InstalledPacksCache {
+    @Volatile
     var key: Long = Long.MIN_VALUE
+
+    @Volatile
     var packs: List<InstalledVocabPack>? = null
+
+    fun put(key: Long, packs: List<InstalledVocabPack>) {
+        this.key = key
+        this.packs = packs
+        StartedActivities.onAllStopped("settings.vocabPacks") {
+            this.packs = null
+            this.key = Long.MIN_VALUE
+        }
+    }
 }
 
 private suspend fun readInstalledPacks(context: Context): List<InstalledVocabPack> = withContext(Dispatchers.IO) {
@@ -768,9 +807,44 @@ private suspend fun readInstalledPacks(context: Context): List<InstalledVocabPac
             InstalledVocabPack(file, pack, stats.learnt, stats.seen)
         }
     }
-    InstalledPacksCache.key = key
-    InstalledPacksCache.packs = packs
+    InstalledPacksCache.put(key, packs)
     packs
+}
+
+/** What can be done with a pack that is not the catalogue's; [onLanguage] null when its language can't change. */
+@Composable
+private fun VocabPackMenu(language: String, onLanguage: (() -> Unit)?, onExport: () -> Unit, onDelete: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.vocab_pack_more_desc))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            if (onLanguage != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.vocab_pack_language_action, languageNameFor(language))) },
+                    onClick = {
+                        open = false
+                        onLanguage()
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.vocab_list_export_title)) },
+                onClick = {
+                    open = false
+                    onExport()
+                },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(CommonR.string.common_delete)) },
+                onClick = {
+                    open = false
+                    onDelete()
+                },
+            )
+        }
+    }
 }
 
 /** The packs screen: the catalogue's downloads, what is installed, imports and translation sidecars. */
@@ -802,46 +876,39 @@ internal fun VocabPacksScreen(
         VocabDownloadManager.completions.collect { revision++ }
     }
 
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+    val importFiles = rememberVocabImport { imported, said ->
+        message = said
+        if (imported > 0) revision++
+    }
+    // The pack whose language is being changed (#1594). Not one an add-on
+    // installed: its record is the file's path, and its next update would put
+    // the repository's language back. Nor one that is switched off, whose file
+    // has another name than its record.
+    var changingLanguage by remember { mutableStateOf<InstalledVocabPack?>(null) }
+    val addonStore = remember { AddonStore.get(context) }
+    val addonRevision by addonStore.revision.collectAsState()
+    val addonPaths = remember(addonRevision) {
+        addonStore.installed().values
+            .filter { it.type == AddonType.Vocabulary }
+            .mapTo(HashSet()) { AddonFiles.onPath(it.localRef) }
+    }
+
+    // A pack that came in as a file or an add-on can go out as one: an Anki
+    // deck brought in here is then a file a repository takes (#1594).
+    var pendingExport by remember { mutableStateOf<VocabPack?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(VocabPackFile.MIME_TYPE)) { uri ->
+        val exporting = pendingExport
+        pendingExport = null
+        if (uri == null || exporting == null) return@rememberLauncherForActivityResult
         scope.launch {
-            // Several lists in one zip (the lists screen's pick bar exports
-            // them so): each comes in on its own, and one message says how many.
-            val bundled = withContext(Dispatchers.IO) {
-                if (!PackBundle.isBundle(context, uri, VocabPackFile.FILE_EXTENSION)) return@withContext null
-                val failed = ArrayList<String>()
-                var imported = 0
+            val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    PackBundle.forEachPack(context, uri, VocabPackFile.FILE_EXTENSION) { entry, input ->
-                        val got = input?.use { runCatching { VocabPacks.import(context.filesDir, "en", entry, it) }.getOrNull() }
-                        if (got is VocabPacks.ImportResult.Imported) imported++ else failed += entry
+                    context.contentResolver.requireOutputStream(uri).use { out ->
+                        out.write(VocabPackFile.encode(exporting, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME).toByteArray())
                     }
-                }
-                imported to failed
+                }.isSuccess
             }
-            if (bundled != null) {
-                message = bulkImportSummary(context, bundled.first, bundled.second)
-                revision++
-                return@launch
-            }
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } ?: "vocabulary"
-                    context.contentResolver.openInputStream(uri)!!.use { VocabPacks.import(context.filesDir, "en", name, it) }
-                }.getOrNull()
-            }
-            message = when (result) {
-                is VocabPacks.ImportResult.Imported -> context.resources.getQuantityString(
-                    R.plurals.vocab_import_done,
-                    result.wordCount,
-                    result.wordCount,
-                )
-                VocabPacks.ImportResult.TooLarge -> context.getString(R.string.vocab_import_too_large_error)
-                VocabPacks.ImportResult.Empty -> context.getString(R.string.vocab_import_empty_error)
-                VocabPacks.ImportResult.NotAPack, null -> context.getString(R.string.vocab_import_error)
-            }
-            if (result is VocabPacks.ImportResult.Imported) revision++
+            message = context.getString(if (ok) R.string.vocab_list_exported else R.string.vocab_list_export_error)
         }
     }
 
@@ -890,8 +957,23 @@ internal fun VocabPacksScreen(
                             ),
                             trailing = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    IconButton(onClick = { confirmDelete = item }) {
-                                        Icon(Icons.Outlined.Delete, contentDescription = stringResource(CommonR.string.common_delete))
+                                    if (catalog == null) {
+                                        VocabPackMenu(
+                                            language = item.pack.langId,
+                                            onLanguage = { changingLanguage = item }.takeIf {
+                                                AddonFiles.onPath(item.file.absolutePath) !in addonPaths
+                                            },
+                                            onExport = {
+                                                pendingExport = item.pack
+                                                exportLauncher.launch(VocabPackFile.fileName(item.pack.meta))
+                                            },
+                                            onDelete = { confirmDelete = item },
+                                        )
+                                    } else {
+                                        // The catalogue's packs can be had again from the list below.
+                                        IconButton(onClick = { confirmDelete = item }) {
+                                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(CommonR.string.common_delete))
+                                        }
                                     }
                                     Switch(
                                         checked = VocabPacks.isEnabled(item.file),
@@ -929,7 +1011,7 @@ internal fun VocabPacksScreen(
                 subtitle = stringResource(R.string.vocab_packs_import_subtitle),
                 icon = Icons.Outlined.FileUpload,
                 highlightKey = R.string.vocab_packs_import_title,
-                onClick = { importLauncher.launch(arrayOf("*/*")) },
+                onClick = { importFiles() },
             )
         }
         // Where each pack is published, to fetch in a browser when the
@@ -972,6 +1054,30 @@ internal fun VocabPacksScreen(
     }
 
     Spacer(Modifier.height(16.dp))
+
+    changingLanguage?.let { item ->
+        ForeignLanguageDialog(
+            selected = item.pack.langId,
+            onPick = { langId ->
+                changingLanguage = null
+                scope.launch {
+                    val change = withContext(Dispatchers.IO) {
+                        VocabPacks.setLanguage(context.filesDir, item.file, langId, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME)
+                    }
+                    when (change) {
+                        VocabPacks.LanguageChange.DONE -> revision++
+                        VocabPacks.LanguageChange.TAKEN -> message = context.getString(
+                            R.string.vocab_pack_language_taken_error,
+                            LanguageRegistry.byId(langId).displayName,
+                            item.pack.name,
+                        )
+                        VocabPacks.LanguageChange.FAILED -> message = context.getString(R.string.vocab_pack_language_error)
+                    }
+                }
+            },
+            onDismiss = { changingLanguage = null },
+        )
+    }
 
     confirmDelete?.let { item ->
         AlertDialog(
@@ -1942,7 +2048,7 @@ internal fun VocabBrowseScreen(
                 )
             }
         }
-        item(visible = rows.size > shown) {
+        item(visible = rows.size > shown, waitsOnSetting = false) {
             WmRow(
                 title = pluralStringResource(R.plurals.vocab_browse_show_more, rows.size - shown, rows.size - shown),
                 onClick = { shown += PAGE },
@@ -2003,7 +2109,7 @@ internal fun VocabWordScreen(
         learnt = state.learnt,
         box = state.box.takeIf { state.seen },
         onRelated = openRelated,
-        onSpeak = { speakVocabWord(context, settings.value, speaker, word) },
+        onSpeak = { speakVocabWord(context, settings.value, speaker, word, index.packOf(word.word)?.langId) },
         onGetTranslations = { onNavigate(VOCAB_PACKS_ROUTE) },
     )
     lookup?.let { looked ->
@@ -2043,7 +2149,7 @@ internal fun VocabWordScreen(
                 },
             )
         }
-        item(visible = state.seen) {
+        item(visible = state.seen, waitsOnSetting = false) {
             WmRow(title = stringResource(R.string.vocab_word_reset_action), icon = Icons.Outlined.Refresh, onClick = {
                 progress.reset(word.word)
                 progress.save()

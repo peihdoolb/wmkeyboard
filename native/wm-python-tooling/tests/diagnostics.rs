@@ -56,6 +56,20 @@ fn provider(tool: &str, id: &str) -> String {
     format!("from wm import plugin\n\n\n@plugin.provider({args})\ndef answer(request):\n    return request\n")
 }
 
+/// A plugin drawing the file preview [id].
+fn preview(id: &str) -> String {
+    format!("from wm import plugin\n\n\n@plugin.preview(\"{id}\")\ndef show(file):\n    return None\n")
+}
+
+/// The preview "csv" with a thumbnail too.
+fn thumbnail() -> String {
+    format!("{}\n\n@plugin.thumbnail(\"csv\")\ndef thumb(file):\n    return None\n", preview("csv"))
+}
+
+fn previews(thumbnails: bool) -> Host {
+    manifest(|h| h.previews = Some(vec![("csv".into(), thumbnails)]))
+}
+
 /// A case whose near miss needs a different manifest than its earning script.
 trait WithMiss {
     fn with_miss(self, f: impl FnOnce(&mut Host)) -> Host;
@@ -100,13 +114,13 @@ fn cases() -> Vec<(&'static str, String, String, Host)> {
         ("mixed_indentation", s("if True:\n \tx = 1\n"), s("if True:\n\tx = 1\n"), host()),
         ("syntax_expected", s("x = = 1\n"), s("x = 1\n"), host()),
         ("syntax_at_end", s("x = 1 +\n"), s("x = 1 + 2\n"), host()),
-        ("unsupported", s("async def a():\n    pass\n"), s("def a():\n    pass\n"), host()),
+        ("unsupported", s("try:\n    pass\nexcept* ValueError:\n    pass\n"), s("try:\n    pass\nexcept ValueError:\n    pass\n"), host()),
         ("undefined_name", s("print(zzz)\n"), s("zzz = 1\nprint(zzz)\n"), host()),
         ("name_typo", s("count = 1\nprint(cuont)\n"), s("count = 1\nprint(count)\n"), host()),
         ("module_not_imported", s("x = math.pi\n"), s("import math\nx = math.pi\n"), host()),
         ("removed_builtin", s("open('f')\n"), s("len('f')\n"), host()),
-        ("missing_builtin", s("x = frozenset\n"), s("x = len\n"), host()),
-        ("import_not_available", s("import os\n"), s("import json\n"), host()),
+        ("missing_builtin", s("x = license\n"), s("x = frozenset\n"), host()),
+        ("import_not_available", s("import sqlite3\n"), s("import json\n"), host()),
         ("unused_local", s("def f():\n    x = 1\n    return 2\n"), s("def f():\n    x = 1\n    return x\n"), host()),
         ("unused_parameter", s("def f(a):\n    return 1\n"), s("def f(a):\n    return a\n"), host()),
         ("accidental_global", s("count = 0\n\n\ndef bump():\n    count += 1\n"), s("count = 0\n\n\ndef bump():\n    global count\n    count += 1\n"), host()),
@@ -148,6 +162,11 @@ fn cases() -> Vec<(&'static str, String, String, Host)> {
         ("provider_not_declared", s(&provider("search", "ddg")), s(&provider("search", "")), declared(&[("search", "search")])),
         ("provider_unanswered", s("from wm import plugin\n\nx = plugin.id\n"), s(&provider("search", "")), declared(&[("search", "search")])),
         ("action_unanswered", s("from wm import plugin\n\nx = plugin.id\n"), s("from wm import plugin\n\n\n@plugin.action(\"shout\")\ndef shout(text):\n    return text\n"), manifest(|h| h.actions = Some(vec!["shout".into()]))),
+        ("unknown_preview", preview("zzzzzzzz"), preview("csv"), previews(false)),
+        ("preview_typo", preview("cvs"), preview("csv"), previews(false)),
+        ("preview_unanswered", s("from wm import plugin\n\nx = plugin.id\n"), preview("csv"), previews(false)),
+        ("thumbnail_not_declared", thumbnail(), thumbnail(), previews(false).with_miss(|h| h.previews = Some(vec![("csv".into(), true)]))),
+        ("thumbnail_unanswered", preview("csv"), thumbnail(), previews(true)),
         ("keyword_not_declared", s("from wm import plugin\n\n\n@plugin.keyword(\"define\")\ndef f(text):\n    return text\n"), s("from wm import plugin\n\n\n@plugin.keyword(\"define\")\ndef f(text):\n    return text\n"), manifest(|h| h.keyword = Some(String::new())).with_miss(|h| h.keyword = Some("define".into()))),
         ("unknown_setting", s("from wm import plugin\n\nx = plugin.settings.zzzzzzzz\n"), s("from wm import plugin\n\nx = plugin.settings.units\n"), units()),
         ("setting_typo", s("from wm import plugin\n\nx = plugin.settings.unit\n"), s("from wm import plugin\n\nx = plugin.settings.units\n"), units()),
@@ -249,6 +268,19 @@ fn what_the_interpreter_runs_is_not_flagged() {
         "import json, time\n",
         "x = b'ab'\n",
         "from dataclasses import dataclass\nimport urllib.parse\n",
+        "def f():\n    yield 1\n    x = yield\n    yield from range(3)\n",
+        "match x:\n    case 1:\n        pass\n",
+        "from math import *\n",
+        "if (n := 3):\n    pass\n",
+        "x = ...\n",
+        "import logging, contextlib, collections.abc, os.path\n",
+        "async def f():\n    await g()\n    async with g() as h:\n        pass\n    async for i in h:\n        pass\n    return [j async for j in h]\nasync def g():\n    pass\n",
+        "x = 2 @ 3\nx @= 4\n",
+        "x = u'text'\n",
+        "errors = (KeyError, ValueError)\ntry:\n    pass\nexcept errors[0]:\n    pass\n",
+        "import struct, zlib, argparse, unittest.mock, inspect, importlib.util, email.utils, weakref\n",
+        "print(aiter, anext, memoryview, __import__('json'))\n",
+        "type Pair[T] = tuple[T, T]\ntype Num = int | float\ndef first[T](xs: list[T]) -> T:\n    return xs[0]\nclass Box[T, *Ts, **P](list[T]):\n    pass\nprint(Pair, Num, first, Box)\ntype = 3\nprint(type)\n",
     ];
     for source in sources {
         let d = diagnostics(source, &host());
@@ -260,19 +292,8 @@ fn what_the_interpreter_runs_is_not_flagged() {
 #[test]
 fn every_unsupported_construct_is_named() {
     let cases = [
-        ("def f():\n    yield 1\n", "yield"),
-        ("async def f():\n    pass\n", "async"),
-        ("async def f():\n    await g()\n", "await"),
-        ("match x:\n    case 1:\n        pass\n", "match"),
-        ("from math import *\n", "import *"),
-        ("if (n := 3):\n    pass\n", ":="),
-        ("x = 1 << 2\n", "bit shifts"),
-        ("x = a @ b\n", "@"),
-        ("x = ~1\n", "~"),
-        ("a, *b = [1, 2]\n", "starred assignment"),
-        ("x = ...\n", "..."),
-        ("x = 2j\n", "complex numbers"),
-        ("x |= 1\n", "|="),
+        ("a, *b, *c = [1, 2]\n", "two starred targets"),
+        ("try:\n    pass\nexcept* ValueError:\n    pass\n", "except*"),
     ];
     for (source, what) in cases {
         let d = diagnostics(source, &host());
@@ -282,6 +303,29 @@ fn every_unsupported_construct_is_named() {
             d.iter().map(|d| (d.code.name(), d.args.clone())).collect::<Vec<_>>()
         );
     }
+}
+
+#[test]
+fn match_captures_and_star_imports_define_names() {
+    let quiet = |source: &str| {
+        let d = diagnostics(source, &host());
+        let names: Vec<_> = d.iter().filter(|d| matches!(d.code, Code::UndefinedName | Code::NameTypo | Code::SyntaxExpected | Code::SyntaxAtEnd)).map(|d| (d.code.name(), d.args.clone())).collect();
+        assert!(names.is_empty(), "{source:?}: {names:?}");
+    };
+    quiet("def where(p):\n    match p:\n        case Point(x=0, y=yy) if yy > 0:\n            return yy\n        case [first, *rest]:\n            return first, rest\n        case {'r': radius, **others}:\n            return radius, others\n        case int() | float() as number:\n            return number\n        case Color.RED:\n            return 'red'\n        case _:\n            return None\nclass Point:\n    pass\nclass Color:\n    RED = 1\n");
+    quiet("def f(v):\n    match v:\n        case 1: return 'one'\n        case other: return other\n");
+    quiet("from math import *\nprint(floor(2.5), pi, sqrt(4))\n");
+    quiet("from collections import *\nprint(OrderedDict())\n");
+    quiet("def gen():\n    total = yield\n    yield total\n");
+    quiet("print(eval('1 + 1'), dir(), globals(), Ellipsis, NotImplemented)\n");
+    quiet("try:\n    pass\nexcept (BaseException, RecursionError, DeprecationWarning):\n    pass\n");
+    // A star import of a modelled module brings only what it has.
+    let d = diagnostics("from math import *\nprint(flor(2.5))\n", &host());
+    assert!(d.iter().any(|d| d.code == Code::NameTypo && d.args == ["flor", "floor"]), "{d:?}");
+    // The class in a class pattern and a dotted value are read.
+    let d = diagnostics("match 1:\n    case Pointt(x=0):\n        pass\n    case Colour.RED:\n        pass\n", &host());
+    let undefined: Vec<_> = d.iter().filter(|d| matches!(d.code, Code::UndefinedName | Code::NameTypo)).map(|d| d.args[0].clone()).collect();
+    assert_eq!(undefined, ["Pointt", "Colour"]);
 }
 
 #[test]
@@ -340,5 +384,44 @@ fn the_wm_package_is_checked_name_by_name() {
     assert!(found.iter().any(|d| d.starts_with("member_typo")), "{found:#?}");
     let fine = "from wm.ui import column, button\nfrom wm import _, ngettext, i18n\n\ndef render():\n    with column():\n        button(_(\"Go\"))\n        button(ngettext(\"{n} day\", \"{n} days\", 2) + i18n.locale)\n";
     let found = serious(fine, &panel());
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn python_the_interpreter_now_runs_raises_nothing() {
+    // Each of these runs in the interpreter; the editor must not flag any of it.
+    let source = String::from(r#"import re
+import json
+import math
+p = re.compile(r"(\d+)", re.I)
+m = p.search("a1")
+first, *rest = [1, 2, 3]
+items = [1, 2, 3, 4]
+items[1:3] = [9]
+del items[::2]
+seen = frozenset([1, 2])
+buf = bytearray(b"ab")
+table = str.maketrans("ab", "xy")
+names = sorted(["b", "A"], key=str.lower)
+print("a", "b", sep="-", end="")
+pairs = list(enumerate("ab", start=1))
+merged = dict(a=1) | {"b": 2}
+text = json.dumps({"b": 1}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+n = int("0x1f", base=0)
+close = math.isclose(0.1 + 0.2, 0.3)
+label = f"{n=} {n + 1 = } {ascii('é')} {slice(1, 2)}"
+bits = (n << 2) | (n >> 1) & ~n
+bits |= 1
+bits <<= 1
+try:
+    raise ValueError("bad") from None
+except ValueError as e:
+    cause = e.__cause__
+"#);
+    let found: Vec<String> = diagnostics(&source, &host())
+        .iter()
+        .filter(|d| d.severity() != Severity::Info && d.code.name() != "unused_local")
+        .map(|d| format!("{}: {:?}", d.code.name(), d.args))
+        .collect();
     assert!(found.is_empty(), "{found:#?}");
 }

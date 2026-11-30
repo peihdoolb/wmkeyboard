@@ -138,6 +138,16 @@ import com.wasimaster.wmkeyboard.core.theme.TOUCH_BLOOM_LIGHT_RANGE
 import com.wasimaster.wmkeyboard.core.theme.TOUCH_BLOOM_RADIUS_RANGE
 import com.wasimaster.wmkeyboard.core.theme.TOUCH_BLOOM_WOBBLE_RANGE
 import com.wasimaster.wmkeyboard.core.theme.TouchBloomSpec
+import com.wasimaster.wmkeyboard.core.theme.GlideTrailSpec
+import com.wasimaster.wmkeyboard.core.theme.MAX_TRAIL_COLORS
+import com.wasimaster.wmkeyboard.core.theme.TRAIL_FLOW_RANGE
+import com.wasimaster.wmkeyboard.core.theme.TRAIL_GLOW_RANGE
+import com.wasimaster.wmkeyboard.core.theme.TRAIL_RING_SIZE_RANGE
+import com.wasimaster.wmkeyboard.core.theme.TRAIL_SPARKLE_AMOUNT_RANGE
+import com.wasimaster.wmkeyboard.core.theme.TouchRingMode
+import com.wasimaster.wmkeyboard.core.theme.TrailSparkleKind
+import com.wasimaster.wmkeyboard.core.theme.touchRingModeOrNull
+import com.wasimaster.wmkeyboard.core.theme.trailSparkleKindOrNull
 import com.wasimaster.wmkeyboard.core.theme.KeyLightingColorMode
 import com.wasimaster.wmkeyboard.core.theme.KeyPressMotion
 import com.wasimaster.wmkeyboard.core.theme.keyLightingColorModeOrNull
@@ -161,11 +171,15 @@ import com.wasimaster.wmkeyboard.core.theme.resolveMaterial
 import com.wasimaster.wmkeyboard.core.theme.withRuleSheet
 import com.wasimaster.wmkeyboard.core.theme.brush
 import com.wasimaster.wmkeyboard.core.theme.castsElevationShadow
+import com.wasimaster.wmkeyboard.core.theme.chipOutlineKind
 import com.wasimaster.wmkeyboard.core.theme.hueShift
 import com.wasimaster.wmkeyboard.core.theme.keyShapeFor
 import com.wasimaster.wmkeyboard.core.theme.keyShapeKindOrNull
 import com.wasimaster.wmkeyboard.core.theme.toolShapeKindOrNull
 import com.wasimaster.wmkeyboard.core.theme.keyTextureScaleOrDefault
+import com.wasimaster.wmkeyboard.core.theme.popupGlass
+import com.wasimaster.wmkeyboard.core.theme.popupKey
+import com.wasimaster.wmkeyboard.core.theme.popupKeyUnlessBlurred
 import com.wasimaster.wmkeyboard.core.theme.popupOnKeyOrNull
 import com.wasimaster.wmkeyboard.core.theme.safeContainerKind
 import androidx.compose.ui.layout.ContentScale
@@ -216,6 +230,8 @@ data class KbTheme(
     val backgroundAnimated: Boolean,
     val keyShapeKind: KeyShapeKind,
     val keyGradient: GradientSpec?,
+    /** [keyGradient] on every key with a face; see [ThemeSpec.keyGradientEveryKey]. */
+    val keyGradientEveryKey: Boolean = false,
     /** Image drawn over the letter-key colour, clipped to the key shape. */
     val keyTexture: String?,
     /** Modifier-key texture; null falls back to [keyTexture]. */
@@ -396,6 +412,8 @@ data class KbTheme(
     val keyLighting: KbLighting? = null,
     /** Light from the finger and keys dipping under it; null is off. Read through [liveTouchBloom]. */
     val touchBloom: KbTouchBloom? = null,
+    /** The glide trail's colours, glow and sparkles, and the touch rings. Read through [liveTrail]. */
+    val trail: KbTrail = KbTrail.Plain,
     /** Hand-drawn key art that replaces the faces; null draws them from the colours. */
     val keySkin: KeySkinSpec? = null,
     /** How the key labels' font moves, resolved; null is still. Read through [liveFontMotion]. */
@@ -408,6 +426,8 @@ data class KbTheme(
     val boardEffectStill: Boolean = false,
     /** Every layout drawn as a honeycomb; see [ThemeSpec.honeycomb]. */
     val honeycomb: Boolean = false,
+    /** A honeycomb's corners kept pointed; see [ThemeSpec.honeycombPointed]. */
+    val honeycombPointed: Boolean = false,
 )
 
 /** A [BoardEffectSpec] with its kind known, its colours chosen and its ranges enforced. */
@@ -503,6 +523,64 @@ internal fun resolveTouchBloom(spec: TouchBloomSpec, accent: Color): KbTouchBloo
 }
 
 /**
+ * A [GlideTrailSpec] resolved: its kinds known and its ranges held. [colors]
+ * run tail to head; empty draws the theme's one trail colour.
+ */
+@Immutable
+data class KbTrail(
+    val colors: List<Color> = emptyList(),
+    val flow: Float = 0f,
+    val glow: Float = 0f,
+    val sparkles: TrailSparkleKind? = null,
+    val sparkleAmount: Float = 1f,
+    val liftBurst: Boolean = false,
+    val ring: TouchRingMode? = null,
+    val ringSizeDp: Float = 72f,
+    val lightsKeys: Boolean = true,
+) {
+    /** Whether a glide throws anything off, along the line or where it ends. */
+    val sheds: Boolean get() = sparkles != null || liftBurst
+
+    /**
+     * This trail with its moving parts taken away and its look kept: the
+     * colours stand still and nothing is thrown or ringed. What reduce motion
+     * and power saving's moving-theme drop leave of it.
+     */
+    fun still(): KbTrail = copy(flow = 0f, sparkles = null, liftBurst = false, ring = null)
+
+    companion object {
+        /** The one-colour trail, lighting the keys a glide crosses. */
+        val Plain = KbTrail()
+    }
+}
+
+internal fun resolveTrail(spec: GlideTrailSpec): KbTrail = KbTrail(
+    colors = spec.colors.take(MAX_TRAIL_COLORS).map { Color(it.toInt()) },
+    flow = spec.flow.finiteOr(0f).coerceIn(TRAIL_FLOW_RANGE),
+    glow = spec.glow.finiteOr(0f).coerceIn(TRAIL_GLOW_RANGE),
+    sparkles = trailSparkleKindOrNull(spec.sparkles),
+    sparkleAmount = spec.sparkleAmount.finiteOr(1f).coerceIn(TRAIL_SPARKLE_AMOUNT_RANGE),
+    liftBurst = spec.liftBurst,
+    ring = touchRingModeOrNull(spec.ring),
+    ringSizeDp = spec.ringSizeDp.finiteOr(72f).coerceIn(TRAIL_RING_SIZE_RANGE),
+    lightsKeys = spec.lightsKeys,
+)
+
+/**
+ * The glide trail as the keyboard draws it: its moving parts only while the
+ * theme's effects play, its colours and glow always.
+ */
+internal val KbTheme.liveTrail: KbTrail
+    get() = if (motion.themeEffects) trail else trail.still()
+
+/**
+ * The colour at the trail's head when it holds still: the last of its colours,
+ * or its one colour. What a chord's straight band and a touch ring are drawn in.
+ */
+internal val KbTheme.trailHead: Color
+    get() = trail.colors.lastOrNull() ?: gestureTrail
+
+/**
  * The touch bloom as the keyboard draws it: off under reduce motion and power
  * saving (which sets it), since there is no still picture of a touch.
  */
@@ -562,6 +640,12 @@ data class KbFrost(
     val dispersion: Float,
     /** The picture shows only on the panes, the board hiding it; see `FrostSpec.cutout`. */
     val cutout: Boolean = false,
+    /** What popups and menus wear over that picture instead of this; see `FrostSpec.popupGlass`. */
+    val popupGlass: KbFrost? = null,
+    /** The colour they lay over the board there, or null for the popup colour; see `FrostSpec.popupKey`. */
+    val popupKey: Color? = null,
+    /** [popupKey] only where the app behind cannot be blurred; see `FrostSpec.popupKeyUnlessBlurred`. */
+    val popupKeyUnlessBlurred: Boolean = false,
 ) {
     fun has(surface: FrostSurface): Boolean = surface in surfaces
 
@@ -686,9 +770,10 @@ fun KbTheme.toolShape() = keyShapeFor(toolShapeKind, toolRadiusDp)
 /**
  * The resolved outline behind a chip — the tool-panel buttons, the style
  * strips, the plugin buttons. Defaults to the 12dp soft rectangle every chip
- * drew before a theme could say otherwise.
+ * drew before a theme could say otherwise. A circle is a pill here; see
+ * [chipOutlineKind].
  */
-fun KbTheme.chipShape() = keyShapeFor(chipShapeKind, chipRadiusDp)
+fun KbTheme.chipShape() = keyShapeFor(chipOutlineKind(chipShapeKind), chipRadiusDp)
 
 /**
  * The emoji search bar's fill (gap list item 28): the theme's own, else
@@ -1156,6 +1241,28 @@ internal fun defaultKbTheme(
 /** What the rounded and cut chip shapes use when a theme sets no chip radius. */
 private const val DEFAULT_CHIP_RADIUS_DP = 12
 
+/**
+ * The popups' colour: the theme's own, or the board lifted toward the key
+ * label.
+ *
+ * A light theme's keyText is dark, so a heavy blend produced a dark popup,
+ * and popupText also falls back to keyText (dark), giving an unreadable
+ * dark-on-dark key preview. A light theme needs a subtle lift (like the dark
+ * branch) so the dark popupText stays legible.
+ *
+ * Over a background image it is the board at full strength, which is also
+ * what lies under the picture. Picking an image makes the board colour
+ * see-through, so the lift was all that was left of the popup: a faint sheet
+ * with the keys' own letters showing through its own (#1631). A glass theme's
+ * popups are see-through on purpose, over keys that blur behind them.
+ */
+private fun popupColor(spec: ThemeSpec, board: Color, keyText: Color): Color {
+    spec.popupBackground?.let { return colorOf(it) }
+    val pictured = spec.backgroundImage != null || spec.backgroundImageLandscape != null
+    val base = if (pictured && spec.frost?.enabled != true) board.copy(alpha = 1f) else board
+    return blendOver(keyText, base, if (spec.dark) 0.20f else 0.06f)
+}
+
 /** Resolves a stored [ThemeSpec] into a [KbTheme], deriving nullable fields. */
 private fun specKbTheme(spec: ThemeSpec, settings: KeyboardSettings): KbTheme {
     val board = colorOf(spec.boardBackground)
@@ -1208,6 +1315,7 @@ private fun specKbTheme(spec: ThemeSpec, settings: KeyboardSettings): KbTheme {
         backgroundAnimated = spec.backgroundAnimated && spec.backgroundImageBlur == 0f,
         keyShapeKind = spec.keyShape,
         keyGradient = spec.keyGradient,
+        keyGradientEveryKey = spec.keyGradientEveryKey,
         keyTexture = spec.keyTexture,
         keyTextureModifier = spec.keyTextureModifier,
         keyTextureEnter = spec.keyTextureEnter,
@@ -1260,12 +1368,7 @@ private fun specKbTheme(spec: ThemeSpec, settings: KeyboardSettings): KbTheme {
         labelOutline = spec.keyTextOutline?.let(::colorOf),
         accent = accent,
         gestureTrail = spec.gestureTrailColor?.let(::colorOf) ?: accent,
-        // A light theme's keyText is dark, so a heavy blend produced a dark
-        // popup — and popupText also falls back to keyText (dark), giving an
-        // unreadable dark-on-dark key preview. A light theme needs a subtle
-        // lift (like the dark branch) so the dark popupText stays legible.
-        popup = spec.popupBackground?.let(::colorOf)
-            ?: blendOver(keyText, board, if (spec.dark) 0.20f else 0.06f),
+        popup = popupColor(spec, board, keyText),
         popupText = spec.popupText?.let(::colorOf) ?: keyText,
         popupOnKey = popupOnKey,
         popupBorder = spec.popupBorderColor?.let(::colorOf),
@@ -1320,6 +1423,7 @@ private fun specKbTheme(spec: ThemeSpec, settings: KeyboardSettings): KbTheme {
         clipChipText = spec.clipboardChipText?.let(::colorOf),
         keyRadiusDp = spec.keyCornerRadiusDp ?: settings.keyCornerRadiusDp,
         honeycomb = spec.honeycomb,
+        honeycombPointed = spec.honeycombPointed,
         modifierKeyRadiusDp = spec.modifierKeyCornerRadiusDp?.coerceIn(KEY_OVERRIDE_RADIUS_RANGE),
         actionKeyRadiusDp = spec.actionKeyCornerRadiusDp?.coerceIn(KEY_OVERRIDE_RADIUS_RANGE),
         popupRadiusDp = spec.popupCornerRadiusDp ?: settings.popup.cornerRadiusDp,
@@ -1351,6 +1455,7 @@ private fun specKbTheme(spec: ThemeSpec, settings: KeyboardSettings): KbTheme {
         boardEffect = spec.boardEffect?.let { resolveBoardEffect(it, accent, keyText) },
         keyLighting = spec.keyLighting?.let { resolveLighting(it, accent) },
         touchBloom = spec.touchBloom?.let { resolveTouchBloom(it, accent) },
+        trail = spec.glideTrail?.let(::resolveTrail) ?: KbTrail.Plain,
         fontMotion = resolveFontMotion(spec.fontMotions),
         keySkin = spec.keySkin?.bounded()?.takeIf { it.slots.isNotEmpty() || it.board != null },
     )
@@ -1383,6 +1488,10 @@ internal fun resolveFrost(spec: FrostSpec, dark: Boolean): KbFrost? {
         refraction = spec.refraction.coerceIn(FROST_REFRACTION_RANGE),
         dispersion = spec.dispersion.coerceIn(FROST_DISPERSION_RANGE),
         cutout = spec.cutout,
+        // Not cut itself, so this resolves one level deep whatever a file says.
+        popupGlass = spec.popupGlass?.let { resolveFrost(it.copy(cutout = false), dark) },
+        popupKey = spec.popupKey?.let(::colorOf),
+        popupKeyUnlessBlurred = spec.popupKeyUnlessBlurred,
     )
 }
 
@@ -1463,6 +1572,14 @@ private fun KeyOverride.mapColors(f: (Color) -> Color): KeyOverride {
     )
 }
 
+/** The glass's rim colours put through [f], and its popups' own colours. */
+private fun KbFrost.mapColors(f: (Color) -> Color): KbFrost = copy(
+    rimLight = f(rimLight),
+    rimShadow = f(rimShadow),
+    popupGlass = popupGlass?.mapColors(f),
+    popupKey = popupKey?.let(f),
+)
+
 /** Every colour in the theme put through [f]; non-colour fields untouched. */
 private fun KbTheme.mapColors(f: (Color) -> Color): KbTheme = copy(
     board = f(board),
@@ -1512,7 +1629,7 @@ private fun KbTheme.mapColors(f: (Color) -> Color): KbTheme = copy(
     } else {
         keyOverrides.mapValues { (_, override) -> override.mapColors(f) }
     },
-    frost = frost?.copy(rimLight = f(frost.rimLight), rimShadow = f(frost.rimShadow)),
+    frost = frost?.mapColors(f),
     material = material?.copy(
         edgeColor = material.edgeColor?.let { f(Color(it.toInt())).argbLong() },
         labelColor = material.labelColor?.let { f(Color(it.toInt())).argbLong() },
@@ -1520,6 +1637,7 @@ private fun KbTheme.mapColors(f: (Color) -> Color): KbTheme = copy(
     boardEffect = boardEffect?.copy(colors = boardEffect.colors.map(f)),
     keyLighting = keyLighting?.copy(color = f(keyLighting.color)),
     touchBloom = touchBloom?.copy(color = f(touchBloom.color)),
+    trail = if (trail.colors.isEmpty()) trail else trail.copy(colors = trail.colors.map(f)),
 )
 
 /** Near-black or near-white, whichever reads on [background]. */
@@ -1583,6 +1701,9 @@ internal fun KbTheme.accessibilityAdjusted(settings: KeyboardSettings): KbTheme 
             boardEffect = null,
             keyLighting = null,
             touchBloom = null,
+            // The one colour the trail always had, which the contrast pass
+            // left alone; a glide still lights nothing, the lighting being gone.
+            trail = KbTrail.Plain,
             fontMotion = null,
             keySkin = null,
             key = key,
@@ -1619,7 +1740,8 @@ internal fun KbTheme.accessibilityAdjusted(settings: KeyboardSettings): KbTheme 
     // per frame stops, and everything it paints once stays. The animated
     // background shows its first frame as a plain image, the board effect
     // holds one frame, and the effects that exist only as motion (lighting,
-    // the touch bloom, press particles, the colour cycle) go.
+    // the touch bloom, press particles, the trail's sparkles, rings and
+    // flowing colours, the colour cycle) go.
     if (!settings.accessibility.themeMotion) {
         kb = kb.copy(
             backgroundAnimated = false,
@@ -1627,6 +1749,7 @@ internal fun KbTheme.accessibilityAdjusted(settings: KeyboardSettings): KbTheme 
             keyEffect = null,
             keyLighting = null,
             touchBloom = null,
+            trail = kb.trail.still(),
             fontMotion = null,
             boardEffectStill = true,
         )
@@ -2242,6 +2365,7 @@ private fun lerpKbTheme(a: KbTheme, b: KbTheme, t: Float): KbTheme {
         toolbar = lerpColorOrNull(a.toolbar, b.toolbar, t),
         navigationBar = lerpColorOrNull(a.navigationBar, b.navigationBar, t),
         keyGradient = lerpGradient(a.keyGradient, b.keyGradient, t, a.key, b.key),
+        keyGradientEveryKey = if (past) b.keyGradientEveryKey else a.keyGradientEveryKey,
         // Discrete like the background image: a texture is a decoded file.
         keyTexture = if (past) b.keyTexture else a.keyTexture,
         keyTextureModifier = if (past) b.keyTextureModifier else a.keyTextureModifier,
@@ -2322,6 +2446,7 @@ private fun lerpKbTheme(a: KbTheme, b: KbTheme, t: Float): KbTheme {
         oneHandedPanelIcon = lerp(a.oneHandedPanelIcon, b.oneHandedPanelIcon, t),
         keyRadiusDp = lerpI(a.keyRadiusDp, b.keyRadiusDp, t),
         honeycomb = if (past) b.honeycomb else a.honeycomb,
+        honeycombPointed = if (past) b.honeycombPointed else a.honeycombPointed,
         modifierKeyRadiusDp = lerpI(a.modifierKeyRadiusDp ?: a.keyRadiusDp, b.modifierKeyRadiusDp ?: b.keyRadiusDp, t)
             .takeIf { a.modifierKeyRadiusDp != null || b.modifierKeyRadiusDp != null },
         actionKeyRadiusDp = lerpI(a.actionKeyRadiusDp ?: a.keyRadiusDp, b.actionKeyRadiusDp ?: b.keyRadiusDp, t)
@@ -2352,6 +2477,7 @@ private fun lerpKbTheme(a: KbTheme, b: KbTheme, t: Float): KbTheme {
         boardEffect = if (past) b.boardEffect else a.boardEffect,
         keyLighting = if (past) b.keyLighting else a.keyLighting,
         touchBloom = if (past) b.touchBloom else a.touchBloom,
+        trail = if (past) b.trail else a.trail,
         keySkin = if (past) b.keySkin else a.keySkin,
         fontMotion = if (past) b.fontMotion else a.fontMotion,
         boardEffectStill = if (past) b.boardEffectStill else a.boardEffectStill,

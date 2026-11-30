@@ -3,6 +3,7 @@ package com.wasimaster.wmkeyboard.app
 import android.content.Context
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,9 +23,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -81,6 +85,9 @@ internal object NewSettings {
     /** Whether the installed version's notes open by themselves after an update (#730). */
     private const val KEY_SHOW_NOTES = "show_notes_after_update"
 
+    /** Whether the walk steps over a new row another setting is hiding (#970 follow-up). */
+    private const val KEY_SKIP_HIDDEN = "skip_hidden"
+
     /** The version whose notes are still to be shown after its update (#730); -1 for none. */
     private const val KEY_NOTES_DUE = "notes_due"
 
@@ -119,12 +126,31 @@ internal object NewSettings {
     private var lastKeys: Set<String> = emptySet()
 
     /**
-     * How much of the bottom of the window the bar covers, in pixels, or 0
-     * while it is not drawn. A settings page leaves this much room under its
+     * How much of the bottom of the page the bar covers, in pixels, or 0
+     * while it is not drawn; what is docked under it is not counted. A settings page leaves this much room under its
      * last row, so a new row at the foot of a page can still be scrolled
      * clear of the bar that points at it.
      */
     var barHeight: Int by mutableIntStateOf(0)
+
+    /** What each screen being drawn has docked at its foot, in pixels; see [ScreenFoot]. */
+    private val feet = mutableStateMapOf<Any, Int>()
+
+    /**
+     * How tall the docked foot of the screen in front is, in pixels, or 0: the
+     * keyboard test's field, a selection's buttons. The bar stands on top of
+     * it, or it covers what is being typed (#1618). The tallest while one
+     * screen pushes over another and both draw theirs.
+     */
+    val footHeight: Int get() = feet.values.maxOrNull() ?: 0
+
+    fun reportFoot(screen: Any, height: Int) {
+        feet[screen] = height
+    }
+
+    fun dropFoot(screen: Any) {
+        feet.remove(screen)
+    }
 
     /**
      * The title resource of the row the walk opened when another setting is
@@ -134,8 +160,61 @@ internal object NewSettings {
     var hiddenHere: Int by mutableIntStateOf(0)
 
     /**
-     * The whole settings index, kept from [load] so a step can seed the path
-     * the page it opens really lives at, the way a search result does (#1111).
+     * Whether a new row another setting is hiding is stepped over rather than
+     * shown greyed (#970 follow-up): the user asked to see what they can use
+     * now, and a setting under a switch they keep off is not that. Off by
+     * default, which is the greyed row [peekHiddenRows] draws. Read at
+     * [load], kept on this phone like the rest of the walk's state.
+     */
+    var skipHidden: Boolean by mutableStateOf(false)
+        private set
+
+    /** Bumped each time the screen the walk opened finds its row hidden and asks to step on. */
+    var skipAsked: Int by mutableIntStateOf(0)
+        private set
+
+    /** Which way the bar last stepped: on, or back. A skip keeps going the same way. */
+    var forward: Boolean = true
+        private set
+
+    /** Steps skipped since the user last pressed; past the whole list, everything is hidden and the walk stops skipping. */
+    private var skippedInARow = 0
+
+    /** The step a skip was already asked for, so a row composed twice asks once. */
+    private var skipAskedAt = -1
+
+    fun setSkipHidden(context: Context, on: Boolean) {
+        skipHidden = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_SKIP_HIDDEN, on).apply()
+    }
+
+    /**
+     * The screen the walk opened found the row it points at hidden by another
+     * setting (#970 follow-up). True when the walk will step on past it, and
+     * the row is not to be drawn greyed; false to draw it as before.
+     */
+    fun hiddenFound(titleRes: Int): Boolean {
+        if (!skipHidden) return false
+        if (entries.getOrNull(at)?.titleRes != titleRes) return false
+        if (skippedInARow >= entries.size) return false
+        if (skipAskedAt != at) {
+            skipAskedAt = at
+            skipAsked++
+        }
+        return true
+    }
+
+    /**
+     * The settings index's destinations, its screens and tool pages, kept from
+     * [load] so a step can seed the path the page it opens really lives at,
+     * the way a search result does (#1111).
+     *
+     * Only those, because [settingsCrumbSeed] looks a step's route up among
+     * them and reads nothing else of the index. The whole index is about a
+     * thousand rows, a few hundred of them destinations, and this object lives
+     * as long as the process, which is the keyboard's: the other rows were
+     * about 130 KB (estimate: 750 rows at 170 bytes) held for days by a
+     * settings app opened once.
      */
     var wholeIndex: List<SettingsSearchEntry> = emptyList()
         private set
@@ -171,7 +250,7 @@ internal object NewSettings {
         }.getOrDefault(0L)
         val res = context.resources
         val whole = settingsSearchIndex(res)
-        wholeIndex = whole
+        wholeIndex = whole.filter { it.weight == EntryWeight.SECTION || it.weight == EntryWeight.TOOL }
         val index = whole.filter { it.titleRes != 0 }
         val keyed = index.associateBy { entry ->
             "${entry.route}#${runCatching { res.getResourceEntryName(entry.titleRes) }.getOrDefault(entry.title)}"
@@ -202,9 +281,17 @@ internal object NewSettings {
                 .apply()
         }
         notesDue = prefs.getLong(KEY_NOTES_DUE, -1L) == version && prefs.getBoolean(KEY_SHOW_NOTES, true)
+        skipHidden = prefs.getBoolean(KEY_SKIP_HIDDEN, false)
         lastKeys = last
         lastAdded = keyed.filterKeys { it in last }.values.distinctBy { it.titleRes }
+        // Only the rows this update or the last one brought: [sighted] and
+        // [touched] look up nothing else, since a row wears the border only
+        // when its key is fresh or, after [replay], last. Every row's key was
+        // about 115 KB (estimate: a thousand map nodes, boxed ids and
+        // "route#name" strings) kept for the life of the process. Filtered
+        // after the association, so a title two rows share keeps the key it had.
         keyOf = keyed.entries.associate { (key, entry) -> entry.titleRes to key }
+            .filterValues { it in fresh || it in last }
         seenAt.clear()
         prefs.getStringSet(KEY_SEEN, null).orEmpty().forEach { line ->
             val tab = line.lastIndexOf('\t')
@@ -258,10 +345,17 @@ internal object NewSettings {
         prefs.edit().putStringSet(KEY_SEEN, seenAt.mapTo(HashSet()) { (k, at) -> "$k\t$at" }).apply()
     }
 
-    /** Moves the bar to [index] and hands back the entry to open there. */
-    fun step(index: Int): SettingsSearchEntry? {
+    /**
+     * Moves the bar to [index] and hands back the entry to open there.
+     * [forward] is the way the user is going; [skip] marks a step the walk
+     * took by itself past a hidden row.
+     */
+    fun step(index: Int, forward: Boolean = true, skip: Boolean = false): SettingsSearchEntry? {
         val entry = entries.getOrNull(index) ?: return null
+        skippedInARow = if (skip) skippedInARow + 1 else 0
+        this.forward = forward
         at = index
+        skipAskedAt = -1
         hiddenHere = 0
         return entry
     }
@@ -329,13 +423,28 @@ internal fun NewSettingsBar(onOpen: (SettingsSearchEntry) -> Unit, modifier: Mod
     if (entries.isEmpty()) return
     val context = LocalContext.current
     val at = NewSettings.at
-    val go = { index: Int -> NewSettings.step(index)?.let(onOpen) }
+    val go = { index: Int, forward: Boolean -> NewSettings.step(index, forward)?.let(onOpen) }
     val open = entries.getOrNull(at)
+    // The page opened found its row hidden by a setting that is off, and the
+    // walk is set to pass over those: on to the next, the same way.
+    val skipAsked = NewSettings.skipAsked
+    LaunchedEffect(skipAsked) {
+        if (skipAsked == 0) return@LaunchedEffect
+        val from = NewSettings.at
+        val size = NewSettings.entries.size
+        if (from < 0 || size == 0) return@LaunchedEffect
+        val forward = NewSettings.forward
+        val next = if (forward) (from + 1) % size else (from - 1 + size) % size
+        NewSettings.step(next, forward, skip = true)?.let(onOpen)
+    }
     DisposableEffect(Unit) { onDispose { NewSettings.barHeight = 0 } }
+    // Standing on a docked foot, which has already cleared the system bar.
+    val onFoot = NewSettings.footHeight > 0
     Surface(
         modifier = modifier
             .onSizeChanged { NewSettings.barHeight = it.height }
-            .navigationBarsPadding()
+            .standsOnFoot()
+            .then(if (onFoot) Modifier else Modifier.navigationBarsPadding())
             .padding(16.dp)
             .widthIn(max = 480.dp),
         shape = RoundedCornerShape(24.dp),
@@ -349,7 +458,7 @@ internal fun NewSettingsBar(onOpen: (SettingsSearchEntry) -> Unit, modifier: Mod
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(topStart = 24.dp, bottomEnd = 16.dp))
-                        .clickable { go(at.coerceAtLeast(0)) }
+                        .clickable { go(at.coerceAtLeast(0), true) }
                         .padding(start = 20.dp, top = 14.dp, end = 4.dp, bottom = 4.dp),
                 ) {
                     Text(
@@ -405,10 +514,10 @@ internal fun NewSettingsBar(onOpen: (SettingsSearchEntry) -> Unit, modifier: Mod
                         Text(stringResource(R.string.shell_new_settings_clear))
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = { go(0) }) { Text(stringResource(R.string.shell_new_settings_show)) }
+                    TextButton(onClick = { go(0, true) }) { Text(stringResource(R.string.shell_new_settings_show)) }
                 } else {
                     TextButton(
-                        onClick = { go(if (at <= 0) entries.lastIndex else at - 1) },
+                        onClick = { go(if (at <= 0) entries.lastIndex else at - 1, false) },
                     ) {
                         Icon(Icons.Outlined.ChevronLeft, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -416,7 +525,7 @@ internal fun NewSettingsBar(onOpen: (SettingsSearchEntry) -> Unit, modifier: Mod
                     }
                     Spacer(Modifier.weight(1f))
                     TextButton(
-                        onClick = { go(if (at >= entries.lastIndex) 0 else at + 1) },
+                        onClick = { go(if (at >= entries.lastIndex) 0 else at + 1, true) },
                     ) {
                         Text(stringResource(CommonR.string.common_next))
                         Spacer(Modifier.width(4.dp))
@@ -426,6 +535,32 @@ internal fun NewSettingsBar(onOpen: (SettingsSearchEntry) -> Unit, modifier: Mod
             }
         }
     }
+}
+
+/**
+ * Lifts the bar onto [NewSettings.footHeight], read in layout so a keyboard
+ * sliding up under the foot moves the bar without recomposing it. Where that
+ * would leave the page less room than the bar itself takes (a phone on its
+ * side with the keyboard up), the bar steps out of the way until the foot goes.
+ */
+private fun Modifier.standsOnFoot(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val foot = NewSettings.footHeight
+    val crowded = foot > 0 && constraints.hasBoundedHeight && constraints.maxHeight - foot < placeable.height * 2
+    layout(placeable.width, if (crowded) 0 else placeable.height) {
+        if (!crowded) placeable.place(0, -foot)
+    }
+}
+
+/**
+ * What a screen docks at its foot, measured for the new settings bar to stand
+ * on ([NewSettings.footHeight]).
+ */
+@Composable
+internal fun ScreenFoot(content: @Composable () -> Unit) {
+    val screen = remember { Any() }
+    DisposableEffect(screen) { onDispose { NewSettings.dropFoot(screen) } }
+    Box(Modifier.onSizeChanged { NewSettings.reportFoot(screen, it.height) }) { content() }
 }
 
 /**
@@ -445,7 +580,11 @@ internal fun peekHiddenRows(entries: List<SettingsGroupScope.Entry>): List<Setti
     val peeked = remember { mutableStateListOf<Int>() }
     val probing = SettingsHighlight.centre && SettingsHighlight.target != 0
     if (!probing && peeked.isEmpty()) return entries
-    val hidden = entries.indices.filter { entries[it].conditional && !entries[it].visible }
+    // Only rows a setting hides: one this build or phone cannot have is not
+    // safe to compose even to ask its name (#1608).
+    val hidden = entries.indices.filter { i ->
+        entries[i].let { it.conditional && !it.visible && it.waitsOnSetting }
+    }
     // Shown by its own setting now: an ordinary row again.
     SideEffect { peeked.removeAll { it !in hidden } }
     if (probing) {
@@ -457,8 +596,11 @@ internal fun peekHiddenRows(entries: List<SettingsGroupScope.Entry>): List<Setti
                     key(i) {
                         CompositionLocalProvider(
                             LocalHighlightProbe provides {
-                                if (i !in peeked) peeked += i
-                                NewSettings.hiddenHere = target
+                                // Stepped over instead, when the walk is set to (#970).
+                                if (!NewSettings.hiddenFound(target)) {
+                                    if (i !in peeked) peeked += i
+                                    NewSettings.hiddenHere = target
+                                }
                             },
                             content = entries[i].content,
                         )
