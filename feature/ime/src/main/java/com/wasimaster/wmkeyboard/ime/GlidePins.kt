@@ -2,6 +2,7 @@ package com.wasimaster.wmkeyboard.ime
 
 import com.wasimaster.wmkeyboard.core.gesture.GesturePoint
 import com.wasimaster.wmkeyboard.core.gesture.KeyCenter
+import com.wasimaster.wmkeyboard.core.gesture.VietnameseGlide
 import java.text.Normalizer
 import kotlin.math.roundToInt
 
@@ -25,6 +26,12 @@ internal data class GlidePin(
     val y: Float,
     val segmentStart: Long,
     val t: Long,
+    /**
+     * Picked by holding the key the stroke starts on, before anything was
+     * drawn: the word has to begin with it, not only contain it. Always the
+     * first of its segment's picks.
+     */
+    val leads: Boolean = false,
 )
 
 /**
@@ -73,6 +80,16 @@ internal object GlidePins {
     }
 
     /**
+     * [keys] with [more] letters after its own, and the picks made on it kept:
+     * the grid of a board whose marked letters are drawn on the plain ones.
+     */
+    fun extended(keys: List<KeyCenter>, more: List<KeyCenter>): List<KeyCenter> = when {
+        more.isEmpty() -> keys
+        keys is PinnedKeys -> PinnedKeys(keys.base, keys.pins, keys + more)
+        else -> keys + more
+    }
+
+    /**
      * The picks that belong to the word segment [points]: picked in it, by its
      * first sample's clock, or failing that (a decode of the segment with its
      * walk from the spacebar cut off) picked between its first and last
@@ -85,13 +102,23 @@ internal object GlidePins {
         return pins.filter { it.segmentStart == first.t || it.t in first.t..last.t }
     }
 
-    /** Whether [word] has every one of [pins]' letters, in the order they were picked. */
+    /** The letter the word segment [points] has to begin with ([GlidePin.leads]), or null. */
+    fun lead(keys: List<KeyCenter>, points: List<GesturePoint>): Int? =
+        on(keys, points).firstOrNull()?.takeIf { it.leads }?.codePoint
+
+    /**
+     * Whether [word] has every one of [pins]' letters, in the order they were
+     * picked, and begins with one that [GlidePin.leads]. A Vietnamese letter
+     * counts with a tone on it too: whoever picks ê still means việt.
+     */
     fun spells(word: String, pins: List<GlidePin>): Boolean {
         val folded = fold(word)
+        val toneless = VietnameseGlide.withoutTones(folded)
         var at = 0
         for (pin in pins) {
-            val found = indexOfCodePoint(folded, pin.codePoint, at)
-            if (found < 0) return false
+            val text = if (VietnameseGlide.takesTone(pin.codePoint)) toneless else folded
+            val found = indexOfCodePoint(text, pin.codePoint, at)
+            if (found < 0 || pin.leads && found > 0) return false
             at = found + Character.charCount(pin.codePoint)
         }
         return true
@@ -103,8 +130,10 @@ internal object GlidePins {
      * the first of its key's own letter after the previous pick — the pause
      * that offered the pick marks that key, so it is nearly always there. A
      * pick whose key the literal never marked goes in at [fractions]' share
-     * of the way along it, the share of the stroke drawn before the pick.
-     * With no literal at all, the picks alone.
+     * of the way along it, the share of the stroke drawn before the pick. One that
+     * [GlidePin.leads] takes the first letter's place whatever it is, since
+     * the stroke starts on the key it was picked off. With no literal at all,
+     * the picks alone.
      */
     fun splice(literal: String?, pins: List<GlidePin>, fractions: FloatArray): String {
         val letters = ArrayList<Int>()
@@ -112,10 +141,14 @@ internal object GlidePins {
         var at = 0
         pins.forEachIndexed { index, pin ->
             var found = -1
-            for (i in at until letters.size) {
-                if (letters[i] == pin.base || letters[i] == pin.codePoint) {
-                    found = i
-                    break
+            if (pin.leads) {
+                if (letters.isNotEmpty()) found = 0
+            } else {
+                for (i in at until letters.size) {
+                    if (letters[i] == pin.base || letters[i] == pin.codePoint) {
+                        found = i
+                        break
+                    }
                 }
             }
             if (found >= 0) {

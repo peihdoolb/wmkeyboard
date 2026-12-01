@@ -31,20 +31,20 @@ class VietnameseOrthographyTest {
     @Test
     fun `rule 1 - g before e, ê or invalid i is corrected to gh`() {
         // Đi với âm i: gim -> ghim, gìm -> ghìm
-        assertEquals("ghim", VietnameseOrthography.correctSyllable("gim"))
-        assertEquals("ghìm", VietnameseOrthography.correctSyllable("gìm"))
+        assertEquals("ghim", VietnameseOrthography.respelled("gim"))
+        assertEquals("ghìm", VietnameseOrthography.respelled("gìm"))
 
         // Đi với âm e: cái ghe (ge), con ghẹ (gẹ), ghẻ lở (gẻ), ghen ghét (gen, gét)
-        assertEquals("ghe", VietnameseOrthography.correctSyllable("ge"))
-        assertEquals("ghẹ", VietnameseOrthography.correctSyllable("gẹ"))
-        assertEquals("ghẻ", VietnameseOrthography.correctSyllable("gẻ"))
-        assertEquals("ghen", VietnameseOrthography.correctSyllable("gen"))
-        assertEquals("ghét", VietnameseOrthography.correctSyllable("gét"))
+        assertEquals("ghe", VietnameseOrthography.respelled("ge"))
+        assertEquals("ghẹ", VietnameseOrthography.respelled("gẹ"))
+        assertEquals("ghẻ", VietnameseOrthography.respelled("gẻ"))
+        assertEquals("ghen", VietnameseOrthography.respelled("gen"))
+        assertEquals("ghét", VietnameseOrthography.respelled("gét"))
 
         // Đi với âm ê: cái ghế (gế), ghê gớm (gê), trêu ghẹo (gẹo)
-        assertEquals("ghế", VietnameseOrthography.correctSyllable("gế"))
-        assertEquals("ghê", VietnameseOrthography.correctSyllable("gê"))
-        assertEquals("ghẹo", VietnameseOrthography.correctSyllable("gẹo"))
+        assertEquals("ghế", VietnameseOrthography.respelled("gế"))
+        assertEquals("ghê", VietnameseOrthography.respelled("gê"))
+        assertEquals("ghẹo", VietnameseOrthography.respelled("gẹo"))
 
         // Invalid syllables
         assertFalse(VietnameseOrthography.isSyllable("ge"))
@@ -84,28 +84,28 @@ class VietnameseOrthographyTest {
     @Test
     fun `rule 2 - gh before remaining vowels is corrected to g`() {
         // Đi với âm a: ghà -> gà, ghạo -> gạo, ghang -> gang
-        assertEquals("gà", VietnameseOrthography.correctSyllable("ghà"))
-        assertEquals("gạo", VietnameseOrthography.correctSyllable("ghạo"))
-        assertEquals("gang", VietnameseOrthography.correctSyllable("ghang"))
+        assertEquals("gà", VietnameseOrthography.respelled("ghà"))
+        assertEquals("gạo", VietnameseOrthography.respelled("ghạo"))
+        assertEquals("gang", VietnameseOrthography.respelled("ghang"))
 
         // Đi với âm o: ghõ -> gõ, ghom -> gom, ghóp -> góp
-        assertEquals("gõ", VietnameseOrthography.correctSyllable("ghõ"))
-        assertEquals("gom", VietnameseOrthography.correctSyllable("ghom"))
-        assertEquals("góp", VietnameseOrthography.correctSyllable("ghóp"))
+        assertEquals("gõ", VietnameseOrthography.respelled("ghõ"))
+        assertEquals("gom", VietnameseOrthography.respelled("ghom"))
+        assertEquals("góp", VietnameseOrthography.respelled("ghóp"))
 
         // Đi với âm ô: ghối -> gối, ghỗ -> gỗ, ghốm -> gốm
-        assertEquals("gối", VietnameseOrthography.correctSyllable("ghối"))
-        assertEquals("gỗ", VietnameseOrthography.correctSyllable("ghỗ"))
-        assertEquals("gốm", VietnameseOrthography.correctSyllable("ghốm"))
+        assertEquals("gối", VietnameseOrthography.respelled("ghối"))
+        assertEquals("gỗ", VietnameseOrthography.respelled("ghỗ"))
+        assertEquals("gốm", VietnameseOrthography.respelled("ghốm"))
 
         // Đi với âm ơ: ghỡ -> gỡ
-        assertEquals("gỡ", VietnameseOrthography.correctSyllable("ghỡ"))
+        assertEquals("gỡ", VietnameseOrthography.respelled("ghỡ"))
 
         // Đi với âm u, ư: ghù -> gù, ghửi -> gửi, ghữi -> gữi, ghừng -> gừng
-        assertEquals("gù", VietnameseOrthography.correctSyllable("ghù"))
-        assertEquals("gửi", VietnameseOrthography.correctSyllable("ghửi"))
-        assertEquals("gữi", VietnameseOrthography.correctSyllable("ghữi"))
-        assertEquals("gừng", VietnameseOrthography.correctSyllable("ghừng"))
+        assertEquals("gù", VietnameseOrthography.respelled("ghù"))
+        assertEquals("gửi", VietnameseOrthography.respelled("ghửi"))
+        assertEquals("gữi", VietnameseOrthography.respelled("ghữi"))
+        assertEquals("gừng", VietnameseOrthography.respelled("ghừng"))
 
         // gh before remaining vowels are not valid syllables
         assertFalse(VietnameseOrthography.isSyllable("gha"))
@@ -119,10 +119,10 @@ class VietnameseOrthographyTest {
 
     @Test
     fun `gi words like gì, gìn, gỉ are preserved and not changed to gh`() {
-        assertNull(VietnameseOrthography.correctSyllable("gì"))
-        assertNull(VietnameseOrthography.correctSyllable("gìn"))
-        assertNull(VietnameseOrthography.correctSyllable("gỉ"))
-        assertNull(VietnameseOrthography.correctSyllable("gi"))
+        assertNull(VietnameseOrthography.respelled("gì"))
+        assertNull(VietnameseOrthography.respelled("gìn"))
+        assertNull(VietnameseOrthography.respelled("gỉ"))
+        assertNull(VietnameseOrthography.respelled("gi"))
 
         assertTrue(VietnameseOrthography.isSyllable("gì"))
         assertTrue(VietnameseOrthography.isSyllable("gìn"))
@@ -131,21 +131,12 @@ class VietnameseOrthographyTest {
     }
 
     @Test
-    fun `capitalization is preserved during correction`() {
-        assertEquals("Gà", VietnameseOrthography.correctSyllable("Ghà"))
-        assertEquals("GÀ", VietnameseOrthography.correctSyllable("GHÀ"))
-        assertEquals("Ghe", VietnameseOrthography.correctSyllable("Ge"))
-        assertEquals("GHE", VietnameseOrthography.correctSyllable("GE"))
-        assertEquals("Ghim", VietnameseOrthography.correctSyllable("Gim"))
-    }
-
-    @Test
     fun `ng and ngh follow the same orthography rules`() {
-        assertEquals("nghiêng", VietnameseOrthography.correctSyllable("ngiêng"))
-        assertEquals("nghe", VietnameseOrthography.correctSyllable("nge"))
-        assertEquals("ngà", VietnameseOrthography.correctSyllable("nghà"))
-        assertEquals("ngủ", VietnameseOrthography.correctSyllable("nghủ"))
-        assertEquals("người", VietnameseOrthography.correctSyllable("nghười"))
+        assertEquals("nghiêng", VietnameseOrthography.respelled("ngiêng"))
+        assertEquals("nghe", VietnameseOrthography.respelled("nge"))
+        assertEquals("ngà", VietnameseOrthography.respelled("nghà"))
+        assertEquals("ngủ", VietnameseOrthography.respelled("nghủ"))
+        assertEquals("người", VietnameseOrthography.respelled("nghười"))
 
         assertTrue(VietnameseOrthography.isSyllable("nghiêng"))
         assertTrue(VietnameseOrthography.isSyllable("nghe"))

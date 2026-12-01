@@ -428,7 +428,7 @@
     <string name="tooldetail_incognito_private_clipboard_info">While incognito is on, text you copy or cut with the keyboard stays inside the keyboard. The paste keys of the keyboard paste it back. When incognito goes off, the keyboard forgets it.\n\nIf you have not copied with the keyboard yet, paste gives what is on the system clipboard, as usual. The copy and paste menu of the app itself still uses the system clipboard.</string>
     <string name="tooldetail_incognito_watermark_title">Mark on the keyboard</string>
     <string name="tooldetail_incognito_watermark_subtitle">A large, faint incognito sign behind the keys</string>
-    <string name="tooldetail_incognito_watermark_info">While incognito mode is on, a large, faint incognito sign shows behind the keys, so you cannot forget that it is on. This setting is on by default.</string>
+    <string name="tooldetail_incognito_watermark_info">While incognito mode is on, a large, faint incognito sign shows behind the keys, so you cannot forget that it is on. This setting is off by default.</string>
     <string name="tooldetail_incognito_badge_title">Badge on the toolbar</string>
     <string name="tooldetail_incognito_badge_subtitle">A small incognito sign at the end of the toolbar. Off keeps the tools from shifting over</string>
     <!-- #1570: a colour washed over the board behind the keys while incognito is on. Off by default. -->
@@ -787,6 +787,9 @@
     <string name="tooldetail_gif_favourites_offline_title">Keep favourites on the phone</string>
     <string name="tooldetail_gif_favourites_offline_subtitle">Save a copy of each favourite, so it shows and sends without a connection</string>
     <string name="tooldetail_gif_favourites_offline_info">The copies download when you add a favourite or open Favourites, and only on a connection that data saving allows. Turn this off to delete the copies. Your favourites stay.</string>
+    <string name="tooldetail_gif_favourites_to_offline_title">Add favourites to offline GIFs</string>
+    <string name="tooldetail_gif_favourites_to_offline_subtitle">When you add a Wikimedia Commons GIF to favourites, also add it to your offline GIFs</string>
+    <string name="tooldetail_gif_favourites_to_offline_info">The GIF then shows in the Offline grid and in its search, and the copy works without a connection. It downloads on a connection that data saving allows. Otherwise it waits until you add another favourite or open Favourites.\n\nThis adds only the GIFs you make favourites from now on. To add an older favourite, long-press it and choose Add to offline GIFs.\n\nOffline GIFs are never removed for you. They stay when you remove the favourite or turn this off. To remove one, long-press it and choose Remove from offline GIFs.\n\nThis is for GIFs from Wikimedia Commons only. GIFs from other providers become favourites as usual, and are not added.</string>
     <string name="tooldetail_media_hide_header_info">The results get the room that the search box, the source chips and the category chips take. When you are at the top of the results, pull down to bring them back. While you type a search, the search box always shows. This applies to both tools.</string>
     <string name="tooldetail_media_keys_group">Sources and API keys</string>
     <string name="tooldetail_media_klipy_label">KLIPY API key</string>

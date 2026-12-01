@@ -21,6 +21,7 @@ import com.wasimaster.wmkeyboard.core.addons.AddonType
 import com.wasimaster.wmkeyboard.core.settings.AlternateGroup
 import com.wasimaster.wmkeyboard.core.settings.KeyPreviewRadiusRange
 import com.wasimaster.wmkeyboard.core.settings.KeyPreviewWidthScaleRange
+import com.wasimaster.wmkeyboard.core.settings.PopTextCopiesRange
 import com.wasimaster.wmkeyboard.core.settings.PopTextMode
 import com.wasimaster.wmkeyboard.core.settings.SettingsDefaults
 import com.wasimaster.wmkeyboard.core.ui.DisabledReason
@@ -1311,6 +1312,17 @@ internal fun KeyPressTimingSettings(
                 default = SettingsDefaults.textEditing.deleteHoldDeletesWords,
             ) { scope.launch { repository.setDeleteHoldDeletesWords(it) } }
         }
+        item(visible = holdDeletesWords, level = SettingLevel.ADVANCED) {
+            SliderSetting(
+                R.string.keypress_letters_first_title,
+                subtitle = stringResource(R.string.keypress_letters_first_subtitle),
+                value = settings.watch { it.keyRepeat.lettersFirstMs }.toFloat(),
+                range = 0f..5000f,
+                display = { context.getString(R.string.keypress_value_ms, it.toInt()) },
+                info = stringResource(R.string.keypress_letters_first_info),
+                default = SettingsDefaults.keyRepeat.lettersFirstMs.toFloat(),
+            ) { scope.launch { repository.setDeleteLettersFirstMs(it.toInt()) } }
+        }
         // What one word is, for every delete that takes words: this hold, and a
         // backspace swipe set to words (#662).
         item(visible = holdDeletesWords || (swipeDelete && swipeUnit == BackspaceSwipeUnit.WORD), level = SettingLevel.ADVANCED) {
@@ -1868,6 +1880,8 @@ internal fun KeyPressPopupSettings(
     }
     // Gap list item 45: text floating up off the keys. Its own group, since
     // it has nothing to do with the bubble and shows with the bubble off too.
+    val popTextMode = settings.watch { it.popup.popText }
+    val popTextKeys = popTextMode == PopTextMode.KEYS || popTextMode == PopTextMode.EVERY_KEY
     SettingsGroup(stringResource(R.string.keypress_pop_text_group_title), level = SettingLevel.ADVANCED) {
         item {
             val still = settings.watch { it.reduceMotion }
@@ -1884,9 +1898,22 @@ internal fun KeyPressPopupSettings(
                     PopTextMode.KEYS to stringResource(R.string.keypress_pop_text_keys),
                     PopTextMode.EVERY_KEY to stringResource(R.string.keypress_pop_text_every_key),
                 ),
-                selected = settings.watch { it.popup.popText },
+                selected = popTextMode,
                 default = SettingsDefaults.popup.popText,
             ) { scope.launch { repository.setPopText(it) } }
+        }
+        // Only a character rises more than once, so the row goes with the modes that float them.
+        if (popTextKeys) item {
+            SliderSetting(
+                R.string.keypress_pop_text_copies_title,
+                subtitle = stringResource(R.string.keypress_pop_text_copies_subtitle),
+                value = settings.watch { it.popup.popTextCopies }.toFloat(),
+                range = PopTextCopiesRange.first.toFloat()..PopTextCopiesRange.last.toFloat(),
+                steps = PopTextCopiesRange.last - PopTextCopiesRange.first - 1,
+                display = { it.roundToInt().toString() },
+                info = stringResource(R.string.keypress_pop_text_copies_info),
+                default = SettingsDefaults.popup.popTextCopies.toFloat(),
+            ) { scope.launch { repository.setPopTextCopies(it.roundToInt()) } }
         }
     }
 }

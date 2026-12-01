@@ -37,6 +37,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Pooled per-thread workspace — Parallel primitive arrays plus index heap; no per-keystroke allocation beyond emitted words
     - Cached ranked walk — Keyed on word, generation, lexicon mutations, K and tap list; strip and commit share one walk
     - Runaway backstop — 4096 expansions per source maximum
+    - Cut-off English contractions left out (#240) — ContractionStubs: a closed list (that', you', didn') from English, French and Italian lists is never offered or put in by a correction; words the user learned, added or imported stay, and so does a list of any other language
   - Weighted candidate sources `uncommon` — Seven merged sources with explicit multipliers over dictionary frequency
     - Personal lexicon x500
     - Contact names x3,000, contact emails flat 4,000 — Emails need a 2-character prefix so one letter doesn't dump the address book
@@ -47,7 +48,9 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Trigram context beats bigram — Learned (prev2, prev1) followers consulted before followers of prev1 alone
     - Contact name chaining — "Wasi" offers "Mollik" from the indexed name
     - Corpus pack then bundled seed pairs — 827 bundled English pairs cold-start a fresh install
-    - Learned skip-gram followers (#195) — What has followed the word two back one word later, then the word three back two words later; personal, so above the corpus, gappy, so below every direct follower
+    - Learned skip-gram followers (#195) — What has followed the word two back one word later, then the word three back two words later; personal, so above the corpus, gappy, so below every direct follower and any model's words
+    - Habits and models take turns — One strong triple (typed twice or more, at least 30% of what follows those two words) leads, then the model's words alternate with the other habits; sentence starts keep habits first
+    - A shared model follows the sentence's language — The Banglish and Hinglish models read English as English on any layout, going by the last few words
     - Skip-gram rescue on an unknown previous word — Treats an OOV prev as transparent and backfills from the word before it
     - Sentence-start sentinel — U+0001 pseudo-word learned as context only; never offered, never a follower
   - Numbers from the letter keys `RARE` — A word typed entirely on digit-hinted keys also offers the number those hints spell (#181); off by default
@@ -66,11 +69,14 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - All-caps typed gives an all-caps suggestion
     - Leading capital preserved
     - Emails committed verbatim — A candidate containing @ skips case matching so the address isn't corrupted
+  - Capitals from the word list — A word written with the capital its list gives it, in the strip, after a swipe, and for a typed word when Autocorrect is on; a word listed both ways has none
+    - Capitals a list has by mistake are ignored — Ordinary words it holds only as capitals (Polish `PAN`, English `ALSO-RANS`), and the English possessives of 2,966 ordinary words (`Separation's`); `Apple's`, `NASA's`, `Marvel's` and every possessive not among them keep theirs (#1359)
 - **Autocorrect** — Silent replacement on space/enter, gated by a likelihood ratio
   - Confidence gate `uncommon` — Top candidate must outscore the runner-up by a user-set factor
     - Slider 1.5-10, default 4 — Reads directly as a likelihood ratio between the top two candidates
     - Two-source agreement bypasses the gate — Dictionary and personal lexicon independently naming the same word is confidence enough
     - Synthetic solo runner-up floor — An unopposed weak candidate must clear a fixed floor rather than fire for lack of rivals
+  - Correction on the spacebar `RARE` — correction.spacebarPreview, off by default; the spacebar shows the word space will put in, and the commit uses that same decision, apostrophe or strip word; nothing is shown when the commit would have to read the field, a snippet could expand, a fix of the word was declined, or a modifier, selection or two-thumb word is active; Telex and VNI compare with the composed word; no extra decision run; a screen reader reads the word with the key
   - Adaptive confidence `RARE` — Gate scaled by the measured fired/reverted ratio
     - Target revert rate 3%, multiplier clamped 0.85x-2.5x
     - Needs 20 fired corrections before it says anything
@@ -208,6 +214,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Join chip `uncommon` — "some" plus "thing" offers "something" when the joined word clearly wins
     - Chip only — It would rewrite text already committed to the field
     - Joined word needs frequency 50 and a 1.25x lead over the rarer part
+    - Endings left off before the space (#679) — A lone s joins into a listed plural; with English the only language, d, ed and es join only as the word's own regular ending (Inflections.takesEnding): "love d" offers "loved", "car ed" gains no such offer
     - Max joined length 24, letters only
   - Sentence-aware context extraction `uncommon` — WordContext derives prev1 and prev2 from the field text itself
     - Sentence enders break the chain — "Hello. " yields a sentence-start sentinel, not "hello"
@@ -300,7 +307,8 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Ambiguous words move the mix nowhere — A word valid in several languages credits all of them at once
     - Evidence ramp — One classified word moves it halfway, three make it certain; unclassified words only decay
     - Never persisted — Thrown away when the field is left
-- **Suggestion filtering** `uncommon` — Two independent suppression lists over every suggest path
+- **Suggestion filtering** `uncommon` — Independent suppression lists over every suggest path
+  - Old German spellings (#481) — 486 spellings from before 1996, each listed by itself (`daß`, `muß`, `Schluß`), never suggested, glided, predicted or written by autocorrect where German is the language; typed, one stays; one added by hand, in Android's dictionary, or a contact's or app's name is offered as usual
   - User blacklist `uncommon` — Words never offered and never used as an autocorrect target
     - Case-insensitive, stored lowercased
     - Suppresses suggesting, not typing — The word can still be typed and committed verbatim
@@ -400,8 +408,11 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Compiled out of Play — `src/nouserlib` stands in for the loader on the Play channel (Play forbids loading code from outside Play); quality not measured on a phone
   - Per-language glide readiness gate `RARE` — Glide enables itself only where it can decode honestly; measured, not flagged
     - Coverage measurement — Top 1500 words per word source; grid must be able to spell 90% of them
-    - Converting-layout block — Off on Avro, Hangul and every CJK conversion layout — a stroke there spells a reading, not a word
+    - Converting-layout block — Off on Hangul and every CJK conversion layout — a stroke there spells a reading, not a word; the phonetic layouts, Pinyin and Kana JIS read that reading their own way, and Vietnamese Telex and VNI read words
     - Re-checked on dictionary download — Source epoch bumps re-ask the coverage question
+  - Vietnamese glide on Telex and VNI `RARE` — A stroke over the plain letters is read as the word with its marks (duong: đường, dương), ranked by frequency and the words before it and typed as a word, never as keys
+    - Words one stroke draws — two of them follow the one typed on the strip and in the picker, then the best word drawn another way; they share learned shapes, and a taught pick between them nudges instead of deciding
+    - Picked letters take tones — ê picked mid-glide still matches việt
   - Bengali phonetic glide `RARE` — Swipe roman letters on the Avro grid, get Bengali words back via RomanizedIndex
   - Multi-word glide across the spacebar `uncommon` — One unbroken stroke crossing space commits several words; spacebar points anchor no letter and are dropped; the walks either side are open ends, straight or diagonal, and the stroke is read as a phrase, each word judged by the words after it as well as before through trigrams, bigrams and the context model
     - A crossing reaches the bar's midline — Clipping the top of the spacebar on the way to a bottom-row letter stays part of the word, so a long word along the bottom row is not cut in two (#428)
@@ -444,16 +455,24 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Free to ignore — Lifting off a target commits the decoder's own first choice, outlined so it can be told apart
     - Drag down to cancel — More than a key below the anchor the targets dim and a lift types nothing
     - Chained strokes — A pause on the last word of a spacebar-crossing stroke asks for that word
+    - Pick a word and keep gliding `RARE` — Off by default (Typing > Gestures > Glide typing). Onto a word and back down below all of them picks it without a lift, typed at once exactly as a lift on it would be, and the same finger glides the next word (#1639)
+      - The word turned back on — A word entered from below or the side is the choice at once; one passed over on the way down only after 150 ms on it. Half a key above the words lets go, and down without a word is still the cancel
+      - Starts at a stop — The next word starts where the finger rests on a letter for half the hold (100 ms at least), with a tick and a new trail; the trip there is dropped whole, and so is the first stop within a key of the pick, which is the end of the drag down
+      - One at a time — The lift behind a picked word waits until that word is typed and spaced, so neither is lost on a slow read; no flick, hint or one-letter tap is read from a word after a pick
   - Pause to pick a letter `RARE` — Off by default (Typing > Gestures > Glide typing). Hold still mid-glide on a key with flick letters (or long-press letters, by choice) and they appear around the finger on the flick cross's 3×3 pad; slide onto one and keep gliding (#1519)
     - A constraint, not a keystroke — The pick goes on the stroke's grid at its key's centre and the word read at the lift must contain it, in pick order; with no such word, the stroke's drawn letters (GlideLiteral) with the pick spliced in
     - Walk cut out — The walk out to the letter and on to its first bend is dropped like the Shift detour (#163); the pause stays, so the decoder's pause mark places the letter on its key
     - Letters only — Symbols, digits and multi-letter arms are left off; a key with letters takes the pause from the word picker, every other key keeps it
+    - Hold to pick the first letter `RARE`: Off by default (Typing > Gestures > Glide typing). Holding the key a word starts on offers the same letters: lift on one to type it, or go on to another key to glide a word that begins with it. It replaces those keys' press and hold popup, so it has its own switch; keys that repeat, and keys without flicks whose hold runs an action, keep their hold
+      - Nothing before it's due: a move, a second finger or a lift before the press and hold delay leaves the key and the glide exactly as they are
+      - Leads the word: readings must begin with the letter, in the preview, the lift and the full search. Otherwise it takes the place of the drawn letters' first. Such a stroke never joins typed letters, and the check-up doesn't measure it
   - Live preview while swiping — Decoded word drawn over the keys and pushed to the strip at a 40 ms wall-clock cadence (rate-independent of digitizer Hz)
   - Auto-space after a glided word `uncommon` — Keyboard's own space: punctuation typed after takes it back, a space press is spent confirming it
   - One-backspace glide undo — Backspace straight after a swipe removes the whole word plus its auto-space, then re-derives bigram context
   - Shift and caps applied to swipes — CAPS_LOCK uppercases, one-shot shift title-cases the glided word
   - Apostrophe restoration `uncommon` — 'dont' swiped commits as "don't" (English, gated on the auto-apostrophe setting)
   - Customisable comet trail `uncommon` — Head width dp, point lifetime ms, peak opacity — all user sliders
+    - Rainbow trail — "Trail color" lays the rainbow palette over any theme's trail (comets, chord, peek and flick lines), before the colour-vision and high-contrast passes; a straight line is 24 butt-ended pieces and two half discs, so nothing is built per frame and nothing overlaps; the theme's glow, flow, sparkles and ring colour stay
   - Start-sensitivity controls `RARE` — Threshold as a multiple of system touch slop (default 2x)
     - Post-typing cooldown — For 160 ms after a keypress a glide needs up to 2.5x the travel, fading to none across the window; 0 disables
     - Must start near a letter key — A drag beginning off the letter grid is never read as a glide
@@ -483,6 +502,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Cursor slide — 16 dp of horizontal drag per character; commits the composing buffer first and marks a scrub window
   - 2-D cursor touchpad `uncommon` — Vertical drag also steps the caret by lines; claims the down direction from swipe-to-hide
   - Swipe up for the touchpad `uncommon` — A swipe up from the spacebar (80 dp, starting more up than sideways) opens the 2-D pad for that drag whatever the slots say; past 12 dp up the press is no longer a hold, so nothing the hold opens takes a slow swipe (#1413); with keep-moving and whole-keyboard on, the top and bottom edges repeat line steps too (#444)
+  - Back closes the keyboard first `RARE` (#1646) — layoutBehavior.backHidesFirst, off by default; with the keyboard on screen its own Back callback is registered at PRIORITY_OVERLAY, above one an app registers later at the default priority, so the first Back closes the open tool or the keyboard. Android 13+
   - Swipe down to hide `uncommon` — Downward drag past 40 dp, steeper than wide, dismisses the keyboard; separate from the toolbar's own swipe-down
   - Key flicks `RARE` — Short (0.5–2 key heights), straight (detour ≤1.4×), quick (≤250 ms) flicks inside a 30° cone, judged at the lift by keyFlick in two places (inside the glide lift, and a loop of its own on the Initial pass for strokes glide never claimed). Down types the corner hint (layoutBehavior.hintFlick, #178); up types the shifted form, shiftLabel or the letter's capital, without touching shift (layoutBehavior.capitalFlick). Both off by default. An up-flick off a key carrying an octopus word is left to the octopus
   - 🌐 typing guard `RARE` — layoutBehavior.globeTypingGuardMs, 0–1000 ms in 50 ms steps, default 0 (off): a 🌐 tap within the window after a key that typed into the field (Text, Keyman, Space, Delete, ⌦, Enter, Newline) is dropped at the top of dispatchKey; 🌐 bursts, shift and mode keys do not arm it, and the hold picker is untouched
@@ -504,6 +524,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Own haptic toggle — Per-word buzz can be silenced separately from the plain backspace
     - Trailing whitespace goes with the word — Repeated steps chew back like desktop ctrl+backspace
   - Hold-to-repeat — Starts after the long-press delay at its own interval (20–200 ms, default 50)
+    - Words on a hold, off by default — one word per repeat at its own interval (60–500 ms, default 140); "Letters before words" takes letters for the first 0–5 s (default 0) and then words (#1643)
     - Stops at an empty field — The repeat loop polls canDelete() rather than buzzing against nothing
     - Bypasses the tremor debounce — Repeat ticks go through an un-debounced sink so the rate is not silently capped
     - Separate repeat-buzz toggle — Only the first press buzzes when off; the key sound still plays
@@ -525,6 +546,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Panel layout `RARE` — The pad is a PanelLayoutSpec (issue #63): a grid of Keys with KeyAction.Edit, edited in the key layout editor with its row tools, key sheet and undo; the shipped cluster is BuiltInPanelLayouts.TEXT_EDIT
     - Same geometry as a key layout — Drawn by PanelLayoutGrid with real KeyButtons, so the tall left/right arrows are just a key three rows deep and the middle rows flow around them
     - Alternates on press and hold — Edit keys whose operation does not repeat open the alternates popup; Home and End ship holding to the start and end of the text
+    - No space icons — A centred tie for No space, with a chevron after it for No space after the next key; the same icon on keys, flicks, popups and the layout editor's preview, and the icon picker has both
     - Repair on read, never reject — The panel repair drops components, shift and chorded keys, clamps widths and spans, and falls back to the shipped grid; an old TextEditLayout preference migrates key for key
   - 14 one-tap cursor tools `RARE` — CursorTools list: left/right, word left/right, up/down, home/end, page up/down, select word, select line, select all, selection mode — placeable on the toolbar
     - Shift extends the selection `RARE` — A shift the user pressed turns every toolbar cursor move into shift+arrow; auto-capitalise's own shift is excluded, and is held off the state while the selection is live
@@ -535,7 +557,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Every caret path obeys it — KeyboardUiState.selectingText is read by the panel's arrows, the toolbar's cursor tools, the spacebar cursor swipe, the volume keys and a layout's own arrow keys
     - Press and hold for a temporary mode — Selection mode lasts as long as the finger stays on the tool; the release stops the extending and leaves the selection intact, and drag-to-reorder still wins on travel
     - Double and triple press — Two quick presses select the word at the cursor, three the line, both leaving the mode on; the shift key's own double-tap window, and switchable off
-    - Shared with the panel's Select key — Either surface arms it, either one turns it off, and both light up while it is on; the toolbar's mode outlives a panel opening, the panel's does not
+    - Shared with the panel's Select key — Either surface arms it, either one turns it off, and both light up while it is on; the toolbar's mode outlives a panel opening, the panel's does not, and both end in a new field
   - Trackpad tool (issue #39) — The key area as a relative pointing surface: one finger drags the caret a character per stepXDp sideways and a line per stepYDp vertically, sub-step travel carried between frames (TrackpadAxis), every move a real arrow key through onTextEdit
     - Hold, then drag selects — The long press arms selectionHold through the Selection mode tool's own callback and the release disarms it; the selection stays in the editor
     - The selection-actions bar waits for the lift (#136) — selectionMacroBarVisible is false while selectionHold is on, so the bar never pushes or swaps the toolbar out from under the held finger; it appears once the finger comes up
@@ -569,6 +591,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Shift re-cases the selection — lower → Title → UPPER → lower, keeping the text selected so presses walk the cycle; mixed case normalises to lower
     - Brackets and quotes wrap — 11 pairs — ( [ { < " ' ` “ ‘ « ｢ — wrap the selection and leave the inner text selected for another pass
     - Space and backspace replace — Both drop the composing region first and commit over the selection
+  - Trackers after the # (#1470) — `LinkRewrite.FRAGMENT_TRACKERS`, off by default, under Clipboard › Copy rules › Cleaning links further: known trackers, Mercado Libre's own and the user's names come off a fragment made entirely of `name=value` pairs; sections, routes, text links and encryption keys stay byte for byte, and one name that could be a secret or one unknown value over 16 characters keeps the whole fragment
   - Selection macros `RARE` — With text selected, the keyboard offers what that shape of text is for and what any text is for: Undo, Select all, then Call | Message | WhatsApp | Contact on a number, Email first on an address, Open, Remove trackers and QR on a link, and the edits, a find and replace, line tools, case and chat formatting, conversions, grammar, AI, both Bengali directions, speech, maps and calendars on prose. Off by default
     - Reads the selection whole — A sentence with a number in it is a sentence, and two lines are never one thing; its own pass over the selection rather than the clipboard's fragment scan, which is the surface that has room to show what it found and where
     - Four readings — Phone, address, link, plain text; bare domains need an ending off a short allow list so a selected filename is not a link, and phone shapes reuse the clipboard's own PhoneFormats masks
@@ -621,6 +644,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Minimum linger 140 ms — A fast tap still leaves a readable bubble instead of a one-frame flash
     - Stuck-bubble ceiling 750 ms — Hard cap from press, above the long-press timeout, so a dropped release cannot strand a bubble
     - Off in numeric fields by default — A floating character over a PIN pad is shoulder-surfable
+  - Pop text `uncommon` — Corrections, words or each typed character float up from the keys and fade; a character can rise as 1–6 copies, 90 ms apart (#1648)
   - Per-pointer press lifecycle `RARE` — Raw pointer tracking instead of detectTapGestures, so a second finger landing on the same key before the first lifts counts as two keystrokes
     - Forgiving release bounds — A drift up to half a key beyond the edge still commits; a deliberate slide further cancels
     - Stolen-pointer handling — When glide consumes the pointer the press is cancelled without committing
@@ -666,6 +690,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Double-space period — Inserts '. ' within 400 ms, plain text fields only so email/URI/number boxes keep two spaces
   - Double-space tab `RARE` — Second space inserts a tab instead; wins over the period rule and works even at a line start
   - Auto-space after punctuation `uncommon` — 'hello,world' becomes 'hello, world'; plain-text fields only, and typing a space yourself right after does not double it
+  - Space between CJK and Latin letters `RARE` — autoText.spaceMixedScripts, off by default; before a Latin letter typed after Han, kana or Hangul, and before Han or kana converted after a Latin letter (never Hangul: PC를); no digits, tags, mentions or addresses (needsMixedScriptSpace), and not where the user just deleted one (MixedScriptSpaces)
   - Space hold-to-repeat `uncommon` — Its own interval, separate from delete's, because a runaway spacebar costs more than a runaway backspace
   - Symbols layer springs back `uncommon` — Typing one of a configurable char set (default !?.,;:) on ?123 returns to the letters; digits deliberately excluded
   - Long-press ?123 for the numpad `uncommon` — Opens the numeric keypad panel on any field instead of the long press acting as a tap
@@ -768,6 +793,8 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Grid only — Strip, toolbar and panels stay outside the carve-out so TalkBack keeps exploring those normally
     - Retracted automatically — A panel replacing the keys removes the region
   - Tremor and timing knobs `uncommon` — Long-press delay, key debounce and both repeat intervals are exposed on the Accessibility screen as well as Key press
+  - Suggestion text size `uncommon` (#1480) — 80–300%, with a size of its own for any language; up to 160% drawn as asked
+    - Kept inside its row — Past 160% the size is what the row's height holds, judged by the ink of the words shown (Paint.getTextBounds) and not the font's line height, and a word too wide gives back its extra size before Long words applies; the grid's rows grow instead
 
 **Conditions and gating**
 
@@ -913,6 +940,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Visual grid editor `RARE` — Renders with the user's real theme, key shape and font
     - Nine layer tabs with inheritance markers — A pencil marks an authored layer; an unauthored tab shows the built-in grid live and forks on edit
     - Shift-plane preview — Redraws every key with its shiftLabel (or uppercased label) without switching layers
+    - Show as in `RARE` — The Letters preview for an ordinary, email or web address field, and apart from that for any Enter key: new line, search, send, go, next, previous, done or an app's own word, corner hint included (#1430); never saved, and Enter's popup is view-only where the preview adds to it
     - Action picker — 26 options in 6 groups: typing, layers, modifiers, keys apps understand, chorded input, other
     - Popups view (#1612) `RARE` — a chip over any layer tab; a tapped key opens its popup over the grid in a Popup window drawn by the keyboard's own AlternatesGrid, theme, sizes and placement, the other keys fading. Tap puts an entry first, hold and drag reorders it or drops it on Remove, Add focuses the field below; the same popup is editable in the key section
       - Entries one by one — every entry, actions and the keyboard's additions included, in a ReorderableColumn, with separate text and label fields per character
@@ -1015,7 +1043,10 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Regional words — about a hundred central and southern words (rứa, nác, chừ, tui, hông) beside the downloaded list
     - A w of its own — ư as Telex has it, or optionally a plain w at the start of a word or everywhere
     - Reached marks come back off — the same key again undoes a mark made on an earlier letter (tamaa is tama), and a second syllable gives the letter back (manager)
+    - Spelling rules for learning — an unknown word is learned only if each part is Vietnamese, its rhyme takes that coda (no ônh, no cùnh) and g/gh, ng/ngh fit the vowel; gì, gìn, gích, giếng, chưn, xoong, týp and gen all pass
+    - Slip correction — a marked word no syllable is spelled like is re-read from its Telex or VNI keys (neighbouring, extra or swapped key) and against the g/gh, ng/ngh and stop-tone rules, then put right at the normal confidence gate with autocorrect alone; unmarked words, syllables, teen-code and abbreviations are never touched
     - Standard tone placement — A marked vowel wins; else single vowel, else last vowel of a closed cluster, else first of an open one (oa/oe/uy take the second)
+    - Old-style tones — optional: hòa, khỏe, thúy instead of hoà, khoẻ, thuý, typed and suggested; both spellings count as one word in the lists, personal words, pairs and Never suggest, and a resumed word keeps its own style
     - qu/gi onsets excluded from the nucleus — The u or i is a glide unless it is the syllable's only vowel
     - VNI buffers digits — bufferDigits on, digitsStartBuffer off, so a plain number on an empty buffer still types
   - Korean Hangul — Compatibility jamo (two-set) and conjoining jamo (three-set) composed into syllable blocks
@@ -1033,12 +1064,14 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - NFC composition, not a table — Every precomposed pair Unicode defines is reachable, including ǹ, ẍ, ṽ
     - Spacing accents stay literal — Typing ´ ^ ~ ¨ on their own gives ordinary characters so a^2 and backticks still work
     - Visible fallback — A pair Unicode has no character for emits the spacing accent, or the mark on a dotted circle
-- **CJK conversion input** — 10 Chinese layouts, 3 Cantonese spellings, 3 Japanese layouts, all through one Composer interface
-  - Chinese input schemes — Pinyin, T9 Pinyin, Zhuyin, Cangjie, Cangjie Quick, Wubi 86, Stroke - seven layouts on one language
+- **CJK conversion input** — 11 Chinese layouts, 3 Cantonese spellings, 3 Japanese layouts, all through one Composer interface
+  - Chinese input schemes — Pinyin, T9 Pinyin, 14-key Pinyin, Zhuyin, Cangjie, Cangjie Quick, Wubi 86, Stroke on one language, several in more than one layout
     - Prefix commit — Pinyin/T9/Zhuyin/Jyutping/Japanese: tapping 你 for `nihao` consumes only `ni` and re-converts the tail
     - Lattice decoding — Viterbi over syllable boundaries with n-gram scoring, capped at 24 units before falling back to prefix lookup
     - Zhuyin and T9 need no dictionary of their own — Both derive their tables from the pinyin inventory and translate each segment to pinyin for lookup
     - T9 syllable column (#635) — The 九宫格 pad's left column lists what the next undecided keys could spell (`9426` → xiao, xian, zhao, zhan, then xia, zha, then xi, yi, zi), longest first with the decoder's own guess on top; a tap pins that syllable into the buffer as letters, the strip re-converts from it and the column moves on. Punctuation when idle. The composing text marks syllables with `'`; backspace on a pinned syllable puts its digits back. `reading_column` key action, also in the layout editor
+    - Pinyin on shared keys — a typing method for any grid with several letters to a key (`Key.letters`): `CompactPinyinComposer` keeps each press as its key and decodes letters and characters in one search over a graph of every syllable the keys could spell, so letter combinations are never multiplied out. Held letters and physical keys are exact, a syllable picked from the column can be undone to its presses, and Jianpin, Fuzzy Pinyin, Traditional output, editing in place, the personal dictionary and Pinyin's own learning history all apply. Double Pinyin checks each pair of keys against the chosen scheme, your own included
+    - 14-key Pinyin (14键) layout — QWERTY in pairs (qw er ty ui op / as df gh jk l / zx cv bn m) with a syllable column, off by default. On 3,000 clauses 41.6% come out whole and 75.7% of characters are right (54.2% and 83.7% on QWERTY)
     - Cangjie radical glyphs on the keys — a-y printed as 日月金木水...; the composing region shows glyphs, and hardware letters are accepted too
     - Stroke with a wildcard — Five stroke classes 一丨丿丶乙 (also h/s/p/n/z or 1-5) plus * ? ＊ as an uncertain stroke
     - Wubi 86 keys — letters with the stroke zone and root in the corner, `z` a wildcard; a commit takes at most four keys, so the next code keeps converting
@@ -1046,6 +1079,8 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Double Pinyin — 5 schemes: Microsoft, Sogou, Xiaohe (小鹤), Ziranma, Pinyin++
     - Validity-filtered translation — An ambiguous final key resolves to whichever combination forms a real syllable
     - Apostrophes skipped, not paired — Otherwise one stray apostrophe desyncs the parity of every syllable after it
+    - Backspace deletes a whole syllable — Optional, off by default: both keys of the syllable before the caret at once (`nihc` → `ni`), an unfinished first key alone, also with the caret inside the reading and on a custom scheme
+    - Glide typing in Double Pinyin — a stroke over the two keys of each syllable adds those keys to the reading on lift, on the Pinyin, ClearFlow Pinyin and 14-key layouts, custom schemes included. `DoublePinyinGlide` spells every word in the pack in one scheme's keys, `DoublePinyinSwipes` reads a stroke against them with `GlideBeam` and is rebuilt for another scheme, layout or pack; two listed words can join into one stroke where every letter has its own key. Right keys first, synthetic strokes at TYPICAL noise, one to four syllables: 86% to 93% on QWERTY, 70% to 90% on 14-key (two syllables the lowest)
   - Jianpin 简拼 — a bare initial is a syllable unit: `wm` → 我们, `zgrm` → 中国人民, mixed `haod` → 好的; z/c/s cover zh/ch/sh, a typed digraph reads both as one initial and as two (`sh` → 是 and 上海)
     - No second index — Initials are per-unit option lists resolved against the sorted pinyin table by prefix range, the same path T9 and fuzzy use
     - Exact over abbreviated — A syllable typed in full is never widened; a/e/o rank their exact reading first; a phrase covering the buffer beats a stitch
@@ -1074,6 +1109,8 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Loaded on first use — Tables are parsed only once the toggle is on; without the s2t_phrases pack it degrades to one character at a time
   - Learning from candidate picks `uncommon` — Per-reading history reorders candidates; namespaced by reading space, not by language
     - Five reading spaces — pinyin, pinyin_t9, zhuyin, jyutping, ja_kana each keep their own history; Cangjie, Wubi and Stroke deliberately do not learn
+    - Pinyin phrases across picks — Picks made straight after each other, in one buffer or several, become one phrase (4 characters, or 6 for two words or single characters); left out when the decoder already has it first. Ends at a mark, a caret move, a deletion, a new field or a learning pause
+    - Personal dictionary words in Pinyin — A Chinese word in the personal dictionary is typeable by its reading in full, Double, Jianpin and T9 Pinyin. Read through the pack's own words first (重庆银行家 is chongqing yinhang jia), then each character's common readings, six at most. Never written to the history, so removing the word removes it
     - Separate from the Latin user lexicon — That store drops one-character keys, is keyed by surface word, and feeds the gesture decoder where Hanzi is pollution
     - Governed by the on-device learning setting — Incognito and no-learning fields stop new picks being recorded
   - Conversion dictionary packs `uncommon` — 7 downloadable packs, none bundled: pinyin 2.5 MB, ja_kana 41.5 MB, jyutping 3.4 MB, stroke 446 KB, cangjie 351 KB, wubi 1.7 MB, s2t_phrases 1 MB (OpenCC, Traditional output; listed under Chinese and Cantonese)
@@ -1201,7 +1238,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 | Per-script pinned fonts and per-script font pickers (Noto Music, Noto Sans Symbols 2, Noto Sans <script>) | fetched through the Google Play Services downloadable-fonts provider; on a GMS-free or offline device the async font falls back to the platform default |
 | Android subtype auto-enabling for every layout | needs API 34+ (setExplicitlyEnabledInputMethodSubtypes); on Android 13 and below the user must tick languages in system settings |
 | Layout import from FlorisBoard/HeliBoard files, and addon-repo layout installs | file picker / repository URL; foreign files capped at 4 MB |
-| Everything else in this area (1,555-language registry, 3,853 layouts, all composers, Avro, Bengali spelling maps, fancy text, notation layouts, layout editor) | no build gate: all of it ships in every build, F-Droid's included |
+| Everything else in this area (1,555-language registry, 3,854 layouts, all composers, Avro, Bengali spelling maps, fancy text, notation layouts, layout editor) | no build gate: all of it ships in every build, F-Droid's included |
 
 ## Themes and appearance
 
@@ -1314,6 +1351,9 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Zero tool radius — A 0 tool radius means no tool background at all
   - Key borders — Colour plus 0–3dp width, separately for keys, popups, chips and tools
 - **Image backgrounds** — Local image behind the board, with the board colour acting as scrim
+  - Picture on the keys `RARE` — The image cut up across the keys, each showing its own piece, with the board colour between them
+    - Picked from Key caps art — Theme picture opens the same sources as Board's row and puts the image on the keys in one undo step; it is the theme's one image, shared with Board
+    - Removing it restores the theme — Colours, key gradient and the theme's own glass go back to how they were
   - Two orientation slots `RARE` — Portrait and landscape images; landscape falls back to portrait
     - Independent credits — Each slot carries its own PhotoAttribution
     - Separate crop per slot — Both slots get their own cropper entry
@@ -1661,6 +1701,14 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Ratio clamping — Cells clamped to 0.5–2.6 so one banner cannot flatten its row
   - Long-press menu `RARE` — Copy to clipboard, or Report — which opens a mail draft naming provider, query, id and URL.
     - Nothing sent from the keyboard — The report lands in the mail app as an editable draft
+    - Add to offline GIFs — Saves a Wikimedia Commons GIF once, in a Saved GIFs pack in the Offline grid, with its title, author, licence and page; the same row removes it (#1640)
+    - Only where copies are plainly allowed — `GifSaving` leaves out KLIPY and GIPHY, whose developer rules forbid keeping copies, and sources that don't clearly say
+  - Add favourites to offline GIFs — Does the same for each new Commons favourite; off by default, waits for data saving, and never removes anything (#1640)
+  - GIFs from videos: Share a video to `Add to My GIFs`, or pick videos with Import on the Offline GIF packs screen; each becomes a GIF in My GIFs, made on the phone in every build (#1652)
+    - Part picker: Start and length with a still of the first frame, up to 10 s; says what is left out before anything is made
+    - Bounded size: 10 frames a second, 480 px at most, and `VideoGifLimits.MAX_PIXELS` over all frames, so longer clips get smaller frames and no file passes about 12 MB
+    - One frame at a time: `MediaCodec` planes to `YuvScaler` (averaged, turned, BT.601/709/2020, approximate HDR to SDR) to the streaming `GifEncoder`; `FramePicker` keeps the timing for any frame rate. Sources up to 4K, or 1080p where `DeviceMemory.tight`
+    - Nothing half done: Runs on `BackgroundTasks`, now with `cancel`; the GIF is built in a file with no name, and `OfflineGifPacks.addGif` lists it only once it is whole. A shared video's window stays open until then, and the job stops if it goes, since the video is only lent to that window
   - Content filter `uncommon` — Off/Low/Medium/High mapped onto each provider's own rating; Medium default. Shared with stickers.
   - 30-file media cache `uncommon` — Re-picking the same GIF skips the download; older files pruned on every write.
 - **Sticker tool** — Same two providers plus a local tab for the user's own packs.
@@ -1668,17 +1716,23 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Per-pack filter chips — All plus one chip per pack, shown once there is more than one pack
     - Local search — Matches a sticker's search words and its pack name together
   - Save a searched sticker into a pack `RARE` — Long-press offers "Save to <pack>" per pack, or "Save to a new pack".
-    - Local items get a different menu — Manage packs and Copy only — nothing to save, nobody to report to
+    - Local items get a different menu — Preview, start of the pack, move, copy to another pack, title and keywords, Manage packs, Copy and Delete, each shown only where it works (#1650)
+    - Full preview — As large as the panel, animated ones playing, in the keyboard's own window; a tap or Back returns to the menu
+    - Pin by order — Move to the start of the pack uses the order the app already keeps, so older builds, backups, sync and shared packs need nothing new
+    - Delete with Undo — The manifest is saved first; the files stay until the bar has had its whole time on screen, so closing the keyboard leaves the Undo
+    - Add-on packs are no target — An update deletes the pack it replaces, and anything moved or copied into it would go too
   - Own stickers offered while typing `RARE` — A sticker's full title, a keyword or one of its emoji brings it up in a tray, on the strip or as one chip (#329)
     - Wait before they appear — Automatic (right away between words, about half a second inside one), or 100 ms to 5 s after the last key; also for dynamic stickers and emoji mixes (#1626)
     - Keep the tray's height — The tray's space stays while empty, so an offer moves neither the keyboard nor the app; off by default (#1626)
   - Pre-send field check `RARE` — A field taking no images shows a standing notice; results stay visible at 45% for long-press.
   - 14 bundled sticker categories `uncommon` — Used when a provider publishes none; GIPHY stickers borrow trending searches instead.
-- **Custom sticker packs** `RARE` — .wmstickers packs built from photos, managed in the app, sent from the keyboard.
+- **Custom sticker packs** `RARE` — .wmstickers packs built from photos, managed in the app and, one sticker at a time, in the keyboard.
   - Store limits and layout `RARE` — 50 packs, 200 stickers each, under filesDir/stickers with a packs.json manifest.
     - Self-reconciling — Manifest rows whose file vanished are dropped; unreferenced files and dirs are deleted
+    - Strayed files put back — A file left in another pack, by a move cut short or by a sync, goes back to the pack its row is in (#1650)
     - Cheap staleness signal — The IME checks a size-and-timestamp token and reloads only when the manifest changed
     - Derived file names — Every file name comes from a fresh sticker id, so nothing from a pack is ever used as a path
+    - Restored lists checked — A pack, sticker or icon whose name could be a path is dropped before any file is read or deleted; icon packs do the same
   - .wmstickers format `RARE` — ZIP with pack.json plus stickers/<file>; versioned envelope, format tag is the one strict check.
     - Forgiving of hand-written manifests — Accepts stickers[] beside pack, "file" instead of "fileName", and paths instead of bare names
     - Repairs are reported — Each dropped entry produces a message; a manifest that yields nothing is a distinct result, not an empty pack
@@ -1816,6 +1870,10 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Strip stops flipping — With a row of their own the strip is only ever candidates, so the surface swap, the emoji handoff and the settle beat all rest
     - Chevron changes job — Opens and closes the row on ON_DEMAND_ROW, and disappears on ALWAYS_ROW where it would do nothing
     - Same row, one renderer — The standalone row wraps the same ToolbarRow the strip hosts, so widths, labels, drag and RTL mirroring are identical
+    - Show or hide suggestions `RARE` (#413) — ToolbarTool.SUGGESTION_BAR, in OptInOnlyTools, so no toolbar, toolbox or preset has it until it is turned on; a key, flick or hold runs it regardless. A press flips the bar for the app's field or for the open tool's own boxes (StripForce, in StripOffers, never stored); the next press, closing the keyboard or another field ends it, and the same field restarting does not
+      - Shows it with the toolbar off, with the strip's row given up, folded for want of words, or in a field that asks for none (stripSilenced); never in secure, number or terminal fields, with Suggestions off, or past the lock-screen setting. Learning, pattern expansion, smart chips and AI suggestions still read the field's own flag
+      - Adds a strip of words to boxes that have none (CaptureTarget.wordsOnRequest: Combine, Files, a calendar guest, Text repeat's separator, a kaomoji's face), never to passwords, links, addresses or numbers
+      - Hiding keeps the words worked out, so autocorrect and learning do not change; conversion languages keep the bar, and it comes back under an open tool
     - Strip can go (#302) — showStrip off under ALWAYS_ROW drops the suggestion strip and its height, leaving only the tools row; compact dictation still takes the row, and full-bleed panels stop counting it
   - Press-and-hold actions on the toolbar `RARE` — Per-tool holdActions map: a hold runs another tool's tap instead of opening that tool's settings page
     - Any tool is a target — "Holding this does what tapping that does" needs no second action vocabulary; the bound tool goes through the same dispatcher a tap uses
@@ -1883,9 +1941,11 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Files kept by reference, not bytes — URI, name, MIME and size only; up to 20 items per multi-file copy
     - Video frame thumbnail — Grabbed from the start of the clip instead of a blank icon
     - Entity chips — OTP codes, phone numbers, links and places (coordinates, Plus codes, geo: links; #350) pulled out as dashed chips
+    - The paste chip finds a long clip's code in the background (#1588) — Past 4,000 characters; all of a clip is still scanned, however long, and the chip shows the clip until its own code is found
     - G- prefix stripped from OTP — Google's G-123456 pastes as the code alone
     - Learned phone-number formats — Turn a copied number into +880 1XXX-XXXXXX and match only that shape
     - Sensitive-clip handling — Keep / hide-and-forget (default) / never save, with its own 1–120 min timer
+    - A paste Android can't send isn't counted as one (#1588) — A message says so; the chip, the history, the clipboard and the one-press undo stay as they were, and the private clip never falls back to the system one. The text is never split. Not for the app's own Paste, or for text typed out one character at a time
     - Forget after pasting into a password field — Purges history and the system clipboard, covering card, chip and Ctrl+V
     - In-panel search — Reroutes keystrokes; indexes file name, format and link-preview title
     - Link previews — Fetches title and description direct from the copied site; off by default
@@ -1907,7 +1967,8 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Text editing — D-pad cursor panel with selection mode; twenty-one operations including Cut, the start and end of the whole text (#59) and a forward delete that swipes like the key on the letters row (#226)
     - Real key events, not computed moves — Arrows, Home, End, Backspace sent as the events a hardware key would send
     - Select mode wraps moves in a real Shift press — Some editors only read Shift from the key events themselves
-    - Select all / Copy / Paste column — Select all turns selection mode on; Copy turns it off
+    - Select all / Copy / Paste column — Select all leaves selection mode as it is; Copy turns it off
+    - Copy and Cut check what the app says (#1588) — An app that isn't answering is never taken to have nothing selected. When nothing is selected and an app is seen to give less text than the field holds, its own Select all is used. A private copy or cut that may have only part of the selection keeps and deletes nothing, with a message. The "Copied" message waits for the clipboard to change. The Notes paperclip makes no note from text that may be incomplete
     - Auto-repeat on hold — Fixed 400ms delay, then a 30–200ms interval (default 60ms)
   - Numpad — 4×4 numeric keypad panel over any field
     - Phone or calculator digit order — 1 2 3 top by default; calculator style puts 7 8 9 on top
@@ -1992,6 +2053,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Pages inserted one at a time — JPEG, same path as a camera-tool photo
     - Gallery import allowed — Alongside the camera capture
     - Save to gallery — Off by default; writes to Pictures/WM Keyboard
+- **Zoomed pictures at full detail** `uncommon` — in the gallery, the Files preview and a clipboard picture's viewer, the part on screen is decoded again from the file once the zoom stops (at most 8 million pixels at a time); a format Android cannot read in parts is decoded whole, up to 3072 px; an Immich picture is as sharp as its server preview
 - **Gallery: album search, album sort and file-name search** `uncommon` — search and sort buttons in the panel header; without Immich, the Play build has only the system picker and none of these
   - Album search — with the album list open, narrows it by name as you type, collections included
   - Album sort — Default order (folders biggest first, Immich albums by name), Name (the app language's collation, case ignored) or Date modified (a folder's newest file date; an Immich album's date from the server); remembered, also an advanced setting in builds with the grid; collections stay on top, folders and Immich albums are sorted separately
@@ -2114,6 +2176,9 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Percent is context-sensitive — A trailing % added or subtracted is a share of the left side (`100+20%` is 120, `100-20%` is 80, a second one compounding on the new total); alone or against × and ÷ it is a plain hundredth (`20%` is 0.2, `100×20%` is 20, `100÷20%` is 500), and brackets force that reading (`100+(20%)` is 100.2); % followed by a value is modulo
     - deg/rad chip — Remembers the choice; inverse trig returns in the same unit
     - = collapses in place — 12*4= becomes 12*4=48 rather than clearing
+    - Sum chips skip numbers they can't read — SplitNumbers turns down a plain sum that starts straight after a digit and a comma, or after another mark that clearly splits a number (1'000, 1 000, 1٬000), and one joined to such a number by operators (1,000*2+3); function arguments (max(3,5+2), lists (3, 5+2) and separate sums after one still count, and Numbat still reads 1,500 m
+    - Chips delete back from the caret — every smart chip pattern whose match sets how much is deleted ends in \z, not $, which also matches before a last line break, so 2+4 and Enter no longer becomes 26; chips that only open a tool still show after Enter
+    - Two chips for a sum (#1651) — smartChips.twoForSums (Advanced, off by default) swaps the smart chip that shows a sum and both its answers for =6, which only adds text after the sum and never a second =, and →6, which replaces the sum (← in a strip that reads from the right); SumAnswers checks the text before the caret at the tap and types nothing if it has changed, can't be read or text is selected. Numbat's sums with units too; number field sums, sums in words and the end of a longer sum keep one chip
     - Insert chip — Types the formatted result at the cursor
     - Precision 0–12 decimals — Default 8, trailing zeros stripped, scientific fallback past 1e15/1e-9
     - Localised error messages — Errors carry a string res plus one detail argument, not English strings
@@ -2181,8 +2246,9 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Keyboard panel — Full-bleed list with All / Pinned / tag / Archived / Trash chips, a search pill, long-press action chips, a reading view that renders Markdown with tappable task boxes and opens the editor at the tapped block, and an editor with the key rows beneath (title pill, body, tag row with suggested starters, Markdown helper chips, word count); four capture targets (NOTE_SEARCH/TITLE/BODY/TAG); Enter continues lists and numbers; autosave 600 ms after typing and on every exit; Undo bar for trash and archive; two-tap Delete forever and Empty trash
     - App screens — Tools › Notes: search, filter chips, sort, long-press bulk select (pin/archive/tag/lock/trash with undo), autosaving editor with Markdown preview and tickable checklists, tag manager (rename merges on a collision, nine-swatch colour, remove), trash with restore and delete forever, export all as a zip of Markdown, import .txt/.md
     - Locked notes — Body masked everywhere on the keyboard and never inserted, copied, shared or body-searched; the app asks the fingerprint lock's bare prompt before opening one (skipped when the Notes screen is itself locked); left out of backups unless secrets are included, and a restore keeps the locked notes the file left out
-    - Save as note — SelectionMacro.SAVE_NOTE on the selection bar: a new note per selection, or appended to the last note edited (setting); refused in a password field and before the first unlock
-    - Lines from notes chip — A smart chip (off by default, #1099) that finishes a line of a note from its first words and offers the line after it; the user's own marks (such as . or ;) can end a line too, and the next line goes in on its own line, on the same line or as the note has it
+    - Save as note — SelectionMacro.SAVE_NOTE on the selection bar: a new note per selection, or appended to the last note edited (setting), or a new note when that one has no room for all of it (#1588); refused in a password field and before the first unlock
+    - Text is never cut without saying so (#1588) — The note, vault note, clip, combined clip and Write a clip editors (20,000 characters, WM Keyboard's own limit, not Android's) and the app's note editor (100,000) refuse an edit that doesn't fit, with a message. A long clip opens whole and can be edited, but not made longer. An edited or combined clip the history would cut isn't saved. Longer text from the paperclip, Save as note or Save to notes becomes numbered notes, and the paperclip refuses a field the app hands over only part of. With Format Markdown off, Select all in the reading view takes the whole note
+    - Lines from notes chip — A smart chip (off by default, #1099) that finishes a line of a note from its first words and offers the line after it; the user's own marks (such as . or ;) can end a line too, and the next line goes in on its own line, on the same line or as the note has it. Any line can start it. A tap types the whole line, and nothing if its note has been locked, archived or deleted since. More line options (Advanced, all off) reads text clips of two lines or more too (never sensitive or expired ones, nor in incognito, password fields or while locked), adds a button that lists the lines so any of them can be typed, and lets one word or 8 characters be enough (10 characters and two words without them)
     - Links in the clipboard's search — A note passage's link button reads the whole list its match is in, or everything under the heading its match is in, capped at 12,000 characters; `[words](address)` counts as its plain address, and each link written counts (#1588)
     - Folding sections — An arrow on each heading with something under it folds its section, H1 to H6, in the rich text editors and the reading view (on by default, #1588); view state only: the note's text never changes, and the folds are kept per phone outside notes, sync and backups; the caret opens a fold it lands in; Fold all / Unfold all in the app's menu, and a TalkBack action per heading in the app's editor
     - Keep the heading in view — Off, over lists, or always: the heading scrolled past stays in a bar at the top of the editor and the reading view (#1588); tapping it scrolls back to the heading
@@ -2480,7 +2546,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 
 - **Clipboard history** — Persistent clipboard manager, JSON-backed, 7 clip kinds, 18 settings
   - Clip kinds stored `uncommon` — 7 kinds: TEXT, HTML, LINK, IMAGE, FILE, FOLDER, VIDEO
-    - Rich text keeps the HTML markup — htmlText holds the markup, text the plain rendering; card tagged "rich text"
+    - Rich text keeps the HTML markup — htmlText holds the markup, text the plain rendering; card tagged "rich text"; a tap in a multi-line field pastes it formatted through the app's own paste (RichClipPaste), the system clipboard written only when it doesn't already hold that markup; plain text in one-line, password and terminal fields, for hidden clips and while the clipboard is private
     - Bare URLs promoted to link clips — Regex on the whole trimmed clip, ≤2048 chars; bare www. gets https:// added
     - Image clips copied into app-private storage — Store owns the file and deletes it on expiry, cap, delete or clear
     - Files, folders and videos stored by URI reference only — Bytes stay with the copying app, so a multi-GB video costs nothing
@@ -2512,8 +2578,9 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Close-after-insert option shared with the emoji panel
   - Search inside the panel `uncommon`
     - Search pill captures keystrokes instead of typing into the field — Panel shrinks to 132dp while searching; same trick as emoji search
-    - Searchable text beyond the clip's own — File name, link-preview title/description/site, source app and MIME subtype
-    - Notes filter chip (#612) — whole notes drawn as clips (NoteClips, negative ids) while searchNotes is on; tap types the note, hold offers Edit (notes editor) and the text actions only; combines with kinds, Pinned and tags
+    - Names for clips — hold › Name (ClipHoldAction.NAME), one line of 80 chars (parseClipName), shown over the clip in grid, list, Reorder, full text and details; kept through edits, merges, undo, backup, sync and the shared board; never pasted, and not shown on a hidden clip when it holds its text (ClipItem.shownName)
+    - Searchable text beyond the clip's own — Its name, file name, link-preview title/description/site, source app and MIME subtype
+    - Notes filter chip (#612) — whole notes drawn as clips (NoteClips, negative ids) while searchNotes is on; tap types the note, hold offers Edit (notes editor) and the text actions only; combines with kinds, Pinned and tags. A card's title goes where a clip's name does (NoteClips.face, drawing only), unless the text already starts with it
     - Clips with no text findable by what they are — Kind words "image picture screenshot", "folder directory", "video movie" indexed
     - One matchesQuery predicate shared by the panel filter and store.search
     - Other forms of the query's words after the literal hits — "meetings" finds "meeting at 5" (clipStemMatcher, keyboard language else script); off for a regex search
@@ -2531,8 +2598,10 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - OnPrimaryClipChangedListener capture, skipping the app's own clips — Clips from our FileProvider authority are ignored to avoid duplicates
     - commitContent MIME negotiation on paste — Tries the field's accepted types in order; static WebP converted to PNG if needed
     - Falls back to the system clipboard with a toast when the field refuses
+    - Trim copied text (#1647, CopyTidy.TRIM_ENDS, off): spaces and line breaks around plain text come off the system clipboard too, through the copy rules' write-back (CopyTrim). Text of several lines keeps its first line's indentation; formatted, URI, secret, password-like, password-field, private and blank copies are left alone
+    - Plain letters (clipboard.plainLetters, off): bold, script, full-width, small-capital and raised letters kept as plain ones before the copy rules; phonetics and maths stay. Old Italic letters change in a copy where a word mixes alphabets, or always with CopyTidy.OLD_ITALIC (off); CustomToggle.PLAIN_LETTERS is a one-tap custom button
     - Ctrl+A/C/V/X hardware shortcuts, plus Mac-style equivalents
-    - Long-press clipboard actions on A/C/V/X/Z/Y — 6 actions (select all, copy, paste, cut, undo, redo) in each key's alternates popup, each on by default
+    - Long-press clipboard actions on A/C/V/X/Z/Y — 6 actions (select all, copy, paste, cut, undo, redo) in each key's alternates popup, each on by default; select all never turns selection mode on (#40), by hold, Ctrl+A or Cmd+A
     - Optional toast confirming a copy
   - Storage and backup `uncommon`
     - Own Storage-screen category with its own delete — files/clipboard, marked personal-danger
@@ -2572,7 +2641,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Detection order URL → code → phone, overlapping spans lose — A URL's digits would otherwise read as a phone number
     - A fragment that is the whole clip is dropped — That clip's own card already pastes it
     - Clips masked as sensitive are never scanned
-    - File-like endings as links — clipboard.fileEndingLinks, default off: bun.sh or notes.md needs something after it unless on (ClipLinks.FILE_ENDINGS); word-like endings (.is, .name) always do
+    - File-like endings as links — clipboard.fileEndingLinks, default off: bun.sh or notes.md needs something after it unless on (ClipLinks.FILE_ENDINGS). On, word-like endings (WORD_ENDINGS: notion.so, .is, .name) count on their own too, only where the clipboard offers links, and not after a capital, one letter, a number, an everyday word or before a bracket (it.Is, 10.am, this.name, todo.do()); they never get a preview or make a password less of one
     - The user's own detects run off the main thread, 1 s each a clip (ClipPatternGuard); one that runs over is left out until it is changed or switched back on
   - One-time-code extraction `RARE`
     - Keyword-anchored only — Token must sit within 40 chars of otp/passcode/verification/2fa/pin/code…
@@ -2703,6 +2772,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Display names split into component words and indexed
     - Next part of the same contact's name offered as the following word — "Wasi" chains to "Mollik" the way a learned bigram would
     - Contact and app words are never autocorrected away
+    - A name typed in small letters takes the contact's capitals (`mckay` to McKay) — asked after the lists' and Android's capitals, only for a word no list, platform row, spelling dictionary or hand-added word writes small; commonest spelling, ties settled the same way every load; all-caps and all-small names ignored; any remembered undo holds it back; follows "Capitals from the word list", off in incognito
     - Index dropped the instant the setting is turned off
   - Contact email completion `RARE` — Whole addresses completed from their local part
     - Addresses kept as single tokens, not split on @ . -
@@ -2897,6 +2967,10 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 - **On-device LLM (llama.cpp)** `RARE` — A second on-device runtime beside LiteRT-LM, for GGUF models; the model picked decides the runtime, LiteRT-LM stays the default
   - llama.cpp b11951 (MIT) as libwmllama.so — CPU backend, its own ggml (not shared with whisper.cpp), arm64 ARMv8.0 plus an ARMv8.2 dotprod+fp16 build picked from /proc/cpuinfo, armeabi-v7a; 16 KB pages, JNI symbols only, paths mapped out
     - Library delivery — `llama` native gate: pinned download on GitHub, built from source by the F-Droid recipe, the :feature:llama split on Play, requested with the first GGUF download
+  - Larger next-word model `RARE` — Experimental, off by default (Typing > Automatic corrections): SmolLM2 135M (default), GPT-2 or SmolLM2 360M adds English next words that take turns with the user's own habits, after one strong habit and ahead of the context model's; corrections, ranking and phrases never read them
+    - Whole-word search — Up to four words side by side in one llama.cpp context, each scored by its own probability times the chance it ends there; two CPU threads whatever Compute says
+    - Late answers dropped — The usual words show at once; an answer over 250 ms, for a changed sentence or after the next word has begun never reaches the strip, and five slow questions in a row rest the model until the next field
+    - Pinned downloads — Each Q4_K_M file pinned to a Hugging Face commit, size and SHA-256, kept apart from chat models, left out of backups, importable by name and size
   - 7-model GGUF catalog `RARE` — Qwen 3 1.7B, Llama 3.2 1B, Gemma 3 1B, Qwen 3 0.6B, Qwen 2.5 0.5B, SmolLM2 360M, Gemma 3 270M; each pinned to a Hugging Face commit and a SHA-256 checked after download, licence per row, none gated
   - The model's own chat template `RARE` — llama.cpp's Jinja interpreter renders the GGUF's template, falling back to its built-in formats, then ChatML; field text is tokenized without special tokens, so it cannot open a turn
   - Prefix-reusing KV cache `RARE` — one context shared by chats and keyboard actions; a prompt decodes only what the cache does not already hold, so a chat's next turn is warm with no replay, and the oldest exchanges drop when a chat outgrows the window
@@ -3793,7 +3867,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Source only — Plugins are parsed from source by the interpreter's own parser; there is no bytecode format to load
     - Zip-bomb caps — 64 entries, 4 MB archive, 1 MB per .py file (eight path parts at most), 64 KB manifest; sizes counted from bytes actually read
     - Entry names never used as paths — manifest entry field is a map key; ../ in an entry name or the manifest has nowhere to go
-    - Manifest-only read for disclosure — Showing what a plugin may do never touches the code that would do it
+    - Checked before it can be installed — The install dialogs read the file into memory once and check its manifest off the main thread, grammars included; Install appears after that and installs the same copy. No plugin code runs to show what a plugin may do
   - Manifest validation is total `RARE` — Any problem is a refusal with a reason; nothing about a plugin is repaired
     - Id must be a safe path segment — ^[a-z0-9][a-z0-9._-]{2,63}$, re-checked by the store because the id becomes a directory
     - Display strings sanitised — Control, format (bidi overrides), surrogate and private-use code points stripped; name capped at 40 chars
@@ -4035,6 +4109,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - A hidden row keeps its slot empty rather than collapsing the stack
     - Stored order sanitized on read — Duplicates dropped, missing rows appended, unknown enum names ignored
     - One row is state-driven, not setting-driven — MACROS (selection macros) draws only while text is selected and takes no height otherwise; it still holds its slot in the order, and a stored order that predates it gets it just above the suggestion strip
+    - Write a clip's row (#1635) — BarRow.CLIP_WRITE while RowSettings.clipWriteOwnRow is on (off by default) and a clip is being written with no panel open; the strip becomes the box's CaptureStrip, so words and taps go to the clip and never to the app, and an ordinary pick teaches nothing; the app's recent-word row, octopus words (octopusHere) and sticker tray, whose picks go to the app, are put away meanwhile; noteBoardGrowth skips its caret nudge for it. Under an open panel the box takes the strip's place, as with the setting off; the snippet questions' row is untouched
     - Global only — a keyboard mode cannot reorder the stack
     - Migrated from the old emoji-row-above-toolbar boolean
   - Symbol row `RARE` — One-tap characters and snippets above the keys, off by default
@@ -4132,6 +4207,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Numeric pad suppressed while a keyboard-owned search box is typing `RARE` — Emoji, dictionary, clipboard, media, plugin and typing-test buffers get the letters back
   - Per-field state reset on focus — Panels close, symbol and fancy picks clear, layer returns to letters unless the field is merely restarting
 - **Suggestion strip layout and lane arbitration** `uncommon` — One row shared by candidates, chips and the toolbar, with an explicit priority order
+  - Hyphenated words one part at a time `RARE` — suggestionSources.compoundParts, off by default (#413); in `auto-pau` a chip reads `pause`, unless the compound is known whole (lists, own words, contacts, apps, clips and notes, Portuguese enclitics); the engine still returns whole words, so a pick, the held-word card, autocorrect and learning act on the compound, and only the chip's label is its part; the parts before the last hyphen keep their typed case and Shift re-cases the shown part alone; a pick in an earlier part types no space before the hyphen
   - Lane priority, top to bottom `RARE` — Each lane either claims the whole row or shares it and falls through
     - Autofill (password-manager) chips claim the row and carry a dismiss cross
     - Armed dead-key accent hint
@@ -4334,7 +4410,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 - **Input behaviour: glide, gestures, cursor, editing, keys**: Read in full or in the relevant sections: core/input (DeadKeys, BrailleChord, MorseCode), core/prediction/gesture (GlideBeam, GlideCoverage, GlideKeyMap, GlideWorkspace, RomanizedIndex, GestureGeometry), core/language KeyActions.kt, core/tools/HardwareShortcuts.kt, core/settings/SettingsRepository.kt (KeyPopupSettings, KeyRepeatSettings, OneHandedSettings, HardwareKeyboardSettings, FeedbackSettings, LongPressLetterActions, GestureSettings, LayoutBehaviorSettings, TextEditingSettings, SpaceSwipeAction/LetterSwipeAction/SpacebarDisplay, and the input-related fields of KeyboardSettings), core/common ToolbarTool.kt. In feature/ime: KeyboardScreen.kt gesture detectors, pointerInputKey (spacebar / backspace / flick / generic branches), smart-hit observers, popups, one-handed rail, docked and floating frames; ResizeOverlay.kt; TextEditPanel.kt; ComposingResume.kt; LanguageSwitchOverlay.kt; and WMKeyboardService.kt onKey/onShift/onCapsLock/onDelete/deleteFromField/onDeleteWord/onSpace/onCursorMove(+Vertical)/onUndoRedo/onTextEdit/glide decode+commit paths/hardware key dispatch/autoCapitalizeShift/onModifier/onSizingAction/onComputeInsets. Selection macros were added later and read from core/content/.../core/selection/SelectionMacros.kt, the SelectionMacroSettings/SelectionMacroPlacement block and DirectBootSettings entry in core/settings, feature/ime/.../ui/SelectionMacroBar.kt, and WMKeyboardService's refreshSelectionMacros/onSelectionMacro/replaceSelection paths. Cross-checked against docs/src/content/docs/reference/gestures.mdx but every entry is grounded in code. Not covered (other areas): the suggestion strip and autocorrect scoring itself, prediction engine internals, emoji/GIF/sticker panel gestures, clipboard panel swipes, toolbar drag-to-pin, voice bar dragging, theme/appearance, layout editor, per-app language, and the CJK/Avro composers beyond how they gate glide and hardware interception. I did not count shipped layouts or languages (another area's job) — the only layout count here is the single shipped flick layout (app/src/main/assets/layouts/ja_flick.wmlayout.json). Nothing was run or device-verified; this is a static read.
 - **Languages, scripts, layouts, transliteration**: Read in full: core/language (Script.kt, Language.kt, Numerals.kt, FancyStyles.kt, LanguageSuggestions.kt, DeviceLocales.kt, RomanizedPairing.kt; core/layout's LayoutSpec, BuiltInLayouts, AssetLayouts, KeyActions, KeyboardLayout, LayoutFile, LayoutSelection, ForeignLayout end to end, LayoutRepair head, TabletExpansion head; transliteration/AvroPhonetic, BengaliGraphemes, BengaliPhoneticIndex). Read in core/input: Composer.kt, PinyinComposer, DoublePinyin, CjkConfig, CjkDictCatalog, CjkDictDownloadManager head, HanVariant, PinyinFuzzy, JyutpingFuzzy, CjkUserHistory, CjkNgrams, StrokeComposer, CangjieComposer, T9/Zhuyin/Japanese/Jyutping heads, HangulComposer, VietnameseComposer head, IndicClusterComposer, DeadKeys, MorseCode, BrailleChord. Also Subtypes.kt, the per-app-language and fullStop/emoji-key rewrite paths in WMKeyboardService and KeyboardScreen, KeyIcons, KeyboardFonts, LanguageSettingsScreens, LayoutEditorScreens (action catalog + foreign import), SpellingMap, FieldLanguageMix, LanguageMixConfidence, and all 8 docs/src/content/docs/languages/*.mdx.
 
-Counts come from code and assets and are pinned by `ShippedCountsTest`: 1,555 languages (516 hand-written + 440 generated from the Keyman corpus + 305 from Gboard + 285 from Samsung) and 3,853 layouts (56 built-in + 3,797 .wmlayout.json assets, 862 of them converted Keyman keyboards). Run that test rather than recounting by hand; it also lists every file that quotes these figures. Spelling-map figures are data lines excluding comments (11,914 bn_rom + 2,369 en_bn); the docs round these to 12,000 and 2,300. The editor's action picker has 28 entries in 6 groups, which the docs now match.
+Counts come from code and assets and are pinned by `ShippedCountsTest`: 1,555 languages (516 hand-written + 440 generated from the Keyman corpus + 305 from Gboard + 285 from Samsung) and 3,854 layouts (56 built-in + 3,798 .wmlayout.json assets, 862 of them converted Keyman keyboards). Run that test rather than recounting by hand; it also lists every file that quotes these figures. Spelling-map figures are data lines excluding comments (11,914 bn_rom + 2,369 en_bn); the docs round these to 12,000 and 2,300. The editor's action picker has 28 entries in 6 groups, which the docs now match.
 
 Not covered (other areas or not read): the suggestion/prediction engine itself, glide typing, autocorrect, the downloadable word-list catalogue and its per-language sizes, emoji keyword packs, handwriting, voice/dictation languages, theme-side script font storage (ThemeSpec.scriptFontIds), and the addon repository format beyond noting "layout" is one of its types. I did not read Lattice.kt, ConversionDictionary.kt, CodeTableDictionary.kt or SyllableSegmenter.kt in full (headers and call sites only), nor LayoutRepair.kt past its rule constants, TabletExpansion.kt past its eligibility contract, or the 354 asset layout files individually - those I analysed programmatically for composer/layer/flick distribution. IPA and music layer contents come from the asset JSON structure plus the docs, not a key-by-key read.
 - **Themes and appearance**: Read in full: core/theme (ThemeSpec.kt, PaletteThemes.kt, ThemeRendering.kt, ColorVision.kt, PhotoPalette.kt, BackgroundBitmaps.kt, FlexTheme.kt, SnyggMapper.kt head), core/settings (ThemeOverrides.kt, RotationPool.kt, PhotoBackgroundSettings.kt, ThemePhotoSweep.kt, RotatingBackground.kt, DirectBootSettings.kt theme half, AutoThemeSettings + ThemeMode + KeySoundStyle + ThemeGalleryStyle in SettingsRepository.kt), feature/ime/ui/KbTheme.kt, feature/tools/PhotoBackgroundManager.kt, core/tools/PhotoSources.kt, app/PhotoBackgroundUi.kt. Read in full or by section: app/ThemeScreens.kt (4180 lines — gallery, editor, all pickers, gradient editor, cropper, colour picker), core/icons (IconSlots.kt, IconOverrides.kt, IconPacks.kt, IconPackFile.kt head, IconPackStore constants), feature/ime/ui/KeyboardFonts.kt, KeyTextures.kt, KeyPressEffects.kt, BoardDecals.kt, BuiltinIcons.kt catalog. Counts verified from code/assets: 28 built-in looks in 12 entries (4 families), 10 palette ports, 12 key shapes, 24 editor colour rows, 15 seed swatches, 6 texture slots, 6 decals, 12 variants, 6 effect kinds, 6 effect images, 97 icon slots, 181 bundled glyphs, 20 Latin Google Fonts, 27 automatic script faces, 22 script pickers, 12 photo topics, 14 photo colours, 6 rotation intervals, 3 scopes. Skipped or only skimmed: Snygg.kt stylesheet parser internals, SvgParser.kt, IconPackStore.kt beyond its constants, PhotoDetailScreens.kt and the photo library/rotation settings screens (read only their entry points and the shared UI in PhotoBackgroundUi.kt), UnsplashClient/PexelsClient request building, AddonScreens/AddonInstaller theme-install UI beyond the theme branches, MainActivity route plumbing, onboarding theme picks (OnboardingPages.kt), and the docs prose (used only to cross-check — note docs/themes/overview.mdx says 26 built-ins, which is stale against the 28 in code). Did not run the app or verify anything on a device.

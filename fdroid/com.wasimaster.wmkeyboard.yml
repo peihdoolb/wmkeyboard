@@ -283,6 +283,9 @@ Builds:
       - sed -i -e '/libs.mlkit./d' -e '/com.google.android.gms:/d' ../feature/ime/build.gradle.kts
         ../core/intelligence/build.gradle.kts ../feature/translate/build.gradle.kts
         ../feature/handwriting/build.gradle.kts ../feature/googlehome/build.gradle.kts
+      - sed -i -e '/implementation(libs.litert) {/,/^ *}$/d' ../core/content/build.gradle.kts
+        ../core/intelligence/build.gradle.kts ../core/voice/build.gradle.kts
+        ../feature/litert/build.gradle.kts
       - sdkmanager 'ndk;28.2.13676358'
       - sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
     scandelete:
@@ -308,6 +311,8 @@ Builds:
       - core/intelligence/src/zinnia/jniLibs
       - core/language/src/lipi/jniLibs
       - core/tools/src/numbat/jniLibs
+      - core/content/src/main/jniLibs
+      - core/content/src/skottie/jniLibs
       - core/intelligence/src/llama/jniLibs
       - core/intelligence/src/llamagpu/jniLibs
       - core/intelligence/src/docscan/jniLibs
@@ -362,6 +367,9 @@ Builds:
       - sed -i -e '/libs.mlkit./d' -e '/com.google.android.gms:/d' ../feature/ime/build.gradle.kts
         ../core/intelligence/build.gradle.kts ../feature/translate/build.gradle.kts
         ../feature/handwriting/build.gradle.kts ../feature/googlehome/build.gradle.kts
+      - sed -i -e '/implementation(libs.litert) {/,/^ *}$/d' ../core/content/build.gradle.kts
+        ../core/intelligence/build.gradle.kts ../core/voice/build.gradle.kts
+        ../feature/litert/build.gradle.kts
       - sdkmanager 'ndk;28.2.13676358'
       - sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
     scandelete:
@@ -387,6 +395,8 @@ Builds:
       - core/intelligence/src/zinnia/jniLibs
       - core/language/src/lipi/jniLibs
       - core/tools/src/numbat/jniLibs
+      - core/content/src/main/jniLibs
+      - core/content/src/skottie/jniLibs
       - core/intelligence/src/llama/jniLibs
       - core/intelligence/src/llamagpu/jniLibs
       - core/intelligence/src/docscan/jniLibs

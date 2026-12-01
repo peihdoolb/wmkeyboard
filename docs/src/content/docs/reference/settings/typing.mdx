@@ -26,6 +26,7 @@ The Typing screen is a hub. Seven of its groups are pages of their own (Automati
 | Autocorrect | Toggle | On | always |
 | Autocorrect confidence | Slider, ×1–×10 | ×4.0 | Autocorrect on |
 | Space takes the top suggestion | Toggle | Off | Autocorrect on |
+| Show the correction on the spacebar | Toggle | Off | Autocorrect on |
 | Adaptive confidence | Toggle | On | Autocorrect on |
 | Typing rhythm | Slider, 0%–100% | 0% (off) | Autocorrect on |
 | Undo autocorrect with backspace | Toggle | On | Autocorrect on |
@@ -56,6 +57,9 @@ The Typing screen is a hub. Seven of its groups are pages of their own (Automati
 | Shortcuts while converting | Toggle | On | always |
 | Chips on the far side | Toggle | Off | always |
 | Phrase suggestions | Toggle | Off | always |
+| Larger next-word model | Toggle (Advanced) | Off | always |
+| Next-word model | Choice: SmolLM2 135M / GPT-2 / SmolLM2 360M (Advanced) | SmolLM2 135M | Larger next-word model on |
+| The chosen model's row | Download, cancel or delete (Advanced) | | Larger next-word model on |
 | Detect the language you type | Toggle | On | always |
 | Detection strength | Choice: Gentle / Balanced / Aggressive | Balanced | Detect the language you type on |
 | Remember each app's language | Toggle | On | Detect the language you type on |
@@ -66,7 +70,7 @@ The Typing screen is a hub. Seven of its groups are pages of their own (Automati
 | Adapt to app tone | Toggle | On | always |
 | Fix missing apostrophes | Toggle | On | always |
 
-**Autocorrect** is this group's master switch, and seventeen rows hang off it: the ones that tune when and how hard it corrects, from Autocorrect confidence down to Add missing spaces. How often to offer the undo also needs Undo a correction from the strip on. From **Undo backspace from the strip** downwards the rows stay whether autocorrect is on or off, because none of them needs it: the keyboard still learns from the typos you fix by hand, spells, filters and ranks the strip, and detects the language you type. Detection strength and Remember each app's language need Detect the language you type on. Fix number row slips shows up only while the [number row](/reference/settings/layout/) is on screen, since it corrects a digit to the letter below it.
+**Autocorrect** is this group's master switch, and twenty-one rows hang off it: the ones that tune when and how hard it corrects, from Autocorrect confidence down to Add missing spaces. How often to offer the undo also needs Undo a correction from the strip on. From **Undo backspace from the strip** downwards the rows stay whether autocorrect is on or off, because none of them needs it: the keyboard still learns from the typos you fix by hand, spells, filters and ranks the strip, and detects the language you type. Detection strength and Remember each app's language need Detect the language you type on. Fix number row slips shows up only while the [number row](/reference/settings/layout/) is on screen, since it corrects a digit to the letter below it.
 
 **Undo a correction from the strip** puts the word you typed on a chip so you can take a correction back after backspace can no longer reach it, and **How often to offer the undo** is the bar a correction has to fall under to earn that chip. See [Autocorrect](/smart/autocorrect/#taking-a-correction-back-later).
 
@@ -80,11 +84,13 @@ The Typing screen is a hub. Seven of its groups are pages of their own (Automati
 
 **Space takes the top suggestion** puts in the strip's best word whenever autocorrect would leave a word alone, the way SwiftKey's middle suggestion goes in on space. See [Autocorrect](/smart/autocorrect/#options).
 
+**Show the correction on the spacebar** (since 0.6.8) puts the word that space is about to type on the spacebar, in place of its label. It shows a word only when that word is certain to go in. [Autocorrect](/smart/autocorrect/#options) lists the cases where it shows nothing.
+
 **Correct two-letter words** lets autocorrect fix a slip in a two-letter word, and **Typos per word** sets how many typos one correction may fix by the word's length, instead of the built-in one (or two at the lowest confidence). See [Autocorrect](/smart/autocorrect/#options).
 
 **Read whole phrases** reads what you typed as any sequence of words, so a space typed on `b` or `n`, or a word with several keys a little wide, is still found. See [Reading whole phrases](/smart/autocorrect/#reading-whole-phrases). **Learned correction gate** replaces the fixed-ratio rule with one fitted judgement over everything the keyboard knows about a candidate, and holds back from rewriting correctly typed new words. See [The learned gate](/smart/autocorrect/#the-learned-gate). **Context model** reads the whole sentence with a small downloaded language model, **Re-check the previous word** offers a fix for a word behind the caret once the words after it show what you meant, and re-reads the last few after a pause, and **Phrase suggestions** offers the next few words as one chip. See [The context model](/smart/suggestions/#the-context-model).
 
-Several of these rows rank candidates rather than correct them, and they sit here because that's where the app puts them. **Context-aware suggestions** reorders the strip using the words before what you're typing, and **Context model**, **Re-check the previous word** and **Phrase suggestions** are the neural model's three rows. **Adapt to app tone** nudges chat-speak up in messaging apps and down in email. **Typing rhythm** lets a fast, sloppy burst make autocorrect fire more eagerly than slow deliberate typing does. Rhythm ships at 0%, so it does nothing until you move the slider.
+Several of these rows rank candidates rather than correct them, and they sit here because that's where the app puts them. **Context-aware suggestions** reorders the strip using the words before what you're typing, and **Context model**, **Re-check the previous word** and **Phrase suggestions** are the neural model's three rows. **Larger next-word model** is experimental and adds English next words from a downloaded model of 101 MB or more; a row for llama.cpp shows under it until that library is on the phone. See [A larger next-word model](/smart/suggestions/#a-larger-next-word-model). **Adapt to app tone** nudges chat-speak up in messaging apps and down in email. **Typing rhythm** lets a fast, sloppy burst make autocorrect fire more eagerly than slow deliberate typing does. Rhythm ships at 0%, so it does nothing until you move the slider.
 
 A navigation row at the bottom opens **Capitals, punctuation and spacing**, the page below: the half of this screen that types for you rather than correcting you, moved out so that this page is autocorrect and nothing else.
 
@@ -113,6 +119,7 @@ Reached from the Typing hub and from the bottom of Automatic corrections. Three 
 | Remove a space before punctuation | Toggle | On | always |
 | Marks that pull the space out | Text | `.,?!;:।،؛؟۔` | Remove a space before punctuation on |
 | Space before French punctuation | Toggle | On | always |
+| Space between CJK and Latin letters | Toggle | Off | always |
 | Space after a suggestion | Toggle | On | always |
 | Wrap the selection with brackets | Toggle | On | always |
 | Close brackets for me | Toggle | Off | always |
@@ -125,6 +132,8 @@ Reached from the Typing hub and from the bottom of Automatic corrections. Three 
 | Hide the underline under the word being typed | Toggle | Off | always |
 
 **Space before French punctuation** types the space French keeps in front of `!`, `?`, `;`, `:` and `»`, and behind `«`, and stops the two rules above from taking it back. It only does anything in the languages that are written that way (French, Breton, Occitan, Walloon, Picard, Norman and Franco-Provençal), and every other language types exactly as it did before. See [Autocorrect](/smart/autocorrect/#the-space-in-front-of-a-mark).
+
+**Space between CJK and Latin letters** (since 0.6.8) types a space when a Latin letter follows a Chinese, Japanese or Korean one (`我用 iPhone`), and when Chinese or Japanese is converted straight after a Latin letter (`iPhone 很好`). See [Autocorrect](/smart/autocorrect/#the-space-between-cjk-and-latin-letters) for where it adds no space.
 
 **Smart punctuation key** downloads a small model once and has the key beside the spacebar show the mark the sentence so far is heading for, `?` after `how are you`, with the full stop first in its hold; the row's description says when the model has landed. **Model size** picks between the Standard model (5.3 MB) the switch fetches by itself and a Large one (9.5 MB) that reads a few more sentences right; picking the other size downloads it in place of the one on the phone. **Also offer the comma** lets that key show a comma too, when the sentence reads as unfinished. Each language also has its own Smart punctuation key switch on its page under Languages & layouts, shown while this one is on. See [The smart punctuation key](/smart/autocorrect/#the-smart-punctuation-key).
 
@@ -183,6 +192,7 @@ What the strip suggests is set here; how it looks (the text size, the spacing be
 | WM Pass tool in password fields | Toggle | Off | Android 9+ only, Advanced. With WM Pass as the autofill service, the button comes back and opens the keyboard's WM Pass tool |
 | Smart replies | Toggle | On | Android 11+ only |
 | Only offer new words | Toggle | Off | always |
+| Hyphenated words one part at a time | Toggle | Off | always (Advanced) |
 | Word as typed first | Toggle | Off | always |
 | Mark words you ranked | Toggle | Off | always |
 | Recent words | Toggle | Off | always |
@@ -302,6 +312,7 @@ Two gestures take a floating word. **Flick up to pick** reads a straight, mostly
 | --- | --- | --- | --- |
 | Smart chips | Toggle | On | always |
 | Calculate as you type | Toggle | On | Smart chips on |
+| Two chips for a sum | Toggle | Off | Calculate as you type on (advanced) |
 | Convert currencies | Toggle | On | Smart chips on |
 | Convert units | Toggle | On | Smart chips on |
 | Tool keywords | Toggle | On | Smart chips on |
@@ -319,11 +330,12 @@ Two gestures take a floating word. **Flick up to pick** reads a straight, mostly
 | Lines from your notes | Toggle | Off | Smart chips on |
 | Next line goes in | Choice: On its own line / On the same line / As in the note | On its own line | Lines from your notes on |
 | Also end a line at | Text | Empty | Lines from your notes on |
+| More line options | Multi-choice: Read clips too / Pick the line / One word is enough / 8 characters are enough | None | Lines from your notes on (advanced) |
 | Repeated text | Toggle | On | Smart chips on |
 | Chip after this many repeats | Stepper: 2–6 | 3 | Repeated text on |
 | Keep the text when a chip opens its tool | Toggle | Off | Smart chips on |
 
-**Convert currencies**' own subtitle ends with your live target currency code instead of describing the setting, so out of the box it reads "…offers the amount in BDT". It updates the moment you change that currency inside the Currency converter tool. The same three calculate/currency/unit toggles are mirrored inside each tool's own Options screen. See [Smart chips](/smart/chips/#options) for where. Five of the rows above are the phrase-triggered chips: "next friday" offers a date, "will it rain" the forecast, "define serendipity" a dictionary lookup, "in spanish" the translator, and "happy birthday" a GIF search. **Group long numbers** offers a typed run of digits back grouped, so `1234567` gets a chip reading `1,234,567`, and one press types the grouped form; **Grouping style** picks where the separators fall, following the language you're typing in when it's Automatic. **Call or text a contact** turns a typed contact name into a chip that opens the dialer or your messages app for that person; it asks for the contacts permission when you switch it on. **Repeated text** offers the [Text repeat](/tools/utilities/#repeating-text) tool once the same text has been typed in a row **Chip after this many repeats** times, opened on that text with the count set; the tool's own page decides whether its Insert replaces the typed copies or adds to them. **Keep the text when a chip opens its tool** stops a chip's settings button from removing what you typed (`150 usd`, `calculator`) when it opens the tool. With it off, the first backspace after the tool closes puts that text back, as long as nothing was typed in between.
+**Convert currencies**' own subtitle ends with your live target currency code instead of describing the setting, so out of the box it reads "…offers the amount in BDT". It updates the moment you change that currency inside the Currency converter tool. The same three calculate/currency/unit toggles are mirrored inside each tool's own Options screen. See [Smart chips](/smart/chips/#options) for where. **Two chips for a sum** swaps a sum's one chip for two: after `2+4`, `=6` adds the answer and `→6` replaces the sum. See [Two chips for a sum](/smart/chips/#two-chips-for-a-sum). Five of the rows above are the phrase-triggered chips: "next friday" offers a date, "will it rain" the forecast, "define serendipity" a dictionary lookup, "in spanish" the translator, and "happy birthday" a GIF search. **Group long numbers** offers a typed run of digits back grouped, so `1234567` gets a chip reading `1,234,567`, and one press types the grouped form; **Grouping style** picks where the separators fall, following the language you're typing in when it's Automatic. **Call or text a contact** turns a typed contact name into a chip that opens the dialer or your messages app for that person; it asks for the contacts permission when you switch it on. **Lines from your notes** offers a line of a note once you type its first words, ten characters and two words at least, and then the line after it. **More line options** can add your clips of two lines or more, list the lines so you can pick one, and let one word or eight characters be enough. See [Lines from your notes](/smart/chips/#lines-from-your-notes). **Repeated text** offers the [Text repeat](/tools/utilities/#repeating-text) tool once the same text has been typed in a row **Chip after this many repeats** times, opened on that text with the count set; the tool's own page decides whether its Insert replaces the typed copies or adds to them. **Keep the text when a chip opens its tool** stops a chip's settings button from removing what you typed (`150 usd`, `calculator`) when it opens the tool. With it off, the first backspace after the tool closes puts that text back, as long as nothing was typed in between.
 
 <PhoneFrame caption="The Smart chips group: the master switch and its per-family toggles.">
   <Shot id="reference/settings/typing-smart-chips-group" alt="The Smart chips group: the master switch and its four per-family toggles." />
@@ -389,8 +401,10 @@ Gestures is a hub of three pages. Its own list is three rows: **Glide typing**, 
 | Time to hold still | Slider, 150–1000 ms | 350 ms | Ask when a glide is unclear or Pause to pick a letter on |
 | Hold longer to always ask | Toggle | On | Ask when a glide is unclear on, and When to ask is not Every pause |
 | Words to choose from | Slider, 2–5 | 3 | Ask when a glide is unclear on |
+| Pick a word and keep gliding | Toggle | Off | Ask when a glide is unclear on |
 | Pause to pick a letter | Toggle | Off | Glide typing on and swipe mode is Type words |
 | Letters to offer | Choice: Flick letters / Long-press letters | Flick letters | Pause to pick a letter on |
+| Hold to pick the first letter | Toggle | Off | Pause to pick a letter on |
 | Learn my swipe style | Toggle | On | Glide typing on and swipe mode is Type words |
 | Forget my swipe style | Action, with a confirm | | Glide typing on and swipe mode is Type words |
 | Glide check-up | Screen | | Glide typing on and swipe mode is Type words. The row's line says where the check-up stands |
@@ -413,6 +427,7 @@ Gestures is a hub of three pages. Its own list is three rows: **Glide typing**, 
 | Delay after typing | Slider, 0–500 ms ("Off" at 0) | 160 ms | Glide typing on and swipe mode is Type words |
 | Extra time for a dot or a cross | Slider, 0–1500 ms ("Off" at 0) | 700 ms | <Flavor edition="google" /> and swipe mode is Handwrite |
 | Trail style | Choice: Off / Thin / Normal / Bold | Normal | Glide typing on, and no theme pins the trail |
+| Trail color | Choice: From the theme / Rainbow | From the theme | Glide typing on |
 | Trail width | Slider, 2–24 dp | 10 dp | Glide typing on |
 | Trail length | Slider, 100–1200 ms | 350 ms | Glide typing on |
 | Trail opacity | Slider, 0%–100% | 55% | Glide typing on |
@@ -424,13 +439,15 @@ Gestures is a hub of three pages. Its own list is three rows: **Glide typing**, 
 | Preview text color | Color picker, or Automatic | Automatic | Word preview on |
 | One word on the strip | Toggle | Off | Glide typing on and swipe mode is Type words |
 
-While **Two-thumb typing** is on, Glide across the spacebar, Glide over Shift to capitalize, What a pass over Shift capitalizes, Ask when a glide is unclear and its four sub-settings, Pause to pick a letter and Letters to offer say "Off while two-thumb typing is on" in place of their usual line. Each of them reads one swipe as a whole word, which two-thumb typing does not do. They stay editable, and the values you set take effect again once two-thumb typing is off. The hint and capital flicks work with both thumbs, so their rows carry no such note.
+While **Two-thumb typing** is on, Glide across the spacebar, Glide over Shift to capitalize, What a pass over Shift capitalizes, Ask when a glide is unclear and its five sub-settings, Pause to pick a letter, Letters to offer and Hold to pick the first letter say "Off while two-thumb typing is on" in place of their usual line. Each of them reads one swipe as a whole word, which two-thumb typing does not do. They stay editable, and the values you set take effect again once two-thumb typing is off. The hint and capital flicks work with both thumbs, so their rows carry no such note.
 
 **What a swipe does** is a picker rather than a toggle. It decides what a letter-area swipe means. Its Handwrite option needs the ML Kit handwriting model, so the F-Droid build leaves it out. **Slide to a key** turns a swipe into a way to aim a single key: the key under your finger lights up and shows its preview bubble, the keys you pass over type nothing, and only the key you lift on is typed. Lift outside the keys to type nothing. The glide-only rows (and the trail rows) hide while it is selected. **Extra time for a dot or a cross** is the mirror image of **Delay after typing**. One guards against reading a tap as the start of a glide, the other against reading a tap as a handwriting dot. Only one of the pair is ever on screen, since they hang off different `What a swipe does` choices.
 
-**Ask when a glide is unclear** covers the strokes that have no single right answer. Hold your finger still at the end of one and the closest words appear just above your fingertip. Slide onto one and lift to take it. Lift without choosing and you get the best guess, as before. The stroke is finished the moment the words appear, so sliding to one does not redraw it, and sliding down away from the words and lifting types nothing at all. It matters most on a fixed Bangla layout, where ক and খ share a key, so a word and its aspirated twin are drawn identically. The four rows under it set **When to ask** (how close a call a stroke has to be, from Near ties to Every pause), **Time to hold still** (the pause before the words appear), **Hold longer to always ask** (a confident stroke still asks after twice the pause) and **Words to choose from** (two to five). See [When a swipe is a genuine toss-up](/typing/glide-typing/#when-a-swipe-is-a-genuine-toss-up).
+**Ask when a glide is unclear** covers the strokes that have no single right answer. Hold your finger still at the end of one and the closest words appear just above your fingertip. Slide onto one and lift to take it. Lift without choosing and you get the best guess, as before. The stroke is finished the moment the words appear, so sliding to one does not redraw it, and sliding down away from the words and lifting types nothing at all. It matters most on a fixed Bangla layout, where ক and খ share a key, so a word and its aspirated twin are drawn identically. The five rows under it set **When to ask** (how close a call a stroke has to be, from Near ties to Every pause), **Time to hold still** (the pause before the words appear), **Hold longer to always ask** (a confident stroke still asks after twice the pause), **Words to choose from** (two to five) and **Pick a word and keep gliding** (off by default). With that last one on, sliding onto a word and back down picks it without lifting. Your next word starts where you then stop on a letter. See [When a swipe is a genuine toss-up](/typing/glide-typing/#when-a-swipe-is-a-genuine-toss-up).
 
 **Pause to pick a letter** reaches the letters a swipe can't: the ones you put on a key as flicks. Stop on the key in the middle of a swipe and hold still for **Time to hold still**, and its extra letters appear around your finger. Slide onto one and carry on to the next letter without lifting; the word read when you lift has that letter, or, when no word in your lists does, the letters you swiped with it put in. **Letters to offer** picks flick letters (the default) or the key's long-press letters, single letters only. On a key with letters to offer the pause is theirs, so the word picker doesn't open there. See [Letters from a key's flicks](/typing/glide-typing/#letters-from-a-keys-flicks).
+
+**Hold to pick the first letter** offers the same letters when you hold the key a word starts on. Slide onto one and lift to type it, or carry on to the next key to swipe a word that starts with it. It takes the place of the press and hold popup on every key with letters to offer. See [Starting a word with one](/typing/glide-typing/#starting-a-word-with-one).
 
 **Trail style** is the one trail control most people need. Thin, Normal and Bold set the trail's width, how long it lingers and how solid it is together, and Off draws no trail at all. The three sliders under it set each value on its own and sit behind the group's **More settings** row at the Simple and Standard depths; the style reads back as whichever preset the width is nearest to, with Off whenever the opacity is zero. A theme that pins the trail's width or opacity hides the style row, since the sliders say which theme is holding them.
 
@@ -537,6 +554,7 @@ Two groups of its own, Flicks and Other swipes, followed by the groups of gestur
 | A flick onto a letter glides a word | Toggle | Off | Glide typing on |
 | Swipe to add 's | Choice: Off / Comma / Full stop / Apostrophe key | Off | always |
 | Swipe in from the edge to go back | Toggle | Off | always |
+| Back closes the keyboard first | Toggle | Off | always (Advanced) |
 | Multi-finger swipes | Toggle | On | always |
 | 2, 3 and 4 fingers up / down / left / right | Action picker (any key action) | Two fingers: Select all / Paste / Undo / Redo; the rest Nothing | Multi-finger swipes on |
 | Reset swipe actions | Action | | Multi-finger swipes on and a swipe has been changed |
@@ -662,7 +680,7 @@ A **Reset to defaults** button at the bottom restores every letter and the short
 - **"Swipe to add 's" is a gesture of its own, not part of glide typing.** It takes its own key (comma, full stop, or a real apostrophe key if the layout has one), works with glide typing on or off, and extends whatever word sits behind the cursor: one you glided, one you tapped out, or one you're still typing. Swiping to `t`, `d`, `m`, `l`, `r` or `v` adds `'t`, `'d`, `'m`, `'ll`, `'re` or `'ve` instead (`'t` only after a word ending in n), and a line from the key to your finger shows the swipe while you draw it. Only the shape is strict: a short stroke from that key to the letter with a path no more than 1.6× the straight line between the two keys, which is what keeps a real word glided between the same two keys from being read as a possessive. A space after the word moves behind the `'s`, so the field reads "developer's " and never "developer 's". Straight after a glide, one backspace still takes the whole word back. The possessive joins your personal dictionary, so next time you can glide "developer's" in one stroke. It adds English endings to English words only: on an English layout, or on another language's layout with English among its secondary languages (Banglish on Avro, say), where it takes a word in plain Latin letters and leaves a Bengali word alone.
 - **Every screen on this page has a deep link.** `wmkeyboard://settings/typing`, `wmkeyboard://settings/typing/corrections`, `wmkeyboard://settings/typing/gestures/glide`, `wmkeyboard://settings/hwshortcuts` and the rest. A link or a favourite that still names a row on the screen it used to sit on, such as a glide row on `typing/gestures`, opens the page the row is on now. A single row has one too: `wmkeyboard://setting/typing_autocorrect_title` opens Automatic corrections and flashes the Autocorrect switch. See [Deep links](/reference/deep-links/) for the full table.
 - **Autopilot needs Suggestions on**, not Autocorrect. It biases boundary taps toward whichever letter the suggestion engine's own prediction favours, so with Suggestions off there's nothing for it to bias toward.
-- **Several rows sit in Automatic corrections without being corrections.** Context-aware suggestions, the three Context model rows and Adapt to app tone reorder or add to the strip, and they work with autocorrect off, so they stay on the page then. Typing rhythm is the one ranking row that hangs off the Autocorrect switch: it only changes how eagerly autocorrect fires.
+- **Several rows sit in Automatic corrections without being corrections.** Context-aware suggestions, the three Context model rows, Larger next-word model and Adapt to app tone reorder or add to the strip, and they work with autocorrect off, so they stay on the page then. Typing rhythm is the one ranking row that hangs off the Autocorrect switch: it only changes how eagerly autocorrect fires.
 - **Every row with a control carries the [per-setting reset](/reference/settings/#putting-one-setting-back)**, sliders, pickers and the two text fields included. A restore button next to a control means that row no longer matches the shipped default listed above. The navigation rows (Personal dictionary, Custom dictionaries, Suggestion blacklist, Tool shortcuts list) have nothing to reset, since they only open another screen.
 
 For dictionary and blacklist screens opened from this page, see [Dictionaries & words](/reference/settings/dictionaries/). For the toolbar and key-appearance settings that sit next to this screen, see [Appearance](/reference/settings/appearance/). For the printable shortcut and gesture tables, see [Hardware shortcuts](/reference/shortcuts/) and [Gesture cheat sheet](/reference/gestures/).

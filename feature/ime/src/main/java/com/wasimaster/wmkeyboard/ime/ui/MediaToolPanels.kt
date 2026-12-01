@@ -85,6 +85,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -97,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.wasimaster.wmkeyboard.core.net.InternetGate
 import com.wasimaster.wmkeyboard.core.net.NetLogInterceptor
+import com.wasimaster.wmkeyboard.core.netlog.InternetPermission
 import com.wasimaster.wmkeyboard.core.netlog.NetSource
 import com.wasimaster.wmkeyboard.core.theme.FrostSurface
 import com.wasimaster.wmkeyboard.core.ui.EmptyFieldCaret
@@ -116,7 +118,10 @@ import com.wasimaster.wmkeyboard.core.settings.KeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.SearchResultTap
 import com.wasimaster.wmkeyboard.core.icons.IconSlots
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
+import com.wasimaster.wmkeyboard.core.tools.GifCredit
 import com.wasimaster.wmkeyboard.core.tools.GifItem
+import com.wasimaster.wmkeyboard.core.tools.GifSaving
+import com.wasimaster.wmkeyboard.core.tools.OfflineGifAction
 import com.wasimaster.wmkeyboard.core.tools.ServiceUsage
 import com.wasimaster.wmkeyboard.core.providers.ProviderTypes as UsageTypes
 import com.wasimaster.wmkeyboard.core.settings.providerCredential
@@ -1040,7 +1045,9 @@ internal fun RowScope.GifHeaderSearchBar(
  * @param onCategorySelect a category chip was tapped.
  * @param onLongPress a result was long-pressed.
  * @param onPackFilter the sticker-pack filter changed, or was cleared.
- * @param onSaveToPack a result should be saved into a local pack.
+ * @param onSaveToPack a result should be saved into a local pack: a sticker
+ *   into one of the user's, a GIF into the offline GIFs, or out of them when
+ *   it is there already (#1640).
  * @param onFavouriteToggle a GIF should go into the favourites, or come out (#597).
  * @param onCopy a result should be copied to the clipboard.
  * @param onReport a result should be reported.
@@ -1324,13 +1331,25 @@ internal fun GifPanel(
                 onDismiss = { choosingAddPack = false },
             )
         }
+        if (stickers) OwnStickerUndoBar(hidden = state.mediaSearchActive)
         val action = state.mediaAction
-        if (action != null) {
+        val own = action?.let { ownSticker(it, state.stickerPacks) }
+        if (action != null && own != null) {
+            OwnStickerSheet(
+                item = action,
+                own = own,
+                packs = state.stickerPacks,
+                onCopy = onCopy,
+                onOpenRoute = onOpenRoute,
+                onDismiss = onDismissAction,
+            )
+        } else if (action != null) {
             MediaActionSheet(
                 item = action,
                 stickers = stickers,
                 packs = state.stickerPacks,
                 favourite = action.id in state.gifFavouriteIds,
+                offline = if (stickers) null else GifSaving.action(action, state.savedGifs, online = InternetPermission.granted),
                 onSaveToPack = onSaveToPack,
                 onFavouriteToggle = onFavouriteToggle,
                 onCopy = onCopy,
@@ -1591,13 +1610,16 @@ private fun StickerPackChips(
 }
 
 /**
- * Long-press menu over the GIF or sticker grid.
+ * Long-press menu over the GIF or sticker grid. One of the user's own
+ * stickers has its own, [OwnStickerSheet]; this one still stands in for a
+ * sticker that has left the packs the panel holds.
  *
  * An IME can't put up a dialog — it has no activity window — so this is a
  * scrim plus a panel-local surface, dismissed by tapping outside.
  *
- * Which rows show depends on where the item came from. Saving to a pack is
- * sticker-only (a GIF can't become one), and neither reporting nor saving
+ * Which rows show depends on where the item came from. Saving to a sticker
+ * pack is sticker-only (a GIF can't become one); a GIF goes into the offline
+ * GIFs instead, where its provider allows it. Neither reporting nor saving
  * makes sense for the user's own stickers — they own the file already, and
  * there's nobody to report it to.
  */
@@ -1608,6 +1630,8 @@ private fun MediaActionSheet(
     packs: List<com.wasimaster.wmkeyboard.core.stickers.StickerPack>,
     /** The GIF is one of the favourites already, so the row takes it out. */
     favourite: Boolean,
+    /** What the GIF can do with the offline GIFs, or null for no row (#1640). */
+    offline: OfflineGifAction?,
     onSaveToPack: (GifItem, String?) -> Unit,
     onFavouriteToggle: (GifItem) -> Unit,
     onCopy: (GifItem) -> Unit,
@@ -1636,13 +1660,8 @@ private fun MediaActionSheet(
                 .padding(vertical = 6.dp),
         ) {
             // The item's name first — long-press is also the only way to
-            // find out what a result is called. One of the user's own
-            // stickers says everything it is found by instead: its title,
-            // its pack, and the keywords and emoji that offer it while typing.
-            val own = if (item.source == GifSource.LOCAL) ownSticker(item, packs) else null
-            if (own != null) {
-                OwnStickerInfo(own.first, own.second)
-            } else if (item.title.isNotBlank()) {
+            // find out what a result is called.
+            if (item.title.isNotBlank()) {
                 Text(
                     item.title,
                     color = kb.secondaryText,
@@ -1658,7 +1677,7 @@ private fun MediaActionSheet(
             // Who made it, where the provider says: GIPHY's API terms ask for
             // its uploader's credit wherever there is one, and its own apps
             // put it on this same long-press view.
-            if (own == null && item.creator.isNotBlank()) {
+            if (item.creator.isNotBlank()) {
                 Text(
                     stringResource(R.string.ime_media_creator, item.creator),
                     color = kb.secondaryText,
@@ -1670,6 +1689,7 @@ private fun MediaActionSheet(
                         .padding(start = 18.dp, end = 18.dp, bottom = 8.dp),
                 )
             }
+            item.credit?.let { GifCreditLines(it) }
             val local = item.source == GifSource.LOCAL
             if (item.source == GifSource.DYNAMIC) {
                 // A template filled with the words: a look of its own, a star,
@@ -1688,12 +1708,6 @@ private fun MediaActionSheet(
                 MediaActionRow(stringResource(R.string.ime_dynsticker_edit)) { act(DynAction.Edit(item)) }
             } else if (stickers) {
                 if (local) {
-                    // Its title and keywords, straight to the editor (#1157).
-                    if (own != null) {
-                        MediaActionRow(stringResource(R.string.ime_sticker_edit_keywords_action)) {
-                            onOpenRoute(stickerEditRoute(own.first.id, own.second.id))
-                        }
-                    }
                     MediaActionRow(stringResource(R.string.ime_sticker_manage_packs_action)) {
                         onOpenRoute(STICKER_PACKS_ROUTE)
                     }
@@ -1715,6 +1729,17 @@ private fun MediaActionSheet(
                         if (favourite) R.string.ime_gif_favourite_remove_action else R.string.ime_gif_favourite_add_action,
                     ),
                 ) { onFavouriteToggle(item) }
+                if (offline != null) {
+                    MediaActionRow(
+                        stringResource(
+                            if (offline == OfflineGifAction.REMOVE) {
+                                R.string.ime_gif_offline_remove_action
+                            } else {
+                                R.string.ime_gif_offline_add_action
+                            },
+                        ),
+                    ) { onSaveToPack(item, null) }
+                }
             }
             MediaActionRow(stringResource(CommonR.string.common_copy)) { onCopy(item) }
             // Reporting goes to the provider; an imported pack has none.
@@ -1725,64 +1750,32 @@ private fun MediaActionSheet(
     }
 }
 
-/** The pack and sticker behind a `local_…` grid item, from the packs the panel already holds. */
-private fun ownSticker(
-    item: GifItem,
-    packs: List<com.wasimaster.wmkeyboard.core.stickers.StickerPack>,
-): Pair<com.wasimaster.wmkeyboard.core.stickers.StickerPack, com.wasimaster.wmkeyboard.core.stickers.CustomSticker>? =
-    packs.firstNotNullOfOrNull { pack ->
-        val prefix = com.wasimaster.wmkeyboard.core.stickers.StickerPackStore.ITEM_PREFIX + pack.id + "_"
-        if (!item.id.startsWith(prefix)) return@firstNotNullOfOrNull null
-        pack.stickers.firstOrNull { it.id == item.id.removePrefix(prefix) }?.let { pack to it }
-    }
-
 /**
- * The head of the long-press sheet for one of the user's own stickers: the
- * title (or that it has none), the pack, then the word keywords and the emoji
- * on lines of their own, since those are two different ways of calling it up.
+ * A freely licensed GIF's author and licence, and the page they come from:
+ * what to name when passing it on. A copy of it on the phone keeps the same
+ * lines (#1640).
  */
 @Composable
-private fun OwnStickerInfo(
-    pack: com.wasimaster.wmkeyboard.core.stickers.StickerPack,
-    sticker: com.wasimaster.wmkeyboard.core.stickers.CustomSticker,
-) {
-    val kb = LocalKbTheme.current
-    val (emoji, words) = sticker.keywords.partition {
-        com.wasimaster.wmkeyboard.core.stickers.StickerKeywords.isEmoji(it)
-    }
+private fun GifCreditLines(credit: GifCredit) {
+    val lines = listOf(
+        listOf(credit.author, credit.license).filter { it.isNotBlank() }.joinToString(" · "),
+        credit.pageUrl.substringAfter("://"),
+    ).filter { it.isNotEmpty() }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+            .padding(start = 18.dp, end = 18.dp, bottom = 8.dp),
     ) {
-        Text(
-            sticker.name.ifBlank { stringResource(R.string.ime_sticker_info_untitled) },
-            color = kb.popupText,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        OwnStickerInfoLine(stringResource(R.string.ime_sticker_info_pack, pack.name))
-        if (words.isNotEmpty()) {
-            OwnStickerInfoLine(stringResource(R.string.ime_sticker_info_keywords, words.joinToString(", ")))
-        }
-        if (emoji.isNotEmpty()) {
-            OwnStickerInfoLine(stringResource(R.string.ime_sticker_info_emoji, emoji.joinToString(" ")))
+        for (line in lines) {
+            Text(
+                line,
+                color = LocalKbTheme.current.secondaryText,
+                fontSize = 11.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
-}
-
-@Composable
-private fun OwnStickerInfoLine(text: String) {
-    Text(
-        text,
-        color = LocalKbTheme.current.secondaryText,
-        fontSize = 12.sp,
-        maxLines = 3,
-        overflow = TextOverflow.Ellipsis,
-    )
 }
 
 /**
@@ -1823,20 +1816,24 @@ private fun StickerAddPackSheet(
     }
 }
 
+/** One row of a media menu. With [enabled] false it is dimmed, and a tap does nothing. */
 @Composable
-private fun MediaActionRow(label: String, onClick: () -> Unit) {
+internal fun MediaActionRow(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val color = LocalKbTheme.current.popupText
     Text(
         label,
-        color = LocalKbTheme.current.popupText,
+        color = if (enabled) color else color.copy(alpha = color.alpha * DISABLED_ROW_ALPHA),
         fontSize = 14.sp,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .padding(horizontal = 18.dp, vertical = 12.dp),
     )
 }
+
+private const val DISABLED_ROW_ALPHA = 0.45f
 
 @Composable
 private fun GifGrid(

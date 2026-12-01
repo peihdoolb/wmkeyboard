@@ -32,11 +32,17 @@ import kotlinx.serialization.json.jsonArray
  * Unlike [TOOLS] it does not hang off the toolbar: it stays with the toolbar
  * switched off, and whatever the strip is showing.
  *
+ * [CLIP_WRITE] (#1635) is Write a clip's box, drawn only while a clip is being
+ * written and `RowSettings.clipWriteOwnRow` is on; off, the box takes the
+ * strip's place.
+ *
  * Stored by name. The reader drops a name it does not know and
  * [sanitizeBarOrder] fills the gap, so a build that predates a constant
  * still decodes an order written by a newer one.
  */
-enum class BarRow { TOPBAR, EMOJI, SYMBOL, FANCY, TOOLS, DICTIONARY, MACROS, STICKERS, RECENT, SECOND_TOOLBAR, KEYBOARD }
+enum class BarRow {
+    TOPBAR, EMOJI, SYMBOL, FANCY, TOOLS, DICTIONARY, MACROS, STICKERS, RECENT, SECOND_TOOLBAR, CLIP_WRITE, KEYBOARD,
+}
 
 /**
  * The shipped stacking: emoji on top because it is reached for most, the
@@ -60,12 +66,16 @@ enum class BarRow { TOPBAR, EMOJI, SYMBOL, FANCY, TOOLS, DICTIONARY, MACROS, STI
  * The second toolbar (#1217) goes directly under the strip, between it and
  * the keys; [sanitizeBarOrder] puts it there for an order stored before it.
  *
+ * Write a clip's box (#1635) comes and goes as the macro row does, so it goes
+ * right under that row; [sanitizeBarOrder] puts it above the strip for an
+ * order stored before it.
+ *
  * The keys come last, so every row sits above them — which is also where
  * [sanitizeBarOrder] puts the keys for an order stored before they were an
  * entry, keeping that user's keyboard exactly as it was.
  */
 val DefaultBarOrder: List<BarRow> = listOf(
-    BarRow.STICKERS, BarRow.EMOJI, BarRow.TOOLS, BarRow.MACROS, BarRow.RECENT, BarRow.TOPBAR,
+    BarRow.STICKERS, BarRow.EMOJI, BarRow.TOOLS, BarRow.MACROS, BarRow.CLIP_WRITE, BarRow.RECENT, BarRow.TOPBAR,
     BarRow.SECOND_TOOLBAR, BarRow.SYMBOL, BarRow.DICTIONARY, BarRow.FANCY, BarRow.KEYBOARD,
 )
 
@@ -1071,6 +1081,26 @@ private fun KeyboardMode.pinnedOver(base: List<ToolKey>): List<ToolKey> {
     return if (toolbarToolsAppend) base + (tools - base.toSet()) else tools
 }
 
+/**
+ * These settings with [mode]'s overrides of them. One copy for all of them:
+ * each copy passes every field, and a copy for each override took [applyMode]
+ * past its dex size budget.
+ */
+private fun AutoTextSettings.underMode(mode: KeyboardMode): AutoTextSettings {
+    val words = modeWordChars(mode.wordChars)
+    if (mode.autoCapitalize == null && mode.autoSpace == null && mode.commitAsTyped == null && words.isEmpty()) {
+        return this
+    }
+    return copy(
+        capitalize = mode.autoCapitalize ?: capitalize,
+        spaceAfterPunctuation = mode.autoSpace ?: spaceAfterPunctuation,
+        // Off with the rest, but never switched on by a mode: most people write without it.
+        spaceMixedScripts = spaceMixedScripts && mode.autoSpace != false,
+        commitAsTyped = mode.commitAsTyped ?: commitAsTyped,
+        wordChars = words.ifEmpty { wordChars },
+    )
+}
+
 /** The settings as they apply while [mode] is active (null = no mode). */
 fun KeyboardSettings.applyMode(mode: KeyboardMode?): KeyboardSettings {
     if (mode == null) return this
@@ -1101,14 +1131,7 @@ fun KeyboardSettings.applyMode(mode: KeyboardMode?): KeyboardSettings {
         symbolRowActiveSetId = mode.symbolSetIds?.firstOrNull() ?: symbolRowActiveSetId,
         correction = mode.autocorrect
             ?.let { correction.copy(enabled = it) } ?: correction,
-        // Several overrides land in the same group, so they are applied in turn
-        // rather than each from the base — writing both as `?: autoText` would
-        // let whichever came second drop the other's copy on the floor.
-        autoText = autoText
-            .let { t -> mode.autoCapitalize?.let { t.copy(capitalize = it) } ?: t }
-            .let { t -> mode.autoSpace?.let { t.copy(spaceAfterPunctuation = it) } ?: t }
-            .let { t -> mode.commitAsTyped?.let { t.copy(commitAsTyped = it) } ?: t }
-            .let { t -> modeWordChars(mode.wordChars).takeIf { it.isNotEmpty() }?.let { t.copy(wordChars = it) } ?: t },
+        autoText = autoText.underMode(mode),
         suggestions = mode.suggestions ?: suggestions,
         incognito = incognito || mode.incognito,
         sound = mode.keySound?.let { sound.copy(enabled = it) } ?: sound,

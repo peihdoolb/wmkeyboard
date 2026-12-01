@@ -41,6 +41,9 @@
     <!-- Spoken after the key's own letter when a predicted word floats over it. -->
     <string name="ime_key_octopus_offer">suggests %1$s</string>
     <string name="ime_key_octopus_action">Insert %1$s</string>
+    <!-- Spoken after the name of the space key. Space is about to replace the
+         word being typed. %1$s is the word it puts in. -->
+    <string name="ime_key_space_correction">changes the word to %1$s</string>
 
     <!-- Names for the enter key. The field that has the cursor decides which
          one the keyboard shows. -->
@@ -116,6 +119,11 @@
     <string name="ime_password_manager_stopped_toast">Back to normal in this field</string>
     <string name="ime_password_manager_none_toast">No password manager is turned on. Choose one in Android\'s settings, under Passwords or Autofill.</string>
     <string name="ime_password_manager_no_field_toast">Tap a text field first</string>
+    <string name="ime_suggestion_bar_hidden_toast">Suggestion bar hidden. Use this again or close the keyboard to bring it back.</string>
+    <string name="ime_suggestion_bar_needed_toast">This keyboard needs the bar to choose what to type</string>
+    <string name="ime_suggestion_bar_elsewhere_toast">The suggestion bar can\'t be shown or hidden here</string>
+    <string name="ime_suggestion_bar_off_toast">Turn on Suggestions in the Typing settings first</string>
+    <string name="ime_suggestion_bar_no_words_toast">There are no suggestions in this field</string>
     <string name="ime_smart_replies_dismiss_desc">Hide the smart replies</string>
     <string name="ime_candidates_more_desc">More candidates</string>
     <string name="ime_emoji_panel_open_desc">Open the emoji panel</string>
@@ -579,6 +587,7 @@
     <string name="ime_tool_todo">To-do list</string>
     <string name="ime_tool_wm_pass">WM Pass</string>
     <string name="ime_tool_password_manager">Fill password</string>
+    <string name="ime_tool_suggestion_bar">Show or hide suggestions</string>
     <string name="ime_wmpass_username">Username</string>
     <string name="ime_wmpass_password">Password</string>
     <string name="ime_wmpass_code">Code</string>
@@ -1121,6 +1130,11 @@
     <string name="ime_clip_metadata_failed_toast">The keyboard could not remove the metadata from this file, so it did not paste it</string>
     <string name="ime_clip_tags_title">Tags</string>
     <string name="ime_clip_tags_placeholder">Tags, with a comma between them</string>
+    <!-- What the user calls a clip: the hold popup's action and the row in its details, the editor opened on it, and how a screen reader says it on the clip. -->
+    <string name="ime_clip_name">Name</string>
+    <string name="ime_clip_name_title">Name this clip</string>
+    <string name="ime_clip_name_placeholder">A name for this clip. Save it empty to have none.</string>
+    <string name="ime_clip_name_desc">Clip named %1$s</string>
     <!-- The hold popup's action and the clip shortcut button that open the QR code tool on a text clip (#766). -->
     <string name="ime_clip_qr">QR code</string>
     <!-- Clipboard hold menu: search for the clip's text with the web search tool, or on Wikipedia. -->
@@ -1400,6 +1414,14 @@
     <string name="ime_smart_repeat_offer">Repeat “<xliff:g id="text" example="no">%1$s</xliff:g>”</string>
     <!-- The small count beside it. %1$s is how many copies are in the field so far. -->
     <string name="ime_smart_repeat_count">×<xliff:g id="count" example="3">%1$s</xliff:g></string>
+    <!-- For screen readers: a sum's two chips. The first adds the answer after the sum, and %1$s is
+         what it shows: "=6", or "6" when the user typed the "=". The second puts the answer, %1$s, in the sum's place. -->
+    <string name="ime_smart_sum_add_desc">Add <xliff:g id="answer" example="=6">%1$s</xliff:g></string>
+    <string name="ime_smart_sum_replace_desc">Replace with <xliff:g id="answer" example="6">%1$s</xliff:g></string>
+    <!-- For screen readers: the button on a chip that offers a line of a note or clip, and the two at the ends of the list it opens. -->
+    <string name="ime_smart_lines_pick_desc">Pick the line</string>
+    <string name="ime_smart_lines_first_desc">Go to the first line</string>
+    <string name="ime_smart_lines_close_desc">Close the list of lines</string>
 
     <!-- Badge on the preview of a theme that moves while you type. -->
     <string name="ime_theme_animated_badge">Animated</string>

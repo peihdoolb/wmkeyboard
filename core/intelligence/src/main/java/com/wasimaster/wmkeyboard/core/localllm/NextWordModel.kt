@@ -1,6 +1,7 @@
 package com.wasimaster.wmkeyboard.core.localllm
 
 import android.content.Context
+import com.wasimaster.wmkeyboard.config.BuildConfig
 import com.wasimaster.wmkeyboard.core.modules.FeatureModules
 import com.wasimaster.wmkeyboard.core.settings.LocalLlmBackend
 import java.io.File
@@ -14,22 +15,22 @@ import kotlin.concurrent.withLock
  *
  * Like [ZenzConverter] it keeps a model of its own, apart from [LlamaCpp]'s
  * runtime, so typing never unloads the user's chat model or waits on its lock.
- * It runs on two CPU cores, whatever Compute says. On a Helio G99 a word took
- * SmolLM2-135M a median of 68 ms; with battery saver on and words back to
- * back, GPT-2 took 84 ms, SmolLM2-135M 104 and SmolLM2-360M 252. They hold
- * about 196, 171 and 406 MB in that order. So it never runs on the typing path:
+ * It runs on two CPU cores, whatever Compute says. On a Helio G99, with a
+ * word every 1.5 seconds and battery saver off, a word took SmolLM2-135M a
+ * median of 67 ms and SmolLM2-360M 141 ms. With battery saver on and words
+ * back to back, GPT-2 took 84 ms, SmolLM2-135M 104 and SmolLM2-360M 252. They
+ * hold about 196, 171 and 406 MB in that order. So it never runs on the typing path:
  * the keyboard asks on a lane of its own and shows its own words meanwhile.
  */
 object NextWordModel {
 
     /**
-     * Whether the setting is offered at all. False until the committed
-     * libwmllama builds carry the search: without it the switch would
-     * download a model and do nothing. Turn it on with the rebuilt libraries,
-     * with the search rows, the docs and the models' credits. Time
-     * SmolLM2-360M at typing pace first: it has only run back to back.
+     * Whether the setting is offered at all: in every build with on-device
+     * AI, which has llama.cpp or fetches it. The keyboard reads this for
+     * every field, so it is never [LlamaNative.shipped]: reading that loads
+     * an installed library, for everyone, whatever this setting says.
      */
-    val offered: Boolean = false
+    val offered: Boolean = BuildConfig.ENABLE_LOCAL_LLM
 
     /** The id of the one language the model is asked about. */
     const val LANGUAGE_ID = "en"

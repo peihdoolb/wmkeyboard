@@ -3,6 +3,7 @@ package com.wasimaster.wmkeyboard.ime
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import com.wasimaster.wmkeyboard.core.clipboard.ClipItem
+import com.wasimaster.wmkeyboard.core.clipboard.parseClipName
 import com.wasimaster.wmkeyboard.core.otp.NotificationOtp
 import com.wasimaster.wmkeyboard.core.emoji.AnimatedEmoji
 import com.wasimaster.wmkeyboard.core.gesture.GlideCase
@@ -41,6 +42,7 @@ import com.wasimaster.wmkeyboard.core.thesaurus.SynonymSource
 import com.wasimaster.wmkeyboard.core.transliteration.BengaliGraphemes
 import com.wasimaster.wmkeyboard.core.settings.DataSaverStatus
 import com.wasimaster.wmkeyboard.core.settings.FloatingHalvesPlace
+import com.wasimaster.wmkeyboard.core.prediction.CompoundParts
 import com.wasimaster.wmkeyboard.core.prediction.GlideSandboxPolicy
 import com.wasimaster.wmkeyboard.core.prediction.OctopusWord
 import com.wasimaster.wmkeyboard.core.prediction.WordFacts
@@ -3170,19 +3172,32 @@ data class ClipEdit(
      */
     val tags: Boolean = false,
     /**
+     * The editor is editing the clip's name. One line, so Enter saves, and
+     * saving it empty takes the name off.
+     */
+    val name: Boolean = false,
+    /**
      * The clipboard search this editor was opened from (#612), to go back
      * to when it closes, saved or not; null when it was not opened from one.
      */
     val returnQuery: String? = null,
 ) {
+    /** The editor is on the clip's text, which is never saved blank and takes line breaks. */
+    val text: Boolean get() = !tags && !name
+
     /** Whether saving would change anything. Blank never saves a text. */
-    val canSave: Boolean get() = if (tags) draft.trim().trimEnd(',').trim() != original else draft.isNotBlank() && draft.trim() != original
+    val canSave: Boolean get() = when {
+        tags -> draft.trim().trimEnd(',').trim() != original
+        name -> parseClipName(draft) != original
+        else -> draft.isNotBlank() && draft.trim() != original
+    }
 
     companion object {
         /**
          * The editor's ceiling, in UTF-16 units. Generous for anything copied
          * by hand, and small enough that one draft cannot make every
-         * keystroke re-lay-out a book.
+         * keystroke re-lay-out a book. A longer clip opens whole, and can be
+         * made shorter but not longer ([CaptureLimits]).
          */
         const val MAX_LENGTH = 20_000
     }
@@ -3233,12 +3248,13 @@ data class ClipCombineDraft(
         }
 
     /**
-     * This, with [text] in the box [focused] names, cut to [MAX_LENGTH]. A
-     * change to the rule lets go of a result edited by hand: it was an edit of
-     * what the rule made before.
+     * This, with [text] in the box [focused] names. A part of the rule is cut
+     * to [MAX_LENGTH]; the result never is ([CaptureLimits]). A change to the
+     * rule lets go of a result edited by hand: it was an edit of what the rule
+     * made before.
      */
     fun withFocusedText(text: String): ClipCombineDraft {
-        val cut = text.take(if (focused == ClipCombineField.RESULT) ClipEdit.MAX_LENGTH else MAX_LENGTH)
+        val cut = if (focused == ClipCombineField.RESULT) text else text.take(MAX_LENGTH)
         return when (focused) {
             ClipCombineField.JOINER -> copy(joiner = cut, result = null)
             ClipCombineField.BASE -> copy(base = cut, result = null)
@@ -3729,7 +3745,29 @@ data class GlideStrokeUi(
      * two readings.
      */
     val glideCloseCall: Boolean = false,
-)
+    /**
+     * Whether the finger may carry on from a picked word without lifting
+     * ([GestureSettings.pickerCarryOn], #1639). False for a swipe that joins
+     * letters already typed (#595): that word is read as a whole at the lift,
+     * so there is no pick to end it with.
+     */
+    val glideCarryOn: Boolean = false,
+    /**
+     * When the word this preview reads began: the uptime of its first sample.
+     * A preview takes a moment to read, so one the finger asked for before it
+     * ended a word can arrive after the next word has begun; see [isOfWordSince].
+     * The same for every preview of a word, so it never redraws one that has settled.
+     */
+    val glideWordStart: Long = 0L,
+) {
+
+    /**
+     * Whether this preview is of the word begun at [since], rather than a late
+     * one of a word before it. The picker offers only the first kind: the
+     * other's words are for a stroke that is already over.
+     */
+    fun isOfWordSince(since: Long): Boolean = glideWordStart >= since
+}
 
 /** The emoji the panel and the long-press popup draw from: the catalogue, its names and variants, and the user's own lists. */
 data class EmojiLibraryUi(
@@ -3819,7 +3857,25 @@ data class StripOffers(
      * itself once it has answered.
      */
     val glideSearchChip: String? = null,
-)
+    /**
+     * How the strip shows a hyphenated word a part at a time (#413), for the
+     * list of suggestions it names and no other; null while nothing is shown
+     * by its part. Here because the state itself has no room for another
+     * field. Read it through [partShown].
+     */
+    val parts: CompoundParts? = null,
+    /**
+     * The suggestion bar put up or taken down by its tool (#413), or null.
+     * Here for the same reason. Read it through [fieldStripForce] and
+     * [boxStripForce], which know where it holds.
+     */
+    val force: StripForce? = null,
+) {
+    companion object {
+        /** Nothing offered. Shared, because the constructor of [KeyboardUiState] has no room left to build one. */
+        val NONE = StripOffers()
+    }
+}
 
 /** The chips that come to the strip from outside the typing: autofill, replies, codes, to-dos and links. */
 data class StripChips(
@@ -3885,7 +3941,24 @@ data class MediaDownloadUi(
      * (`ProviderEntry.key`). Blank, or a row since removed, is the first chip.
      */
     val mediaProvider: String = "",
-)
+    /**
+     * The GIFs saved one at a time among the offline GIFs, as
+     * [com.wasimaster.wmkeyboard.core.tools.GifSaving.key] has them, for the
+     * long-press menu to know one it can remove (#1640).
+     */
+    val savedGifs: Set<String> = emptySet(),
+) {
+    /**
+     * Nothing spinning any more, and nothing waiting unless [keepQueue]. Here
+     * rather than as a copy where it is used, so that a field added here adds
+     * no argument to the keyboard's largest methods.
+     */
+    fun stopped(keepQueue: Boolean): MediaDownloadUi = copy(
+        mediaDownloadingId = null,
+        mediaDownloadProgress = null,
+        mediaQueue = if (keepQueue) mediaQueue else emptyList(),
+    )
+}
 
 /** The toolbox's orders by use and by name. */
 data class ToolOrder(
@@ -4216,6 +4289,7 @@ data class KeyboardUiState(
      * by the editor. Nothing has been typed in front of it, so any word on the
      * strip is a sentence opener predicted before the first keystroke, and the
      * bar only rests on those when "Suggestion strip always visible" is on.
+     * Off while the strip is about the word right after the caret.
      */
     val caretAtFieldStart: Boolean = false,
     /**
@@ -4292,7 +4366,10 @@ data class KeyboardUiState(
      * through to the decoder.
      */
     val octopusGlide: OctopusBoard = emptyMap(),
-    /** Text-edit panel: arrows extend the selection instead of moving the cursor. */
+    /**
+     * Text-edit panel: arrows extend the selection instead of moving the cursor.
+     * Ends with the panel, and with the field.
+     */
     val textEditSelecting: Boolean = false,
     /**
      * No space is armed for the next key (#863), by a hold or a double tap of
@@ -4490,7 +4567,7 @@ data class KeyboardUiState(
      * What the strip offers to do once, a tap to take and a tap to turn down.
      * See [StripOffers]; read through the getters below.
      */
-    val stripOffers: StripOffers = StripOffers(),
+    val stripOffers: StripOffers = StripOffers.NONE,
     /**
      * Whether the Burmese layout on screen writes Zawgyi now, from its setting
      * or from the strip's offer for this field; what lights the Zawgyi button.
@@ -4610,7 +4687,8 @@ data class KeyboardUiState(
      * keeps all of those. The
      * "Suggestions in every field" setting can override this for text and URL
      * fields; in a URL field the strip it shows is also what lets the words
-     * typed there compose ([composesWords]).
+     * typed there compose ([composesWords]). So can the Show or hide
+     * suggestions tool (#413): what the strip shows asks [stripSilenced].
      */
     val fieldNoSuggestions: Boolean = false,
     /**
@@ -4915,6 +4993,7 @@ data class KeyboardUiState(
     val mediaDownloadProgress: Float? get() = mediaDownload.mediaDownloadProgress
     val mediaQueue: List<String> get() = mediaDownload.mediaQueue
     val mediaProvider: String get() = mediaDownload.mediaProvider
+    val savedGifs: Set<String> get() = mediaDownload.savedGifs
     val toolsRecent: List<com.wasimaster.wmkeyboard.core.settings.ToolKey> get() = toolOrder.toolsRecent
     val toolsMostUsed: List<com.wasimaster.wmkeyboard.core.settings.ToolKey> get() = toolOrder.toolsMostUsed
     val toolsAlphabetical: List<com.wasimaster.wmkeyboard.core.settings.ToolKey> get() = toolOrder.toolsAlphabetical
@@ -5085,7 +5164,7 @@ data class KeyboardUiState(
      * [allowsTypingIntelligence] — so an address is completed on request and
      * never second-guessed. Email fields stay out with the rest of the
      * structured kinds: an address has no dictionary words to complete. With
-     * the strip hidden ([fieldNoSuggestions]) a URL bar does not compose at
+     * the strip silenced ([stripSilenced]) a URL bar does not compose at
      * all, since composing there would have nothing to show; a text field
      * still does, because autocorrect reads the same buffer. An editor that
      * cannot show a composing region at all ([nullField]) stays out whatever
@@ -5096,7 +5175,7 @@ data class KeyboardUiState(
     val composesWords: Boolean
         get() = !secureField && !nullField && !settings.autoText.commitAsTyped && (
             fieldKind == FieldKind.TEXT && (settings.suggestions || settings.correction.enabledFor(language.id)) ||
-                (fieldKind == FieldKind.URI && settings.suggestions && !fieldNoSuggestions) ||
+                (fieldKind == FieldKind.URI && settings.suggestions && !stripSilenced) ||
                 // Autocorrect reads this buffer, so a URL bar it is asked into
                 // composes with the strip hidden too, as a text field does (#1483).
                 (fieldKind == FieldKind.URI && settings.correction.inAddressFields &&
@@ -5874,18 +5953,6 @@ fun decomposedKeyChars(label: String): List<Char>? {
             .orEmpty()
     }
     return cached.takeIf { it.isNotEmpty() }?.map { it.lowercaseChar() }
-}
-
-/**
- * Maps a potentially accented or modified code point back to its base ASCII letter code point.
- * Used by glide and octopus to resolve keys for letters not drawn individually on the layout.
- */
-internal fun baseCodePoint(codePoint: Int): Int {
-    if (codePoint == 'đ'.code || codePoint == 'Đ'.code) return 'd'.code
-    if (codePoint <= 0x7F) return codePoint
-    val s = String(Character.toChars(codePoint))
-    val nfd = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
-    return if (nfd.isNotEmpty()) nfd[0].lowercaseChar().code else codePoint
 }
 
 private val composedCache = java.util.concurrent.ConcurrentHashMap<String, Char>()

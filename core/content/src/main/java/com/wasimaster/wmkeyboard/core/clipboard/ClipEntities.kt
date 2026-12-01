@@ -219,6 +219,7 @@ object ClipEntities {
         "zip", "postal", "post", "area", "country", "dial", "colour", "color",
         "hex", "sort", "swift", "ifsc", "iban", "bar", "qr", "source", "error",
     )
+    private val LONGEST_DENIED_KEYWORD = OTP_KEYWORD_DENY.maxOf { it.length }
 
     // ASCII classes rather than `\w`: Android's regex counts Han as a word
     // character, and a code glued to its keyword ("验证码467321") then had no
@@ -245,6 +246,11 @@ object ClipEntities {
          * it is not for the main thread.
          */
         detects: List<CompiledClipDetect> = emptyList(),
+        /**
+         * Links ending in a word, such as `notion.so`, count as well while the
+         * user's setting has them on; see [ClipLinks.isBareHost].
+         */
+        wordEndings: Boolean = false,
     ): List<ClipEntity> {
         // Half-open [start, end) spans already spoken for by an earlier, more
         // certain kind.
@@ -286,7 +292,9 @@ object ClipEntities {
         for (match in BARE_URL.findAll(text)) {
             val host = match.groups[1]?.value ?: continue
             val url = trimUrlTail(ClipLinkChain.head(match.value))
-            if (!ClipLinks.isBareHost(host, url.length > host.length)) continue
+            // `todo.do(…)` is a call in code, not an address.
+            val called = text.getOrNull(match.range.last + 1) == '('
+            if (!ClipLinks.isBareHost(host, url.length > host.length, wordEndings && !called)) continue
             claim(ClipEntityKind.URL, url, match.range.first)
         }
         // Links written as the tail of the one before (#612), the way Combine
@@ -363,7 +371,7 @@ object ClipEntities {
             if (item.sensitive) continue
             val text = item.text.take(MAX_SCANNED_CHARS)
             val whole = text.trim()
-            for (entity in extract(text, item.id, phoneFormats, detects)) {
+            for (entity in extract(text, item.id, phoneFormats, detects, wordEndings = true)) {
                 if (entity.value == whole) continue
                 if (seen.add(sameKey(entity))) found += entity
             }
@@ -412,7 +420,7 @@ object ClipEntities {
             if (!item.kind.isTextual || item.sensitive) continue
             val text = item.text.take(MAX_SCANNED_CHARS)
             val whole = text.trim()
-            val found = extract(text, item.id, phoneFormats, detects)
+            val found = extract(text, item.id, phoneFormats, detects, wordEndings = true)
                 .filter { it.value != whole }
                 .distinctBy(::sameKey)
                 // By kind, then where in the clip, so a run of links lists in the order written (#612).
@@ -464,9 +472,18 @@ object ClipEntities {
      * to its own keyword matches.
      */
     internal fun isDeniedKeyword(text: String, start: Int): Boolean {
-        val before = text.take(start).trimEnd()
-        val word = before.takeLastWhile { it.isLetter() }
-        return word.isNotEmpty() && word.lowercase() in OTP_KEYWORD_DENY
+        // Read backwards from the keyword, and only as far as its answer
+        // needs: copying everything before each keyword of a long clip took
+        // time by the square of its length (#1588).
+        var end = minOf(start, text.length)
+        while (end > 0 && text[end - 1].isWhitespace()) end--
+        var from = end
+        while (from > 0 && text[from - 1].isLetter()) {
+            from--
+            // Lowercase letters are never fewer, so a longer word is not on the list.
+            if (end - from > LONGEST_DENIED_KEYWORD) return false
+        }
+        return from < end && text.substring(from, end).lowercase() in OTP_KEYWORD_DENY
     }
 
     /**

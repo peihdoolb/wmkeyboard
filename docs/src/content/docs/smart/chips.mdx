@@ -21,11 +21,34 @@ The gear takes the text it answered out of your message on its way into the tool
 
 Type an expression like `12*8` and the strip offers `96` as a tappable chip. It recognizes `+ - * / × ÷ − ^ % ( )`, `√`, `π`, and `e`, along with implicit multiplication (`2π`, `3(4+1)`). A plain division counts on its own, so `1/2` offers `0.5`. Tap the chip and the result replaces what you typed. Type `=` yourself and the answer is appended instead, leaving your sum in place, so `12*4=` becomes `12*4=48`. The chip's second part types it the other way: after `12*8` it reads `=96` and gives `12*8=96`, and after a typed `=` it leaves only the answer.
 
+To get each answer on a chip of its own, turn on [Two chips for a sum](#two-chips-for-a-sum).
+
 Permutations and combinations use the shorthand a calculator keypad uses: `5p3` offers `60` and `4c2` offers `6`. Both letters have to sit tight between two digits, so `page 5 c 2` stays a sentence.
 
 A few things deliberately don't trigger a chip. A bare number on its own isn't a sum, and `100%` on its own reads as "percent" rather than a sum to evaluate. Numbers inside a link or a path aren't sums either: the end of `nature.com/articles/d41586-026-03638-3` looks like a subtraction, but a word that starts with a web address, a domain, or letters before a `/` is left alone. A sum typed as its own word after a link still gets its chip. A `%` with arithmetic around it does count, and reads as it does in the [Calculator](/tools/utilities/#doing-the-math): `100+20%` offers `120`. Named functions and word-operators like `sin`, `sqrt`, `log`, or `mod` never show up as an inline chip either. Apart from `p` and `c`, the symbol scanner only looks for digits, operators, and the two symbols `π`/`e`. Letters that name units are the exception, covered in [Sums with units](#sums-with-units) below; anything else with letters works only by opening the Calculator tool itself.
 
+A plain sum with a comma in a number doesn't get a chip either, because the comma could separate thousands or mark a decimal. `1,000+5`, `1,5+2` and `1,000*2+3` show no sum chip, even with an `=` after them. Other marks count when they clearly split a number: the Arabic decimal and thousands marks (`٫` and `٬`), and an apostrophe, an underscore, a narrow space, or an Arabic or full-width comma before a group of three digits, as in `1'000+5`. An ordinary space only counts when the number has a group that starts with a zero, as in `1 000+5`. Otherwise, the digits after it could start a new sum, so `60 500+5` still offers `505` for `500+5`. Lists with a space after the comma (`3, 5+2`) and values in an open function (`max(3,5+2`) still get a chip. A sum of its own after one of these numbers does too: after `1,000+5 3+4`, the chip answers `3+4`. For a sum like this, type the numbers without separators. Numbat can still read commas between thousands in [sums with units](#sums-with-units), such as `1,500 m + 2 km`.
+
 Some arithmetic gets written as a sentence, though, and a second scanner catches three shapes of it: a share of an amount (`15% of 200`, `15% on 200`, `15% tip on 4500`), a discount (`20% off 1500`, `20% off of 1500`), and a bill split (`split 4500 between 3`, `split 4500 3 ways`, `4500 split 3 ways`; `among` and `by` work as well as `between`, and `people`, `persons` or `friends` as well as `ways`). Each one produces an ordinary calc chip, and the gear opens the Calculator on the equivalent sum.
+
+### Two chips for a sum
+
+<SettingsPath path="Typing / Smart chips / Two chips for a sum" />
+
+The usual chip shows the sum, `2+4 → 6`, with a smaller `=6` part beside it. Turn on **Two chips for a sum** (Advanced, off by default) and you get two chips that leave the sum out, followed by the button that opens the Calculator:
+
+- `=6` adds the answer after the sum, so `2+4` becomes `2+4=6`. It only adds text. A sum with spaces gets them around the `=` too: `2 + 4` becomes `2 + 4 = 6`, and a space you typed after the sum stays, so `2+4` and a space becomes `2+4 = 6`. If you already typed the `=`, the chip reads `6` and adds only that.
+- `→6` replaces the sum with the answer, along with any spaces after it and an `=` you typed.
+
+Where the strip reads from the right, as it does for Arabic, Hebrew and Urdu unless you turn that off, `=6` is on the right and the arrow becomes `←`. A screen reader says "Add =6" and "Replace with 6". A narrow strip leaves out the Calculator button. A long answer is shortened to two decimals with a `~` in front, then drawn smaller, then cut off, but a tap always types all of it.
+
+Both chips check the text before they type. If the sum in front of the cursor has changed, the cursor has moved to other text, something is selected, or the app won't let the keyboard read the box, nothing is typed and the chips go away. `=6` also types nothing when an `=` comes next, or when the text after the cursor would carry on the sum, as `5` would after `2+4`. Backspace and the app's undo work the same way as they do after the usual chip.
+
+Percentages inside a sum (`100+20%`) and [sums with units](#sums-with-units) get two chips too. These keep the usual one:
+
+- Sums in a number field, because the operators aren't in the field and there's nothing to add the answer to.
+- Sums written as a sentence, such as `15% of 200`, along with currencies, plain unit conversions and dates. None of these have the `=` part on the usual chip either.
+- A sum that's only the end of a longer one, such as the `5*2` in `x + 5*2`. The two chips leave the sum out, so you couldn't tell that only part of it was worked out. The same goes for a value inside a function's brackets, such as the `5+2` in `max(3,5+2`.
 
 ### Sums with units
 
@@ -162,18 +185,33 @@ The switch is **off** by default, because plenty of app names are everyday words
 
 <SettingsPath path="Typing / Smart chips / Lines from your notes" />
 
-Type the first few words of a line from one of your [notes](/tools/notes/) and the strip offers the whole line, with the words you typed on the left and the line on the right. Tap it and the line takes the place of those words, written the way the note has it. The strip then offers the line after it in the note, which a tap puts on a line of its own, and so on down the note, so a poem, a speech or a set of steps goes into a chat one line at a time. Typing a whole line yourself works too, and so does pressing Enter after one: the chip then offers the next line without a line break before it. Blank lines in the note are skipped, and so are lists' marks: each item of a list is a line of its own, and goes in without its `- `.
+Type the first few words of a line from one of your [notes](/tools/notes/) and the strip offers the whole line, with the words you typed on the left and the line on the right. It can be any line of the note, not only the first one. Tap it and the line takes the place of those words, written the way the note has it. The strip then offers the line after it in the note, which a tap puts on a line of its own, and so on down the note, so a poem, a speech or a set of steps goes into a chat one line at a time. Typing a whole line yourself works too, and so does pressing Enter after one: the chip then offers the next line without a line break before it. Blank lines in the note are skipped, and so are lists' marks: each item of a list is a line of its own, and goes in without its `- `.
 
-The words are matched without regard to case or spacing, and a list, task, quote or heading mark at the start of a note's line (`- `, `1. `, `- [ ] `, `> `, `# `) is left out of both the match and the line that goes in. The start you type has to be on a line of its own in the field, ten characters long and two words at least, so a short word in a chat never pulls a line out of a note. When several notes have a line that starts the same way, the first note in your list wins, so a pinned note comes first. The gear on the chip opens Notes; the words you typed stay.
+The words are matched without regard to case or spacing, and a list, task, quote or heading mark at the start of a note's line (`- `, `1. `, `- [ ] `, `> `, `# `) is left out of both the match and the line that goes in. The start you type has to be on a line of its own in the field, ten characters long and two words at least, so a short word in a chat never pulls a line out of a note. It needs both, and the space between two words counts as a character: `right_chevron` is one word and `wmk bugs` is eight characters, so neither brings up a line until you change that in [More line options](#more-line-options). When several notes have a line that starts the same way, the first note in your list wins, so a pinned note comes first. When two lines of one note do, the higher one wins. The chip shows up to 400 characters of a long line, and a tap types all of it. The gear on the chip opens Notes, or the clipboard for a clip's line; the words you typed stay.
 
-Two settings show under the switch while it is on:
+Three settings show under the switch while it is on. The third, **More line options**, is an advanced one and has [its own section](#more-line-options) below.
 
 - **Next line goes in** says where a tap puts the line after one already in the field: **On its own line** (the default), **On the same line**, with a space between the two, or **As in the note**. As in the note puts a space only between two parts of one line of the note, cut by your own marks, and starts a new line everywhere else. On the same line also offers the next line when other text comes before the last one in the field.
 - **Also end a line at** takes marks of your own, such as `.` and `;`, typed one after another with or without spaces. Each ends a line of the note as a line break does, but only with a space or the end of the line after it, so `wmkeyboard.pages` and `tl;dr` stay whole. The mark stays off the part it ends and goes in with the next part, so `The next line comes straight up` is followed by `; its gear opens Notes`. If you typed the mark already, it isn't typed twice. The last part of a note keeps its mark. These marks also say where the start you type begins, so it can come after a `;` and a space as well as at the start of a line. Empty by default, so only line breaks count.
 
-A short line, under ten characters or one word, never raises the chip by itself. When the lines before it in the note are in the field too, it does, so a short line in a poem doesn't stop the quote.
+Unless you change it, a short line, under ten characters or one word, never raises the chip by itself. When the lines before it in the note are in the field too, it does, so a short line in a poem doesn't stop the quote.
 
-Locked notes, archived notes and the trash are never read. The switch is **off** by default.
+Locked notes, archived notes and the trash are never read. A note you lock, archive or delete in the app stops being offered too: when the notes change, the keyboard offers no lines until it has read them again, which it does as you type. It checks once more when you tap. If it can't be sure the note still has that line, it types nothing and looks again. Your other notes are read in incognito mode and, once you've unlocked your phone after it starts, over the lock screen. No lines are offered in password fields. The switch is **off** by default.
+
+### More line options
+
+<SettingsPath path="Typing / Smart chips / More line options" />
+
+Each of these is off until you pick it, and you can pick several:
+
+- **Read clips too** adds the text clips in your [clipboard](/tools/clipboard/) that have two lines or more, counting the parts your own marks cut. Your notes' lines come first. Then come your pinned clips and the ones in clipboards you made, and after those the newest, up to 200 clips and 500,000 characters in all. Notes and clips share a limit of 60,000 lines.
+- **Pick the line** puts a list button on the chip when the note or clip has more than one line. It opens the lines in the chip's place, numbered, at the one the chip offers. Tap any of them to type it where the chip's line would have gone. If you remembered a line from the middle of a poem, press the first-line button, tap line 1, and the chip goes on from there. It also goes on from a line too short to count by itself, or one that comes up more than once, while the text in the field still ends with it.
+- **One word is enough** offers a line after a single word, such as `right_chevron`. It still has to be ten characters long.
+- **8 characters are enough** offers a line after eight characters instead of ten, so `wmk bugs` works. It still has to be two words, unless you also pick One word is enough; then one word of eight characters will do.
+
+The last two also let a shorter whole line bring up the next one. With **On the same line**, they count only where a line in the field starts, so a long word in the middle of a sentence doesn't bring up a line. A line that only came up because of them waits for the chips that answer something, such as sums, conversions, dates and the weather: if you type `tomorrow`, you get the date. It comes before lookups, hints, tool keywords and names.
+
+A clip marked as sensitive is never read, even if you pinned it. A clip past its time isn't either. No clips are read in incognito mode, in a field that asks for it, in a password field, before you first unlock your phone after it starts, or while it's locked. Clips that aren't marked as sensitive are read, including the ones you copied with **Keep the keyboard's copies private** on. When you tap a line from a clip, the keyboard checks that the clip is still in your history, still allowed and hasn't been changed, and otherwise types nothing. The chip also goes when you delete its clip with the keyboard, when the clip expires, and when you turn on incognito. The keyboard doesn't save which lines you use.
 
 ## Repeated text
 
@@ -238,6 +276,7 @@ Each detector has guards against the shapes of text that look like a trigger but
 
 - **Smart chips**: the master switch, default **on**. Turn it off and all thirteen chip families below go at once.
 - **Calculate as you type**: default **on**.
+- **Two chips for a sum**: default **off**. An advanced setting, only shown while Calculate as you type is on. See [Two chips for a sum](#two-chips-for-a-sum).
 - **Convert currencies**: default **on**.
 - **Convert units**: default **on**.
 - **Tool keywords**: default **on**.
@@ -254,6 +293,7 @@ Each detector has guards against the shapes of text that look like a trigger but
 - **Lines from your notes**: default **off**. See [Lines from your notes](#lines-from-your-notes).
 - **Next line goes in**: default **On its own line**. Only shown while Lines from your notes is on. On its own line, On the same line or As in the note.
 - **Also end a line at**: empty by default. Only shown while Lines from your notes is on.
+- **More line options**: none picked by default. An advanced setting, only shown while Lines from your notes is on. Read clips too, Pick the line, One word is enough and 8 characters are enough. See [More line options](#more-line-options).
 - **Message with**: default **Messages (SMS)**. Only shown while Call or text a contact is on. Messages (SMS), WhatsApp, Telegram, Signal or Ask every time.
 - **Repeated text**: default **on**. See [Repeated text](#repeated-text).
 - **Chip after this many repeats**: 2 to 6, default **3**. Shown while Repeated text is on; the same row lives on the Text repeat tool's page.
@@ -272,6 +312,7 @@ A few related settings live under each tool instead:
 ## Details & edge cases
 
 - A chip won't reconsider text it just inserted. After you tap one, the strip mutes until you edit the field again, so converting 150 USD to Taka doesn't immediately offer to convert the Taka amount right back.
+- Chips that put an answer in place of what you typed stop showing for it once you press Enter. That covers sums, conversions, long numbers, colour codes and dates. Chips that only open a tool still show, and so does the next line from your notes. A keyword chip still shows too, and takes out the line break along with the word. A suggested word from Vocabulary replaces only the word and keeps what comes after it, including the line break.
 - Smart chips step aside for secure fields, fields that ask for no suggestions, any open panel, and CJK-style conversion composing, since a chip would otherwise steal the space a pinyin reading needs for its own candidates. A reading that spells a tool's keyword still offers that tool, as a chip behind all the candidates with an arrow after its name, unless **Shortcuts while converting** is off.
 - **Chips on the far side**, under Typing › Automatic corrections, moves the chips that share the strip with the words to the end of the strip, where a right thumb reaches them: a one-time code, a copied clip, a keyword, and the chip that joins two words or fixes an earlier one. The words stay in their order beside them. A sum or a date fills the strip either way.
 - On a conversion layout, every chip comes back once the reading is committed, so `12*4` answers on Pinyin as it does on English. A wide chip (a sum, a date, a conversion) covers the next words until you carry on typing. Every tool's keywords include Chinese, Japanese and Korean words, but only for a language you have turned on: someone typing only English and Bangla sees and triggers the English ones alone, and turning on Japanese, say, adds that language's words to every tool. Words you typed into a tool's keyword list yourself stay as you wrote them. A Chinese or Japanese keyword counts at the end of a longer run of text, so 我的笔记 offers Notes.

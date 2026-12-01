@@ -80,7 +80,7 @@ The libraries come from two places:
 | The Chewing engine for Zhuyin | `libwmchewing.so` |
 | Firefox Translations (Bergamot), the on-device translation engine | `libwmbergamot.so` |
 | Chinese and Japanese handwriting without Google | `libwmzinnia.so` |
-| On-device AI with any GGUF model (llama.cpp) | `libwmllama.so`, `libwmllama_v82.so`, `libwmllama_i8mm.so` |
+| On-device AI with any GGUF model, and the larger next-word model (llama.cpp) | `libwmllama.so`, `libwmllama_v82.so`, `libwmllama_i8mm.so` |
 | llama.cpp on Adreno GPUs | `libwmllama_opencl.so` |
 | llama.cpp on Mali, Xclipse and PowerVR GPUs | `libwmllama_vulkan.so` |
 | The built-in document scanner | `libwmdocscan.so` |
@@ -121,7 +121,7 @@ Each screen that downloads something has an import row with two buttons, one abo
 | PaddleOCR's handwriting models for other scripts | The same row | The model and its character list, such as `ppocrv5-ink-latin.mnn` and `ppocrv5-ink-latin-keys.txt` |
 | Text recognition data | <SettingsPath path="Tools / Text scan (OCR) / Language data" />, below the languages | `<language>.traineddata`, or PaddleOCR's `ocr_det_fp16.tflite`, `ocr_rec_fp16.tflite` and `keys_v5.txt` for Chinese and Japanese. The F-Droid build has no `.traineddata` languages, and its PaddleOCR files are `ppocrv5-det.mnn`, `ppocrv5-rec.mnn` and `keys_v5.txt` |
 | Firefox Translations models | <SettingsPath path="Tools / Translate / Providers / On device (Firefox Translations)" />, below each list of directions | Each direction's model, lexical table and vocabulary files. Told by size and checksum, packed as published or unpacked |
-| GIF packs | <SettingsPath path="Tools / GIFs / Providers" />, on the Offline GIF packs screen | A CleverKeys GIF pack zip, a zip of your own `.gif` and `.webp` files, or the files themselves |
+| GIF packs | <SettingsPath path="Tools / GIFs / Providers" />, on the Offline GIF packs screen | A CleverKeys GIF pack zip, a zip of your own `.gif` and `.webp` files, the files themselves, or videos to [turn into GIFs](/emoji/gifs/#gifs-from-your-videos) |
 | Offline dictionaries for the Dictionary tool | <SettingsPath path="Tools / Dictionary / Dictionary sources" />, on each offline dictionary's screen | `wiktionary.wmdict.gz` or `oewn.wmdict.gz` |
 | Google's gesture library, which you bring yourself (not in the Google Play version) | <SettingsPath path="Typing / Gestures / Gesture library" /> | `libjni_latinime.so` or `libjni_latinimegoogle.so`, only the [pinned builds](/typing/glide-typing/#googles-gesture-library), told by name or by checksum |
 | Feature libraries (offline build) | <SettingsPath path="Privacy / Downloads / Feature libraries" />, and the banner of each feature that needs one | `<sha256>-<library>.so` from the data repository's `natives` release, or a vendor's `.aar` |
@@ -134,6 +134,10 @@ The Storage row takes every kind of file, so it is the one to use for a folder o
 A handwriting model is made of two or three files, which Google publishes for ML Kit to fetch: a small recogniser spec, the recogniser itself (shared by every language in one script) and, for most languages, a word list. **Get the files** lists them per language. Leave them as `.zip` files, loose or zipped together; the import checks each against the SHA-1 checksum ML Kit ships with. Once every file a language needs is in, its model installs the way a download would, through ML Kit itself, and the import answers ML Kit's requests for those files from the phone. Files that arrive before the rest of their set are kept until it is complete. The import needs no network and no internet permission. On the offline build the recogniser also needs its feature library, `libdigitalink.so`, read out of ML Kit's `digital-ink-recognition` `.aar`. Files imported before it are kept, the report says the library is what's missing, and the model installs as soon as the library is imported.
 
 Files are recognised by name, which is the name they are published under. Renaming one (a browser adding `(1)` to a second download, for instance) makes it unrecognisable, and the report says so rather than guessing. The exception is a `.so` library, Google's gesture library or a feature library, which is also told by its checksum.
+
+### Larger next-word models
+
+A [larger next-word model](/smart/suggestions/#a-larger-next-word-model) is one `.gguf` file: `SmolLM2-135M-Q4_K_M.gguf`, `gpt2.Q4_K_M.gguf` or `SmolLM2-360M.Q4_K_M.gguf`. Import it from <SettingsPath path="About / Storage / Import downloaded files" />. Keep its name. A file with both the same name and size as one of these models is installed only if its SHA-256 matches too, because other people publish files with the same names. With any other size, it is treated as an on-device AI model instead. The model also needs the llama.cpp library in the table above, unless the build includes it. Turn on **Larger next-word model** and pick the same model under **Next-word model** to use it.
 
 ## Language packs
 
@@ -163,7 +167,7 @@ The links go to WM Keyboard's copy of Mozilla's files, the `translations` releas
 
 ## GIF packs
 
-The GIF panel can show packs of GIFs kept on the phone, with no key and no connection. It reads [CleverKeys' offline GIF packs](https://github.com/tribixbite/CleverKeys/releases/tag/CleverKeys-GIF): download one in the browser and import it under <SettingsPath path="Tools / GIFs / Offline GIF packs" />. A zip of your own GIF files imports there too, and so do the files themselves (see [Your own GIFs](/emoji/gifs/#your-own-gifs)). Once a pack is installed, the GIF panel gains an **Offline** chip beside any online source, with its own grid, search and category chips. See [GIFs](/emoji/gifs/#offline-gif-packs).
+The GIF panel can show packs of GIFs kept on the phone, with no key and no connection. It reads [CleverKeys' offline GIF packs](https://github.com/tribixbite/CleverKeys/releases/tag/CleverKeys-GIF): download one in the browser and import it under <SettingsPath path="Tools / GIFs / Offline GIF packs" />. A zip of your own GIF files imports there too, and so do the files themselves (see [Your own GIFs](/emoji/gifs/#your-own-gifs)). A video you import or share is [turned into a GIF](/emoji/gifs/#gifs-from-your-videos) on the phone, with no connection and nothing to download. Once a pack is installed, the GIF panel gains an **Offline** chip beside any online source, with its own grid, search and category chips. See [GIFs](/emoji/gifs/#offline-gif-packs). On a build that can go online, you can also [save GIFs from Wikimedia Commons](/emoji/gifs/#saving-gifs-from-the-panel) in the GIF panel, one at a time, to use without a connection later. The offline build can't get new ones that way.
 
 Only the **Discord community** packs carry animated GIFs. The **thumbnail** packs hold 80-pixel stills, previews with nothing behind them to send, so the import refuses them and says why.
 

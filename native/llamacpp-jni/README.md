@@ -168,10 +168,11 @@ Handles are native pointers as `Long`; 0 means failure.
   expects after a text, one per line, best first (`word_search.h`). It has a
   context of its own, always on the CPU, and takes vocabularies that spell a
   leading space as U+0120 (GPT-2, SmolLM2), words in a to z only; 0 from open
-  for any other. Close it before its model. **The libraries committed at
-  b11951 were built before these three calls.** `NextWordModel` treats such a
-  library as having no word search, and `NextWordModel.offered` stays false
-  until all the builds are redone.
+  for any other. Close it before its model. The libraries committed since
+  2026-11-30 have these three calls. Older ones do not, and `NextWordModel`
+  treats such a library as having no word search. The setting is in every build with on-device AI
+  (`NextWordModel.offered`), off by default. It had not run in the keyboard
+  when it was first shown.
 - `nativeTokenize`, `nativeTokenPiece`, `nativeContextSize`,
   `nativeTokensUsed`, `nativeLastReused`, `nativeSystemInfo`.
 
@@ -201,9 +202,42 @@ is the test program's PSS at the end of a separate 60-word run:
 
 The phone fell asleep during the run with a word every 1.5 seconds. GPT-2's
 first 174 seconds (96 timed words, the phone awake at every check) gave a
-median of 88 ms, 95% within 103 ms, through the first test program. There
-is no such run for the other two, and none of SmolLM2-360M without battery
-saver or on a faster phone.
+median of 88 ms, 95% within 103 ms, through the first test program.
+
+Later that day, a word every 1.5 seconds with battery saver off, charging at
+9 to 10%, 36 to 37 °C, through the first test program. The phone was awake at
+every check, and the first five words of each run are not counted:
+
+| Model | Words | Median | 95% of words within | Slowest | Over 250 ms |
+|---|---|---|---|---|---|
+| SmolLM2-360M | 105 | 141 ms | 182 ms | 214 ms | none |
+| SmolLM2-135M | 55 | 67 ms | 77 ms | 96 ms | none |
+
+Battery saver and the pace both changed between the two tests, so they do
+not show which one made the 360M slower. Not run: the 360M at this pace with
+battery saver on, GPT-2 at this pace with it off, and any other phone.
+
+### The rebuilt libraries, 2026-11-30
+
+The seven `libwmllama*.so` files were rebuilt at b11951 for the word search:
+six on a Mac with NDK r29, the Hexagon one by `llama-hexagon.yml`. Each went
+from 23 exported functions to 26, with the same SONAME and needed libraries
+and 16 KB segment alignment. `libwmllama_v82.so` ran on the CPH2481 through
+its JNI functions (`app_process`, no app install): it opened all three
+models and answered all 304 test words. The other six have not run on a
+phone. Chat and zenz have not been run on any of the seven.
+
+The Hexagon skels (`libggml-htp-v*.so`) were left as they were. The rebuilt
+ones differ only in the name of the build's temporary folder, which is in
+their `__FILE__` strings, and in 4 bytes of a block at the end that is not
+loaded (it looks like a checksum, which is not proven).
+
+On those 304 words the v82 library and llama.cpp's own Android build gave the
+same first word 271 times with SmolLM2-135M, 267 with SmolLM2-360M and 170
+with GPT-2. Against the full-precision model, GPT-2's first word matched 173
+times with this library and 178 with llama.cpp's own build (SmolLM2-135M:
+227 and 228). So GPT-2 at Q4_K_M strays further from its full-precision
+self in both builds. The cause is not proven.
 
 ## Checking it on a desktop
 
@@ -231,8 +265,9 @@ UTF-8 streaming; `<|im_start|>system` inside a user message stayed 17 text
 tokens; an abort from another thread ended the answer within one token; and
 scoring put "tomorow" 11 nats below "tomorrow" under Qwen.
 
-Library sizes (stripped), b11951 with NDK r29: arm64 7.3 MB each, the
-OpenCL build 10.5 MB, armeabi-v7a 5.1 MB. With libmtmd on b11753 and NDK r27
+Library sizes (stripped), b11951 with NDK r29, rebuilt 2026-11-30: arm64
+7.4 MB each, the OpenCL build 10.7 MB, Vulkan 42.0 MB, armeabi-v7a 5.1 MB
+(the Hexagon build, from Qualcomm's container, 7.7 MB). With libmtmd on b11753 and NDK r27
 (2026-10-21) they were 7.15, 10.1 and 4.9 MB. libmtmd
 added about 0.8 MB to each; the OpenCL backend and its kernels (embedded as
 OpenCL C source, compiled by the phone's driver on first use) about 3 MB.

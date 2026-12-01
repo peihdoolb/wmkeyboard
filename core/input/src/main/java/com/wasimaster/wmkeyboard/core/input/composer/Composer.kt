@@ -79,6 +79,17 @@ interface Composer {
         if (buffer.isEmpty()) buffer else buffer.dropLast(1)
 
     /**
+     * [backspaceBuffer] with the caret inside the reading ([editsReadingInPlace]):
+     * what is left of [buffer] and where its caret goes. The default takes
+     * from the keys before [caret] on their own, which is right wherever what
+     * goes never reaches past it.
+     */
+    fun backspaceReading(buffer: String, caret: Int): Pair<String, Int> {
+        val head = backspaceBuffer(buffer.substring(0, caret))
+        return head + buffer.substring(caret) to head.length
+    }
+
+    /**
      * The language whose dictionary a phonetic transliterator is ranked against
      * (`"bn"` for Avro), by `LanguageDef.id`: its commit and suggestions route
      * through that language's phonetic index and spelling map rather than
@@ -191,6 +202,18 @@ interface Composer {
      * become క్షి. Everywhere else such a key is text, typed as it is.
      */
     fun buffersText(text: String, composing: CharSequence): Boolean = false
+
+    /**
+     * What a press typing [text] adds to the buffer. [letters] are all the
+     * letters its key stands for when it stands for several, and null for a
+     * letter from anywhere else. The default is [text]: a composer overrides
+     * this when its buffer has to keep which key was pressed, because the
+     * letter alone would lose the others it could be.
+     *
+     * What comes back is only ever added to the buffer. Nothing else may read
+     * it as text.
+     */
+    fun bufferKey(text: String, letters: String?): String = text
 
     /**
      * Whether [word] is shaped like a word of this composer's script, and so
@@ -474,6 +497,16 @@ interface Composer {
     fun composeBuffer(buffer: String): String = buffer
 
     /**
+     * Lets [composeBuffer] show [buffer] the way [candidates] has read it, and
+     * says whether that changes what it shows. Only for a composer whose
+     * letters depend on that reading and take too long to wait for on a key
+     * press: the keyboard shows a quick guess first, and asks this on the main
+     * thread when the candidates are in. [composeBuffer] never changes its
+     * answer by itself, because the keyboard tells its own text apart by it.
+     */
+    fun settlePreview(buffer: String): Boolean = false
+
+    /**
      * Where a caret at [index] in [buffer] sits in [composeBuffer]'s text: the
      * keyboard keeps the field's caret there while a reading is being edited
      * in the middle (#960). The default renders the keys before the caret on
@@ -583,6 +616,7 @@ fun composerFor(script: ScriptDef, type: ComposerType, langId: String? = null): 
     ComposerType.PINYIN -> PinyinComposer
     ComposerType.STROKE -> StrokeComposer
     ComposerType.T9_PINYIN -> T9PinyinComposer
+    ComposerType.COMPACT_PINYIN -> CompactPinyinComposer
     ComposerType.ZHUYIN -> ZhuyinComposer
     ComposerType.T9_ZHUYIN -> T9ZhuyinComposer
     ComposerType.CANGJIE -> CangjieComposer

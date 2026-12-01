@@ -37,6 +37,7 @@ import com.wasimaster.wmkeyboard.core.clipboard.ClipDetects
 import com.wasimaster.wmkeyboard.core.clipboard.ClipEntities
 import com.wasimaster.wmkeyboard.core.clipboard.ClipEntityKind
 import com.wasimaster.wmkeyboard.core.clipboard.ClipPatternGuard
+import com.wasimaster.wmkeyboard.core.clipboard.CopyTidy
 import com.wasimaster.wmkeyboard.core.selection.LinkCleaning
 import com.wasimaster.wmkeyboard.core.selection.LinkRewrite
 import com.wasimaster.wmkeyboard.core.selection.SelectionMacros
@@ -986,7 +987,7 @@ private fun wordsTheListsHold(
     // What the keyboard would write once the copy is gone: as listSpelling
     // reads it, the downloaded list's capital, then the bundled one's.
     fun writtenAs(langId: String, key: String): String =
-        if (!listCapitals || !shipped(langId)) {
+        if (!listCapitals || !shipped(langId) || DictionaryCapitals.writtenLowerCase(langId, key)) {
             key
         } else {
             capitalsOf(langId).firstNotNullOfOrNull {
@@ -2067,6 +2068,7 @@ internal fun CopyRuleSettings(repository: SettingsRepository, settings: LiveSett
     var reordering by remember { mutableStateOf(false) }
     val save: (List<ClipCopyRule>) -> Unit = { next -> scope.launch { repository.setClipboardCopyRules(next) } }
     val plainLetters = settings.watch { it.clipboard.plainLetters }
+    val copyTidy = settings.watch { it.clipboard.copyTidy }
     val cleanLinks = settings.watch { it.clipboard.cleanCopiedLinks }
     val extraTrackers = settings.watch { it.clipboard.extraTrackers }
     var editingTrackers by remember { mutableStateOf(false) }
@@ -2090,6 +2092,26 @@ internal fun CopyRuleSettings(repository: SettingsRepository, settings: LiveSett
                 info = stringResource(R.string.clipboard_plain_letters_info),
                 default = SettingsDefaults.clipboard.plainLetters,
             ) { scope.launch { repository.setClipboardPlainLetters(it) } }
+        }
+        item(visible = plainLetters, level = SettingLevel.ADVANCED) {
+            ToggleSetting(
+                R.string.clipboard_old_italic_title,
+                stringResource(R.string.clipboard_old_italic_subtitle),
+                CopyTidy.OLD_ITALIC in copyTidy,
+                info = stringResource(R.string.clipboard_old_italic_info),
+                default = CopyTidy.OLD_ITALIC in SettingsDefaults.clipboard.copyTidy,
+            ) { on -> scope.launch { repository.setClipboardCopyTidy(CopyTidy.OLD_ITALIC, on) } }
+        }
+        // The history never keeps the spaces around a copy; this takes them
+        // off the system clipboard as well (#1647).
+        item(level = SettingLevel.ADVANCED) {
+            ToggleSetting(
+                R.string.clipboard_trim_copies_title,
+                stringResource(R.string.clipboard_trim_copies_subtitle),
+                CopyTidy.TRIM_ENDS in copyTidy,
+                info = stringResource(R.string.clipboard_trim_copies_info),
+                default = CopyTidy.TRIM_ENDS in SettingsDefaults.clipboard.copyTidy,
+            ) { on -> scope.launch { repository.setClipboardCopyTidy(CopyTidy.TRIM_ENDS, on) } }
         }
         // Links lose their trackers on the way in (#665), with the same list
         // the selection bar's Remove trackers uses, the user's own names too.
@@ -2344,7 +2366,7 @@ internal fun ClipDetectSettings(repository: SettingsRepository, settings: LiveSe
             null
         } else {
             withContext(Dispatchers.Default) {
-                ClipEntities.extract(sample, detects = ClipDetects.compileAll(detects))
+                ClipEntities.extract(sample, detects = ClipDetects.compileAll(detects), wordEndings = true)
                     .filter { it.kind == ClipEntityKind.CUSTOM }
                     .map { "${it.label.orEmpty()}: ${it.value}" }
             }
@@ -3077,6 +3099,10 @@ private val LinkRewriteRows = listOf(
     LinkRewriteRow(
         LinkRewrite.READABLE, R.string.clipboard_link_readable_title, R.string.clipboard_link_readable_subtitle,
         R.string.clipboard_link_readable_info,
+    ),
+    LinkRewriteRow(
+        LinkRewrite.FRAGMENT_TRACKERS, R.string.clipboard_link_fragment_title, R.string.clipboard_link_fragment_subtitle,
+        R.string.clipboard_link_fragment_info, SettingLevel.ADVANCED,
     ),
     LinkRewriteRow(
         LinkRewrite.KNOWN_PAGES, R.string.clipboard_link_known_pages_title, R.string.clipboard_link_known_pages_subtitle,

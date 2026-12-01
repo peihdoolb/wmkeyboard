@@ -23,6 +23,8 @@ They include the words your letters could be with more marks on them, so `ban` o
 
 The downloaded list counts written, mostly northern Vietnamese. The keyboard adds about a hundred everyday central and southern words to it, such as mô, tê, rứa, nác, chừ, nầy, mầy, tui and hông, so they're suggested and aren't treated as unknown.
 
+A word that isn't in any list is learned only if Vietnamese could spell it. Since 0.6.8 that covers how the parts go together as well as the parts themselves. A rhyme has to end the way Vietnamese ends it, so `ônh` and `cùnh` aren't learned. `gh` and `ngh` have to come before i, e or ê, and `g` and `ng` before the other vowels, so `ngiêng` and `ghà` aren't either. `gì`, `gìn` and `lô gích` still count, and so do southern words such as `chưn` and loans such as `xoong`, `týp` and `gen`. None of this changes what your keys type.
+
 ## Telex
 
 The word you're typing shows up already composed, marks and all, and the space commits it.
@@ -42,6 +44,16 @@ The word you're typing shows up already composed, marks and all, and the space c
 The tone key can go anywhere after the vowels, and it doesn't have to be last. `tieengs` and `tieesng` both give tiếng, because the keyboard puts the tone on the right vowel by the usual rule rather than on the letter you typed it after. So `hoafng` is hoàng, and `thuowr` is thuở, since a vowel with a mark of its own takes the tone.
 
 A mark key doesn't have to come straight after its letter either. `dod` is đo, `tono` is tôn, and `nuocsw` is nước: the key looks back for the letter it names, as long as the word it makes could still be Vietnamese. `hello` has no such letter and stays as it is. If the word goes on to a second syllable, the letter comes back: `Mana` shows Mân, and by the end `Manager` is Manager and `banana` is banana. A word with a tone on it, or with a capital that starts a second word (`TayaNinh`), keeps its mark.
+
+### Old and new style tones
+
+Vietnamese has two ways to write the tone of a word that ends in oa, oe or uy. The new style puts it on the last vowel, as in hoà, khoẻ and thuý, and that's what the keyboard writes. Since 0.6.8 you can have the old style, hòa, khỏe and thúy, instead:
+
+<SettingsPath path="Languages & layouts / Tiếng Việt · Vietnamese / Tone marks / Old-style tone marks" />
+
+It applies to Telex and VNI and to the suggestions. Only those three endings differ: hoàn, ngoài and quý are the same in both, and the tone moves when the ending changes. In the old style, `hoaf` is hòa, and one more `n` makes it hoàn.
+
+You don't need a word list in your own style. hoà and hòa count as one word, whichever way the list or your personal dictionary has it, and only the one you write is suggested. A word that's already in your text keeps its style when you [go back into it](#going-back-into-a-word). Contact names stay as you saved them.
 
 ### Taking a mark back
 
@@ -107,12 +119,55 @@ Backspace takes off the last letter you can see, not the last key you pressed. `
 
 ## Going back into a word
 
-Put the cursor at the end of a Vietnamese word you already typed and you can carry on typing it. A tone key typed there marks that word rather than being added as a letter, so coming back to the end of `chao` and typing `f` gives chào. This needs a word list on the device (the same condition as for any other language), and it only kicks in for a word the keys could have typed. A word with marks Telex or VNI can't produce is left alone.
+Put the cursor at the end of a Vietnamese word you already typed and you can carry on typing it. A tone key typed there marks that word rather than being added as a letter, so coming back to the end of `chao` and typing `f` gives chào. This needs a word list on the device (the same condition as for any other language), and it only kicks in for a word the keys could have typed. A word with marks Telex or VNI can't produce is left alone. That includes a tone on the wrong vowel, such as hòan, but not the [other tone style](#old-and-new-style-tones).
+
+Since 0.6.8, a word you go back to and leave as it is counts as untouched, like in any other language. Space there adds a space for a new word instead of moving past the one that's already there. If **Shift changes the case of the word before the cursor** is on (it's on the Typing screen), Shift changes the word's capitals.
+
+## Gliding
+
+Since 0.6.8 you can [glide](/typing/glide-typing/) on Telex and VNI. Swipe over the word's plain letters and leave out the keys for its marks: `viet` for việt, `duong` for đường. It needs glide typing turned on and the Vietnamese word list installed.
+
+The word goes in as finished text, not as keys, so the next key or space doesn't change it. A tone key pressed right after a swipe starts a new word. To change a tone, pick another word on the strip, or put the cursor at the end of the word and [type the tone](#going-back-into-a-word).
+
+One swipe can be several words. `viet` is việt and viết, and `do` could be do, đó, đô or đỏ. The keyboard goes by how common each word is and by the words before it, so download the word pairs along with the list. The strip shows the word it typed, then two more with the same letters, then the best word with different letters. If there are more words with the same letters, they come after that. A tap on any of them replaces the word, and so it does when you put the cursor back at the end of the word later. [Ask when a glide is unclear](/typing/glide-typing/#when-a-swipe-is-a-genuine-toss-up) uses the same order, and so does gliding on the plain **Tiếng Việt** layout.
+
+This was tested with simulated swipes of 1,500 words from the app's own Vietnamese text, drawn with ordinary wobble and read with the full word list. With the words before them and the word pairs, the right word was typed 75 times in 100 and was one of the first three 91 times. Without them, it was 58 and 82. Those swipes came from a program, so your own results will differ, but you can expect to tap the strip more often than in English.
+
+Picking one word over another makes it a little likelier next time, but it doesn't settle every sentence: after you've picked viết over việt a few times, việt can still win when the words before it fit. The [shape of your swipe](/typing/glide-typing/#what-a-swipe-teaches) counts for every word with the same letters, not only the one you kept. If you [pick a letter partway through a swipe](/typing/glide-typing/#letters-from-a-keys-flicks), ê also matches ê with a tone on it, so it still gives việt.
+
+On Telex and VNI each swipe is a word of its own, even with [Two-thumb typing](/typing/glide-typing/#typing-with-both-thumbs) or [Swipe finishes typed letters](/typing/glide-typing/#finishing-typed-letters-with-a-swipe) on. Letters you typed before the swipe are finished as the word they spell. If you chose [Google's gesture library](/typing/glide-typing/#googles-gesture-library), the built-in decoder still reads your swipes here.
+
+## Fixing a slip
+
+Since 0.6.8, autocorrect puts right a Vietnamese word that can't be spelled the way you typed it. It works in Telex and VNI and needs only autocorrect and the Vietnamese word list. There's nothing else to turn on.
+
+A slip is a word with at least one mark on it that isn't a Vietnamese syllable, though every part of it is one Vietnamese uses. The keyboard goes back to the keys you pressed and tries each one as a key next to it on your layout, as an extra key, and swapped with its neighbour. It also tries adding a missed letter, spelling `g`, `gh`, `ng` and `ngh` the way the vowel needs, and a tone the ending can take. Only real syllables that are in your word list or that you've taught the keyboard count.
+
+| You type | It shows | Space gives |
+|---|---|---|
+| `oonh` | ônh | ông |
+| `cufnh` | cùnh | cùng |
+| `ngieeng` | ngiêng | nghiêng |
+| `gees` | gế | ghế |
+| `lafc` | làc | là |
+| `dduongf` | đuòng | đường |
+
+The likeliest word has to lead by the margin in [Autocorrect confidence](/smart/autocorrect/), counting how common each word is, how small the mistake is, where your taps landed and the words before. When two are close, the best one is offered on the strip at most. Everything else about autocorrect still applies, including one backspace to undo it, your own words, contacts, **Never suggest** and the fixes you've taught it.
+
+These are left as you typed them:
+
+- Words with no marks. Those belong to [the setting below](#filling-in-what-you-left-out).
+- Real syllables, even ones the list has never seen.
+- Chat spellings such as `fải` and `khôg`, and abbreviations such as đc, đt and đkm.
+- Words with đ and no other mark, such as `đuong`, because some people write only that one.
+- Keys that spell a listed word in another language you type. English `dies` comes out of Telex as díe, so a Vietnamese word is only offered for it.
+
+Telex can still garble an English word into something that looks like a slip, and the fix will be a Vietnamese word. Only a few of the commonest English words come out that way, such as next (nẽt) and gift (gìt). A backspace undoes it, and [Only toning real syllables](#only-toning-real-syllables) prevents most of them.
 
 ## Filling in what you left out
 
 <SettingsPath path="Languages & layouts / Tiếng Việt · Vietnamese / Tone marks / Fill in left-out marks" />
 
-Off by default, because lots of people type Vietnamese without marks on purpose. Turn it on, with autocorrect on and the Vietnamese word list downloaded, and a word typed without its marks gets them back when the list has only one way to read it. `tieng` becomes tiếng, `khong` becomes không, `duong` becomes đường, and `ngieeng` becomes nghiêng. One backspace takes the correction back and leaves the word as you typed it.
+Off by default, because lots of people type Vietnamese without marks on purpose. Turn it on, with autocorrect on and the Vietnamese word list downloaded, and a word typed without its marks gets them back when the list has only one way to read it. `tieng` becomes tiếng, `khong` becomes không, and `duong` becomes đường. One backspace takes the correction back and leaves the word as you typed it.
 
 Two things it never does. A word the list already knows is never changed, so a real word with the wrong tone stays as typed. And a spelling with several readings is left alone: `toan` could be toàn, toán or toản, so the keyboard doesn't pick one.

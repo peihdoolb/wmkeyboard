@@ -418,6 +418,7 @@ private fun SearchStrings.typingCorrectionsRows(): List<SettingsSearchEntry> {
         row(R.string.typing_autocorrect_title, R.string.typing_autocorrect_subtitle, weight = EntryWeight.PRIMARY),
         row(R.string.typing_autocorrect_confidence_title, R.string.typing_autocorrect_confidence_subtitle),
         row(R.string.typing_space_takes_top_title, R.string.typing_space_takes_top_subtitle),
+        row(R.string.typing_spacebar_preview_title, R.string.typing_spacebar_preview_subtitle),
         row(R.string.typing_autocorrect_adaptive_title, R.string.typing_autocorrect_adaptive_subtitle),
         row(R.string.typing_timing_signal_title, R.string.typing_timing_signal_subtitle),
         row(R.string.typing_register_priors_title, R.string.typing_register_priors_subtitle),
@@ -453,6 +454,8 @@ private fun SearchStrings.typingCorrectionsRows(): List<SettingsSearchEntry> {
         row(R.string.typing_shortcuts_converting_title, R.string.typing_shortcuts_converting_subtitle),
         row(R.string.typing_chips_at_end_title, R.string.typing_chips_at_end_subtitle),
         row(R.string.typing_phrase_completion_title, R.string.typing_phrase_completion_subtitle),
+        row(R.string.typing_large_next_words_title, R.string.typing_large_next_words_subtitle),
+        row(R.string.typing_large_next_words_choice_title),
         row(R.string.typing_autocorrect_splits_title, R.string.typing_autocorrect_splits_subtitle),
         row(R.string.typing_strip_splits_title, R.string.typing_strip_splits_subtitle),
         row(
@@ -497,6 +500,7 @@ private fun SearchStrings.typingWritingRows(): List<SettingsSearchEntry> {
             R.string.typing_language_punctuation_spacing_title,
             R.string.typing_language_punctuation_spacing_subtitle,
         ),
+        row(R.string.typing_space_mixed_scripts_title, R.string.typing_space_mixed_scripts_subtitle),
         row(R.string.typing_smart_punctuation_title, R.string.typing_smart_punctuation_subtitle),
         row(R.string.typing_smart_punctuation_size_title, R.string.typing_smart_punctuation_size_subtitle),
         row(R.string.typing_smart_punctuation_comma_title, R.string.typing_smart_punctuation_comma_subtitle),
@@ -562,6 +566,7 @@ private fun SearchStrings.typingSuggestionsRows(): List<SettingsSearchEntry> {
         row(R.string.typing_smart_replies_title, R.string.typing_smart_replies_subtitle),
         row(R.string.typing_group_autopilot_title, R.string.typing_group_autopilot_subtitle),
         row(R.string.typing_skip_typed_word_title, R.string.typing_skip_typed_word_subtitle),
+        row(R.string.typing_compound_parts_title, R.string.typing_compound_parts_subtitle),
         row(R.string.typing_typed_word_first_title, R.string.typing_typed_word_first_subtitle),
         row(R.string.typing_rank_marks_title, R.string.typing_rank_marks_subtitle),
         row(R.string.typing_recent_word_bar_title, R.string.typing_recent_word_bar_subtitle),
@@ -604,6 +609,8 @@ private fun SearchStrings.clipRulesRows(): List<SettingsSearchEntry> {
     return listOf(
         row(R.string.clipboard_copy_rules_system_title, R.string.clipboard_copy_rules_system_subtitle),
         row(R.string.clipboard_plain_letters_title, R.string.clipboard_plain_letters_subtitle),
+        row(R.string.clipboard_old_italic_title, R.string.clipboard_old_italic_subtitle),
+        row(R.string.clipboard_trim_copies_title, R.string.clipboard_trim_copies_subtitle, R.string.search_kw_trim_copies),
         row(R.string.clipboard_clean_links_title, R.string.clipboard_clean_links_subtitle, R.string.search_kw_clean_links),
         row(R.string.clipboard_extra_trackers_title, keywords = R.string.search_kw_clean_links),
         row(R.string.clipboard_link_youtube_short_title, R.string.clipboard_link_youtube_short_subtitle, R.string.search_kw_link_rewrites),
@@ -612,6 +619,7 @@ private fun SearchStrings.clipRulesRows(): List<SettingsSearchEntry> {
         row(R.string.clipboard_link_twitter_title, R.string.clipboard_link_twitter_subtitle, R.string.search_kw_link_rewrites),
         row(R.string.clipboard_link_bluesky_title, R.string.clipboard_link_bluesky_subtitle, R.string.search_kw_link_rewrites),
         row(R.string.clipboard_link_readable_title, R.string.clipboard_link_readable_subtitle, R.string.search_kw_link_rewrites),
+        row(R.string.clipboard_link_fragment_title, R.string.clipboard_link_fragment_subtitle, R.string.search_kw_link_fragment),
         row(R.string.clipboard_link_known_pages_title, R.string.clipboard_link_known_pages_subtitle, R.string.search_kw_clean_links),
         row(R.string.clipboard_link_strict_title, R.string.clipboard_link_strict_subtitle, R.string.search_kw_clean_links),
     )
@@ -667,6 +675,7 @@ private fun SearchStrings.typingChipsRows(): List<SettingsSearchEntry> {
     return listOf(
         row(R.string.typing_smart_chips_title, R.string.typing_smart_chips_subtitle, weight = EntryWeight.PRIMARY),
         row(R.string.typing_smart_calc_title, R.string.typing_smart_calc_subtitle),
+        row(R.string.typing_smart_two_for_sums_title, R.string.typing_smart_two_for_sums_subtitle),
         row(R.string.typing_smart_currency_title),
         row(R.string.typing_smart_units_title, R.string.typing_smart_units_subtitle),
         row(R.string.typing_smart_tool_keywords_title, R.string.typing_smart_tool_keywords_subtitle),
@@ -683,6 +692,7 @@ private fun SearchStrings.typingChipsRows(): List<SettingsSearchEntry> {
         row(R.string.typing_smart_note_lines_title, R.string.typing_smart_note_lines_subtitle),
         row(R.string.typing_smart_note_line_join_title, R.string.typing_smart_note_line_join_subtitle),
         row(R.string.typing_smart_note_line_marks_title, R.string.typing_smart_note_line_marks_hint),
+        row(R.string.typing_smart_note_line_extras_title, R.string.typing_smart_note_line_extras_subtitle),
         row(R.string.typing_smart_contact_message_title, R.string.typing_smart_contact_message_subtitle),
         row(R.string.typing_smart_repeats_title, R.string.typing_smart_repeats_subtitle),
         row(R.string.typing_smart_repeat_after_title, R.string.typing_smart_repeat_after_subtitle),
@@ -760,8 +770,10 @@ private fun SearchStrings.typingGlideRows(): List<SettingsSearchEntry> {
         row(R.string.typing_glide_picker_dwell_title, R.string.typing_glide_picker_dwell_subtitle),
         row(R.string.typing_glide_picker_hold_title, R.string.typing_glide_picker_hold_subtitle),
         row(R.string.typing_glide_picker_choices_title, R.string.typing_glide_picker_choices_subtitle),
+        row(R.string.typing_glide_picker_carry_title, R.string.typing_glide_picker_carry_subtitle),
         row(R.string.typing_glide_pause_letters_title, R.string.typing_glide_pause_letters_subtitle),
         row(R.string.typing_glide_pause_letter_source_title, R.string.typing_glide_pause_letter_source_subtitle),
+        row(R.string.typing_glide_hold_first_letter_title, R.string.typing_glide_hold_first_letter_subtitle),
         row(R.string.typing_glide_swipe_style_title, R.string.typing_glide_swipe_style_subtitle),
         row(R.string.typing_glide_swipe_style_forget),
         row(R.string.typing_glide_checkup_title, R.string.typing_glide_checkup_subtitle),
@@ -795,6 +807,7 @@ private fun SearchStrings.typingGlideRows(): List<SettingsSearchEntry> {
         row(R.string.typing_glide_shapes_per_word_title, R.string.typing_glide_shapes_per_word_subtitle),
         // The trail and the preview.
         row(R.string.typing_trail_style_title, R.string.typing_trail_style_subtitle),
+        row(R.string.typing_trail_color_title, R.string.typing_trail_color_subtitle),
         row(R.string.typing_trail_width_title, R.string.typing_trail_width_subtitle),
         row(R.string.typing_trail_length_title, R.string.typing_trail_length_subtitle),
         row(R.string.typing_trail_opacity_title),
@@ -887,6 +900,7 @@ private fun SearchStrings.typingFlicksRows(): List<SettingsSearchEntry> {
         row(R.string.typing_flick_onto_letter_title, R.string.typing_flick_onto_letter_subtitle),
         row(R.string.typing_possessive_swipe_title, R.string.typing_possessive_swipe_subtitle),
         row(R.string.typing_edge_swipe_back_title, R.string.typing_edge_swipe_back_subtitle),
+        row(R.string.typing_back_hides_first_title, R.string.typing_back_hides_first_subtitle),
         row(R.string.typing_finger_swipes_title, R.string.typing_finger_swipes_subtitle),
         row(R.string.typing_finger_swipes_reset_title, R.string.typing_finger_swipes_reset_subtitle),
         row(R.string.typing_pinch_gestures_title, R.string.typing_pinch_gestures_subtitle),
@@ -999,6 +1013,7 @@ private fun SearchStrings.keypressTimingRows(): List<SettingsSearchEntry> {
         row(R.string.keypress_multitap_timeout_title, R.string.keypress_multitap_timeout_subtitle),
         row(R.string.keypress_delete_repeat_title, R.string.keypress_delete_repeat_subtitle),
         row(R.string.keypress_hold_words_title, R.string.keypress_hold_words_subtitle),
+        row(R.string.keypress_letters_first_title, R.string.keypress_letters_first_subtitle),
         row(R.string.keypress_word_stops_punctuation_title, R.string.keypress_word_stops_punctuation_subtitle),
         row(R.string.keypress_word_stops_capitals_title, R.string.keypress_word_stops_capitals_subtitle),
         row(R.string.keypress_word_stops_digits_title, R.string.keypress_word_stops_digits_subtitle),
@@ -1058,6 +1073,7 @@ private fun SearchStrings.keypressPopupRows(): List<SettingsSearchEntry> {
         row(R.string.keypress_preview_width_title, R.string.keypress_preview_width_subtitle),
         row(R.string.keypress_preview_radius_title, R.string.keypress_preview_radius_subtitle),
         row(R.string.keypress_pop_text_title, R.string.keypress_pop_text_subtitle),
+        row(R.string.keypress_pop_text_copies_title, R.string.keypress_pop_text_copies_subtitle),
     )
 }
 
@@ -1171,6 +1187,7 @@ private fun SearchStrings.appearanceRows(): List<SettingsSearchEntry> {
         modes(R.string.theme_app_colors_style_title, R.string.theme_app_colors_style_subtitle),
         modes(R.string.theme_app_colors_reset_title),
         theme(R.string.theme_background_image_landscape_title),
+        theme(R.string.theme_key_caps_picture_title),
         icon(R.string.plugins_icons_pack_title),
         icon(R.string.plugins_icons_import_title, R.string.plugins_icons_import_subtitle),
         icon(R.string.plugins_icons_reset_title, R.string.plugins_icons_reset_subtitle),
@@ -1270,6 +1287,7 @@ private fun SearchStrings.appearanceToolboxRows(): List<SettingsSearchEntry> {
         row(R.string.appearance_toolbox_sort_title, R.string.appearance_toolbox_sort_subtitle),
         row(R.string.appearance_toolbox_label_size_title, R.string.appearance_toolbox_label_size_subtitle),
         row(R.string.appearance_toolbox_cell_spacing_title, R.string.appearance_toolbox_cell_spacing_subtitle),
+        row(R.string.appearance_toolbox_back_lowers_title, R.string.appearance_toolbox_back_lowers_subtitle),
         row(R.string.appearance_toolbox_search_button_title, R.string.appearance_toolbox_search_button_subtitle),
         row(R.string.appearance_toolbox_search_at_end_title, R.string.appearance_toolbox_search_at_end_subtitle),
         row(R.string.appearance_toolbox_search_sort_title, R.string.appearance_toolbox_search_sort_subtitle),
@@ -1546,6 +1564,7 @@ private fun SearchStrings.languageRows(): List<SettingsSearchEntry> {
         row(R.string.languages_fancy_fonts_add_title, R.string.languages_fancy_fonts_add_subtitle),
         row(R.string.languages_fancy_zalgo_add_title, R.string.languages_fancy_zalgo_add_subtitle),
         row(R.string.languages_fancy_arrange_reset_title, R.string.languages_fancy_arrange_reset_subtitle),
+        row(R.string.languages_vietnamese_old_tones_title, R.string.languages_vietnamese_old_tones_subtitle),
         row(R.string.languages_vietnamese_strict_tones_title, R.string.languages_vietnamese_strict_tones_subtitle),
         row(R.string.languages_vietnamese_restore_marks_title, R.string.languages_vietnamese_restore_marks_subtitle),
         row(R.string.languages_vietnamese_bare_w_title, R.string.languages_vietnamese_bare_w_subtitle),
@@ -1583,6 +1602,7 @@ private fun SearchStrings.languageRows(): List<SettingsSearchEntry> {
         row(R.string.languages_cjk_shortcuts_title, R.string.languages_cjk_shortcuts_subtitle),
         row(R.string.languages_cjk_fuzzy_title, R.string.languages_cjk_fuzzy_subtitle),
         row(R.string.languages_cjk_double_pinyin_custom_title, R.string.languages_cjk_double_pinyin_custom_subtitle),
+        row(R.string.languages_cjk_double_pinyin_backspace_title, R.string.languages_cjk_double_pinyin_backspace_subtitle),
     )
 }
 
@@ -2596,6 +2616,7 @@ private fun SearchStrings.toolPageRowsB(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.STICKER, R.string.tooldetail_media_remember_search_title, R.string.tooldetail_media_remember_search_subtitle),
     toolEntry(ToolbarTool.GIF, R.string.tooldetail_gif_recent_title, R.string.tooldetail_gif_recent_subtitle),
     toolEntry(ToolbarTool.GIF, R.string.tooldetail_gif_favourites_offline_title, R.string.tooldetail_gif_favourites_offline_subtitle),
+    toolEntry(ToolbarTool.GIF, R.string.tooldetail_gif_favourites_to_offline_title, R.string.tooldetail_gif_favourites_to_offline_subtitle),
     // KLIPY, GIPHY, Commons, GifCities and the packs are rows of the provider list now.
     toolEntry(ToolbarTool.GIF, R.string.providers_group_title, R.string.providers_add_subtitle),
     toolEntry(ToolbarTool.STICKER, R.string.providers_group_title, R.string.providers_add_subtitle),
@@ -3235,6 +3256,7 @@ private fun SearchStrings.otherRows(): List<SettingsSearchEntry> {
         entry(R.string.rows_dictionary_bar_title, R.string.rows_dictionary_bar_subtitle, R.string.home_rows_title, "rows"),
         entry(R.string.rows_recent_words_placement_title, R.string.rows_recent_words_placement_info, R.string.home_rows_title, "rows"),
         entry(R.string.rows_recent_words_steady_title, R.string.rows_recent_words_steady_subtitle, R.string.home_rows_title, "rows"),
+        entry(R.string.rows_clip_write_row_title, R.string.rows_clip_write_row_subtitle, R.string.home_rows_title, "rows"),
         entry(R.string.modes_enabled_title, R.string.modes_enabled_subtitle, R.string.home_modes_title, "modes"),
         entry(R.string.modes_drag_edits_title, R.string.modes_drag_edits_subtitle, R.string.home_modes_title, "modes"),
         mode(R.string.modes_use_title, R.string.modes_use_subtitle),
@@ -4184,6 +4206,7 @@ internal val OfflineHiddenRows: Set<Int> = setOf(
     R.string.photo_find_title, R.string.photo_services_title, R.string.home_datasaver_title, R.string.netlog_title, R.string.providers_credits_title,
     R.string.privacy_permissions_internet_title,
     R.string.emojimix_add_title, R.string.emojimix_auto_refresh_title, R.string.emojimix_clear_cache_title,
+    R.string.tooldetail_gif_favourites_to_offline_title,
 )
 
 /** The index in the language [res] is configured for. */

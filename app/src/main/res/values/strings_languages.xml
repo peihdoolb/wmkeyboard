@@ -173,7 +173,7 @@
     <string name="languages_suggestion_text_size_own">Set for <xliff:g id="language" example="Chinese">%1$s</xliff:g> only</string>
     <string name="languages_suggestion_text_size_global">Same as in Appearance › Toolbar</string>
     <!-- %1$s is the English name of the language, for example "Chinese". -->
-    <string name="languages_suggestion_text_size_info">Gives <xliff:g id="language" example="Chinese">%1$s</xliff:g> its own size for the words in the suggestion strip, and for the candidate row in Chinese, Japanese and Cantonese. Your other languages keep the size in Appearance › Toolbar. Use it for a script that needs larger text to read, such as a font with Pinyin over the characters. Reset the row to follow Appearance › Toolbar again.</string>
+    <string name="languages_suggestion_text_size_info">Gives <xliff:g id="language" example="Chinese">%1$s</xliff:g> its own size for the words in the suggestion strip, and for the candidate row in Chinese, Japanese and Cantonese. Your other languages keep the size in Appearance › Toolbar. Use it for a script that needs larger text to read, such as a font with Pinyin over the characters. Above 160%%, words grow only as far as the height of the row and the width of their space allow. For larger words, raise Toolbar height under Layout &amp; size. Reset the row to follow Appearance › Toolbar again.</string>
     <string name="languages_glide_group">Glide typing</string>
     <string name="languages_glide_radius_own">Set for <xliff:g id="language" example="Japanese">%1$s</xliff:g> only</string>
     <string name="languages_glide_radius_global">Same as in Typing › Gestures › Glide typing</string>
@@ -264,6 +264,9 @@
     <string name="languages_fancy_arrange_reset_subtitle">Every style, in the order they ship</string>
     <string name="languages_fancy_arrange_reset_action">Reset</string>
     <string name="languages_vietnamese_tones_title">Tone marks</string>
+    <string name="languages_vietnamese_old_tones_title">Old-style tone marks</string>
+    <string name="languages_vietnamese_old_tones_subtitle">Write hòa, khỏe and thúy instead of hoà, khoẻ and thuý</string>
+    <string name="languages_vietnamese_old_tones_info">Vietnamese has two ways to write the tone of a word that ends in oa, oe or uy. The new style puts it on the last vowel, as in hoà, khoẻ and thuý. The old style puts it on the first, as in hòa, khỏe and thúy. This sets how Telex and VNI type these words and how they are suggested. No other word changes. Your word list and your own words work for both styles, and a word already in your text keeps its style when you go back into it.</string>
     <string name="languages_vietnamese_strict_tones_title">Only tone real syllables</string>
     <string name="languages_vietnamese_strict_tones_subtitle">A tone key is a letter unless the word is one the language spells</string>
     <string name="languages_vietnamese_strict_tones_info">Telex and VNI mark a tone whenever the vowels allow it, so typing fas gives fá even though f is not a Vietnamese onset and there is no word there. With this on, a tone key that would land on something that is not a word is typed as the letter it is drawn as instead, and only a syllable the language actually spells takes a tone. mix is still mĩ, because that is a word.</string>
@@ -870,6 +873,10 @@ With this on, the keyboard draws Burmese in its own copy of Noto Sans Myanmar, a
     <string name="languages_cjk_pinyin_group_title">Pinyin</string>
     <string name="languages_cjk_double_pinyin_title">Double Pinyin scheme</string>
     <string name="languages_cjk_double_pinyin_info">Double Pinyin: type each syllable with exactly two keys. It needs the Pinyin dictionary above.</string>
+    <!-- Switch, shown while a Double Pinyin scheme is on. "Syllable" is the two keys that type one. -->
+    <string name="languages_cjk_double_pinyin_backspace_title">Backspace deletes a whole syllable</string>
+    <string name="languages_cjk_double_pinyin_backspace_subtitle">Both keys of the last Double Pinyin syllable go at once</string>
+    <string name="languages_cjk_double_pinyin_backspace_info">While you type in Double Pinyin, one press of Backspace removes both keys of the syllable before the cursor. If you have typed only its first key, that key goes on its own. Stroke filters and numbers still lose one key at a time.</string>
     <!-- Row, and the title of its editor screen, for a Double Pinyin scheme the
          user writes themselves. -->
     <string name="languages_cjk_double_pinyin_custom_title">Custom Double Pinyin scheme</string>

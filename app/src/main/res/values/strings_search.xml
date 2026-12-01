@@ -285,6 +285,7 @@
     <string name="search_kw_typing_possessive_swipe">possessive apostrophe contraction gesture flick comma full stop dont ill were youve</string>
     <string name="search_kw_typing_smart_currency">exchange rate forex dollar euro</string>
     <string name="search_kw_layout_extend_edge_keys">hitbox hit box touch area target gap margin</string>
+    <string name="search_kw_typing_large_next_words">smollm gpt llm ai neural</string>
     <string name="search_kw_typing_smart_hit_detection">hit detection hitbox proximity targeting</string>
     <string name="search_kw_typing_smart_contacts">phone dial sms message</string>
     <string name="search_kw_typing_space_swipe_up">touchpad trackpad numpad number pad action tool gesture</string>
@@ -440,10 +441,13 @@
     <string name="search_kw_cliprules">regex, pattern, tidy, strip, remove, replace, https, links, copy, clipboard, trackers, tracking, clean</string>
     <!-- Search words for removing tracking parameters from copied links. -->
     <string name="search_kw_link_rewrites">link, url, youtube, youtu.be, shorts, music, twitter, x, fxtwitter, fixupx, vxtwitter, bluesky, fxbsky, embed, preview, decode, unicode, readable, link cleaner</string>
+    <!-- Search words for removing trackers from the part of a link after its # sign. -->
+    <string name="search_kw_link_fragment">fragment, hash, anchor, tracker, trackers, tracking, clean, url, link, privacy, remove, mercado libre</string>
     <string name="search_kw_clean_links">tracker, trackers, tracking, utm, fbclid, clean, url, link, privacy, remove, delete</string>
     <!-- Search words for removing EXIF, GPS and other metadata from pictures and videos. -->
     <!-- The Backspace removes a paste row, by FUTO's name for it and the words people search with. -->
     <string name="search_kw_backspace_paste">delete inserted undo remove</string>
+    <string name="search_kw_trim_copies">whitespace, newline</string>
     <string name="search_kw_file_ending_links">extension domain url address py zip website detect clipboard</string>
     <string name="search_kw_strip_media">exif gps geotag xmp iptc serial number privacy strip picture</string>
     <string name="search_kw_strip_location">exif geotag coordinates metadata privacy strip picture</string>

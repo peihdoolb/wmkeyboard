@@ -69,6 +69,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Checklist
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Close
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ContentCut
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.DragHandle
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.DriveFileRenameOutline
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.RadioButtonUnchecked
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Reorder
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ContentPaste
@@ -143,6 +144,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -188,6 +190,7 @@ import com.wasimaster.wmkeyboard.core.transliteration.Zawgyi
 import com.wasimaster.wmkeyboard.core.clipboard.expiresAt
 import com.wasimaster.wmkeyboard.core.clipboard.orderKey
 import com.wasimaster.wmkeyboard.core.clipboard.shelfAmong
+import com.wasimaster.wmkeyboard.core.clipboard.shownName
 import com.wasimaster.wmkeyboard.core.layout.PanelFieldKind
 import com.wasimaster.wmkeyboard.core.settings.ClipCardShortcut
 import com.wasimaster.wmkeyboard.core.settings.ClipHoldAction
@@ -299,6 +302,8 @@ data class ClipboardPanelActions(
     val onInsertImages: (List<Long>) -> Unit = {},
     /** The hold popup's Tags: the editor opens on this clip's tags (#612). */
     val onTags: (ClipItem) -> Unit = {},
+    /** The hold popup's Name: the editor opens on what this clip is called. */
+    val onName: (ClipItem) -> Unit = {},
     /** A tag already in the history, pressed under the tags editor (#612). */
     val onTagAdd: (String) -> Unit = {},
     /** A text clip's QR code: the QR tool, on the clip's text (#766). */
@@ -437,12 +442,12 @@ internal object ClipTrail {
 }
 
 /**
- * What each clip's tags and edit time were, to see which a save just changed
- * (#612). Kept outside the panel, which the editor takes the place of while
- * it is open.
+ * What each clip's edit time, tags and name were, to see which a save just
+ * changed (#612). Kept outside the panel, which the editor takes the place of
+ * while it is open.
  */
 private object ClipChangeWatch {
-    var seen: Map<Long, Pair<Long?, List<String>>>? = null
+    var seen: Map<Long, Triple<Long?, List<String>, String>>? = null
 }
 
 /** Each card's last drawn height by clip, so a deleted clip's place keeps its size (#1354). */
@@ -1169,11 +1174,11 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     LaunchedEffect(query, active, oldest.value, searching) {
         if (searching) searchGridState.scrollToItem(0)
     }
-    // The clips tagged or edited go on the trail (#612), and one changed
+    // The clips tagged, named or edited go on the trail (#612), and one changed
     // during a search is where the history goes when the search closes.
     val changes = ClipChangeWatch
     LaunchedEffect(state.clipboardItems) {
-        val now = state.clipboardItems.associate { it.id to (it.editedAt to it.tags) }
+        val now = state.clipboardItems.associate { it.id to Triple(it.editedAt, it.tags, it.name) }
         val before = changes.seen
         changes.seen = now
         if (before == null) return@LaunchedEffect
@@ -2889,6 +2894,14 @@ private fun ClipboardHistory(
     }
     val duplicates = session.active.duplicates
     val shortcut = clipboard.cardShortcut
+    // The listed notes' titles (#612), drawn where a clip's name goes. Never a locked note's.
+    val noteTitles = remember(shownItems, state.clipboardNotes) {
+        if (shownItems.none { it.isNote }) {
+            emptyMap<Long, String>()
+        } else {
+            state.clipboardNotes.filterNot { it.locked }.associate { it.id to it.title }
+        }
+    }
     val clipCard: @Composable (Int, ClipItem, Modifier) -> Unit = { index, item, cardModifier ->
         SwipeToDeleteCard(
             onDelete = { callbacks.onDelete(item) },
@@ -2946,6 +2959,7 @@ private fun ClipboardHistory(
                     val own = item.shelfAmong(session.shelfIds)
                     session.shelfChoices.filter { it.first != own }
                 },
+                noteTitle = if (item.isNote) noteTitles[item.noteId].orEmpty() else "",
             )
             val outlined = clipboard.outlinePinned && item.pinned
             // The clip Show in history went to, and a picked one (#612), wear
@@ -3390,6 +3404,8 @@ private class ClipHold(
     val shelfName: String? = null,
     /** The clipboards Move to clipboard offers this clip, (id, name), its own left out (#1542); empty for none. */
     val moveTargets: List<Pair<String, String>> = emptyList(),
+    /** A listed note's title (#612), for its card; empty for a clip. */
+    val noteTitle: String = "",
 )
 
 /**
@@ -3451,7 +3467,7 @@ private fun ClipHoldPopup(
     } else null
     val image = item.kind == ClipKind.IMAGE
     // Not a secret's: the panel never shows one's text, and the browser would.
-    val link = item.kind.isTextual && !item.sensitive && ClipLinks.asUrl(item.text) != null
+    val link = item.kind.isTextual && !item.sensitive && ClipLinks.asUrl(item.text, wordEndings = true) != null
     // The first address in the clip, the whole clip included (gap list item 26).
     val email = remember(item.text, item.kind, item.sensitive) {
         if (item.kind.isTextual && !item.sensitive) ClipEntities.emailIn(item.text) else null
@@ -3514,6 +3530,9 @@ private fun ClipHoldPopup(
     val onReorder: (() -> Unit)? = if (hold.picked == null) {
         { onDismiss(); hold.onReorder() }
     } else null
+    val onName: (() -> Unit)? = if (hold.picked == null) {
+        { onDismiss(); callbacks.actions.onName(item) }
+    } else null
     if (fullText) {
         ClipFullTextPopup(
             item,
@@ -3537,6 +3556,7 @@ private fun ClipHoldPopup(
                 onTags = if (hold.picked == null) {
                     { onDismiss(); callbacks.actions.onTags(item) }
                 } else null,
+                onName = onName,
                 onQr = if (clipQrable(item) && hold.picked == null) {
                     { onDismiss(); callbacks.actions.onQr(item) }
                 } else null,
@@ -3610,6 +3630,7 @@ private fun ClipHoldPopup(
         onTags = if (hold.picked == null) {
             { onDismiss(); callbacks.actions.onTags(item) }
         } else null,
+        onName = onName,
         onPasteNext = pasteNext,
         onPaste = { onDismiss(); callbacks.onItem(item) },
         onDismiss = onDismiss,
@@ -3641,7 +3662,7 @@ private fun ClipNoteHoldPopup(
             onQr = act { callbacks.actions.onQr(item) },
             onWebSearch = if (hold.webSearch) act { callbacks.actions.onSearch(item, false) } else null,
             onWikipedia = if (hold.wikipedia) act { callbacks.actions.onSearch(item, true) } else null,
-            onOpenLink = if (ClipLinks.asUrl(item.text) != null) act { callbacks.actions.onOpenLink(item) } else null,
+            onOpenLink = if (ClipLinks.asUrl(item.text, wordEndings = true) != null) act { callbacks.actions.onOpenLink(item) } else null,
             onComposeEmail = email?.let { address -> act { callbacks.actions.onComposeEmail(address) } },
             onExtractParts = extractParts,
         ),
@@ -3684,6 +3705,8 @@ private class ClipTextActions(
     val onKeepOnly: (() -> Unit)? = null,
     /** The clip's tags, in the editor (#612). */
     val onTags: (() -> Unit)? = null,
+    /** What the clip is called, in the editor. */
+    val onName: (() -> Unit)? = null,
     /** The clip as a QR code (#766). */
     val onQr: (() -> Unit)? = null,
     /** The clip searched for on the web, or on Wikipedia (#914). */
@@ -3784,6 +3807,7 @@ private fun ClipFullTextPopup(
                             }
                         }
                     }
+                    ClipNameText(item, Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp), kb.popupText, maxLines = 2)
                     // The clip's tags (#612), on a line that scrolls sideways.
                     if (item.tags.isNotEmpty()) {
                         ClipTagsLine(item, null, null, Modifier.padding(start = 14.dp, end = 14.dp, top = 2.dp))
@@ -3926,6 +3950,9 @@ private fun ClipTextActionButton(action: ClipHoldAction, item: ClipItem, actions
         }
         ClipHoldAction.TAGS -> actions.onTags?.let {
             ClipTextActionIcon(Icons.Outlined.Sell, stringResource(R.string.ime_clip_tags), tint, it)
+        }
+        ClipHoldAction.NAME -> actions.onName?.let {
+            ClipTextActionIcon(Icons.Outlined.DriveFileRenameOutline, stringResource(R.string.ime_clip_name), tint, it)
         }
         ClipHoldAction.QR -> actions.onQr?.let {
             ClipTextActionIcon(Icons.Outlined.QrCode2, stringResource(R.string.ime_clip_qr), tint, it)
@@ -4304,7 +4331,7 @@ private fun ClipCard(
                 .padding(if (item.kind == ClipKind.IMAGE || item.kind == ClipKind.VIDEO) 5.dp else 10.dp),
         ) {
             if (showInfo) ClipHoldPopup(item, hold, callbacks) { showInfo = false }
-            ClipBody(item, maxLines = clipShownLines(item, lines), hold = hold)
+            ClipNamedBody(item, lines, hold, gap = 3.dp)
             if (item.tags.isNotEmpty()) ClipTagsLine(item, hold, callbacks, Modifier.padding(top = 4.dp))
             val icons = hold.icons && hold.entities.isNotEmpty()
             val tag = item.kind == ClipKind.HTML && hold.typeTag
@@ -4558,6 +4585,7 @@ private fun ClipRow(
                     .clip(RoundedCornerShape(8.dp)),
             ) { ClipBody(item, maxLines = lines, hold = hold) }
             Column(modifier = Modifier.weight(1f)) {
+                ClipNameText(item, Modifier.padding(bottom = 2.dp))
                 Text(
                     stringResource(
                         if (item.kind == ClipKind.IMAGE) R.string.ime_clip_type_image else R.string.ime_clip_type_video,
@@ -4570,7 +4598,7 @@ private fun ClipRow(
             }
         } else {
             Column(modifier = Modifier.weight(1f)) {
-                ClipBody(item, maxLines = clipShownLines(item, lines), hold = hold)
+                ClipNamedBody(item, lines, hold, gap = 2.dp)
                 if (item.tags.isNotEmpty()) ClipTagsLine(item, hold, callbacks, Modifier.padding(top = 2.dp))
                 if (item.kind == ClipKind.HTML && hold.typeTag) {
                     Text(
@@ -4596,6 +4624,64 @@ private fun ClipRow(
             }
         }
     }
+}
+
+/**
+ * A card's or a row's name, and [item]'s body [gap] under it. A note has no
+ * name: its title goes in that place (#612), and its body starts after it.
+ * A screen reader still reads the title and the text as one, the way the
+ * card's text had them, and doesn't call the title a clip's name.
+ */
+@Composable
+private fun ClipNamedBody(item: ClipItem, lines: Int, hold: ClipHold, gap: Dp) {
+    val face = remember(item, hold.noteTitle) {
+        if (hold.noteTitle.isEmpty()) null else NoteClips.face(item, hold.noteTitle)
+    }
+    if (face == null) {
+        ClipNameText(item, Modifier.padding(bottom = gap))
+        ClipBody(item, maxLines = clipShownLines(item, lines), hold = hold)
+        return
+    }
+    val body = remember(item, face) { item.copy(text = face.body) }
+    Column(modifier = Modifier.semantics(mergeDescendants = true) {}) {
+        if (face.title.isNotEmpty()) {
+            ClipTitleText(face.title, Modifier.padding(bottom = gap), MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        }
+        ClipBody(body, maxLines = clipShownLines(item, lines), hold = hold)
+    }
+}
+
+/**
+ * What the user calls [item], as a title over its body; nothing for a clip
+ * with no name, or whose name would show what its mask hides ([shownName]).
+ * A screen reader says it is a name, so it is not taken for the clip's text.
+ */
+@Composable
+private fun ClipNameText(
+    item: ClipItem,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.onSurface,
+    maxLines: Int = 1,
+) {
+    val name = item.shownName
+    if (name.isEmpty()) return
+    val description = stringResource(R.string.ime_clip_name_desc, name)
+    ClipTitleText(name, modifier.clearAndSetSemantics { contentDescription = description }, color, maxLines)
+}
+
+/** A clip's name or a note's title, over its body. */
+@Composable
+private fun ClipTitleText(title: String, modifier: Modifier, color: Color, maxLines: Int) {
+    Text(
+        title,
+        fontSize = 13.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+        color = color,
+        modifier = modifier,
+    )
 }
 
 /**
@@ -4799,9 +4885,11 @@ internal fun ClipEditDialog(
     // The other editor for this clip (#612), at the end of the box: tags for
     // any clip, and its text unless it has none, or a secret's.
     val clip = state.clipboardItems.firstOrNull { it.id == edit.id }
-    val switchable = clip != null && (!edit.tags || clip.clipEditable)
-    // Saving an empty list takes the tags off (#612); an empty clip is never saved.
-    val savable = edit.tags || edit.draft.isNotBlank()
+    // None beside a name, which is one line and done.
+    val switchable = clip != null && !edit.name && (!edit.tags || clip.clipEditable)
+    // Saving an empty list takes the tags off (#612), and an empty name the
+    // name; an empty clip is never saved.
+    val savable = !edit.text || edit.draft.isNotBlank()
     // Cancel, Save and that button, for a physical keyboard, whose Enter is a line break here.
     PanelFocusTarget(
         panel = PanelMode.CLIPBOARD,
@@ -4837,14 +4925,20 @@ internal fun ClipEditDialog(
                     Spacer(Modifier.width(6.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            stringResource(if (edit.tags) R.string.ime_clip_tags_title else R.string.ime_clip_edit_title),
+                            stringResource(
+                                when {
+                                    edit.tags -> R.string.ime_clip_tags_title
+                                    edit.name -> R.string.ime_clip_name_title
+                                    else -> R.string.ime_clip_edit_title
+                                },
+                            ),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             color = kb.popupText,
                         )
                         // Only once the draft has moved: until then nothing is lost.
-                        if (!edit.tags && edit.rich && edit.draft.trim() != edit.original) {
+                        if (edit.text && edit.rich && edit.draft.trim() != edit.original) {
                             Text(
                                 stringResource(R.string.ime_clip_edit_rich_note),
                                 fontSize = 10.sp,
@@ -4885,7 +4979,11 @@ internal fun ClipEditDialog(
                         ClipEditText(
                             text = edit.draft,
                             placeholder = stringResource(
-                                if (edit.tags) R.string.ime_clip_tags_placeholder else R.string.ime_clip_edit_placeholder,
+                                when {
+                                    edit.tags -> R.string.ime_clip_tags_placeholder
+                                    edit.name -> R.string.ime_clip_name_placeholder
+                                    else -> R.string.ime_clip_edit_placeholder
+                                },
                             ),
                             textColor = MaterialTheme.colorScheme.onSurface,
                             placeholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -5305,21 +5403,24 @@ private fun ClipReorderRow(
                     .clip(RoundedCornerShape(6.dp)),
             ) { ClipBody(item, maxLines = 1, hold = ReorderHold) }
         }
-        Text(
-            text = when {
-                item.sensitive -> "•".repeat(8)
-                item.kind == ClipKind.IMAGE -> stringResource(R.string.ime_clip_type_image)
-                item.kind == ClipKind.VIDEO -> stringResource(R.string.ime_clip_type_video)
-                item.kind.isUriBacked -> item.fileName.orEmpty().ifBlank { item.text }
-                else -> remember(item.text) { clipPreviewText(item.text, 2).replace('\n', ' ') }
-            },
-            fontSize = 13.sp,
-            lineHeight = 16.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            ClipNameText(item)
+            Text(
+                text = when {
+                    item.sensitive -> "•".repeat(8)
+                    item.kind == ClipKind.IMAGE -> stringResource(R.string.ime_clip_type_image)
+                    item.kind == ClipKind.VIDEO -> stringResource(R.string.ime_clip_type_video)
+                    item.kind.isUriBacked -> item.fileName.orEmpty().ifBlank { item.text }
+                    else -> remember(item.text) { clipPreviewText(item.text, 2).replace('\n', ' ') }
+                },
+                fontSize = 13.sp,
+                lineHeight = 16.sp,
+                // The row is a fixed height: a name takes one of the two lines.
+                maxLines = if (item.shownName.isEmpty()) 2 else 1,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
         // Already first in its group: nowhere higher to send it.
         if (!first) {
             val top = stringResource(R.string.ime_clip_reorder_top_desc)

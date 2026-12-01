@@ -58,6 +58,11 @@ are personal too but default on, since both are small and neither can be
 downloaded again if you lose it. The statistics are counts only, never
 anything you typed.
 
+A backup can come from someone else, so the app checks the sticker packs and
+icon packs in it. A pack, sticker or icon whose name could point outside its own
+folder is dropped, and nothing outside that folder is read or deleted. Synced
+packs get the same check.
+
 Tap **Export to a file** to write a `wmkeyboard-backup-<date>-<time>.wmconfig.json`
 file through Android's own save dialog. It goes wherever you choose, not to
 any WM Keyboard server. With **Protect with a passphrase** on and a passphrase
@@ -65,7 +70,9 @@ set (see [Automatic backup](#automatic-backup)), the file is encrypted under tha
 passphrase, the same way the automatic backups are, and is named
 `.wmconfig.enc` instead. Importing it asks for the passphrase. Without a
 passphrase, the file is plain JSON that any text editor can read, clips and
-notes included. What you pick is remembered. The automatic backup and
+notes included. **Protect with a passphrase**, under **Export to a file**, says
+whether the file will be protected and opens the page where you set the
+passphrase. What you pick is remembered. The automatic backup and
 sync each have a list of their own, because a file you hand to someone, a copy
 for yourself and what your devices share are three different decisions.
 
@@ -182,6 +189,12 @@ as you like, of any kind, on the Backup & restore screen:
 
 None of these send anything to a WM Keyboard server. There is no account with
 us, and nothing of yours passes through anything we run.
+
+Dropbox, OneDrive and Box sign in through your browser. Since 0.6.8 the app
+accepts only the answer to the sign-in you started there. A link that arrives
+with somebody else's sign-in is ignored, and yours keeps waiting. Before, such
+a link opened during a Box sign-in could have connected the location to
+another Box account.
 
 Each location that holds files, everything above except a picked folder,
 Git and email, also shows in the keyboard's [Files tool](/tools/files/#servers-and-clouds)

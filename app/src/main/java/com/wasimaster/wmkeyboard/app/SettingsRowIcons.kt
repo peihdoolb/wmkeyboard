@@ -2925,6 +2925,40 @@ internal object SettingsRowIcons {
 
     /** More of the same, outside the class initializer, which is near the size ART can run well. */
     private fun MutableMap<Int, () -> ImageVector>.putMoreRows() {
+        // ---- Glide typing ----
+        put(R.string.typing_glide_picker_carry_title) { Icons.Outlined.Gesture }
+        put(R.string.typing_glide_hold_first_letter_title) { Icons.Outlined.TouchApp }
+        put(R.string.typing_trail_color_title) { Icons.Outlined.Palette }
+
+        // ---- Spaces ----
+        put(R.string.typing_space_mixed_scripts_title) { Icons.Outlined.SpaceBar }
+        put(R.string.typing_spacebar_preview_title) { Icons.Outlined.Preview }
+
+        // ---- Flicks and swipes ----
+        put(R.string.typing_back_hides_first_title) { Icons.Outlined.KeyboardHide }
+
+        // ---- Suggestions ----
+        put(R.string.typing_compound_parts_title) { Icons.Outlined.HorizontalRule }
+
+        // ---- Smart chips ----
+        put(R.string.typing_smart_two_for_sums_title) { Icons.Outlined.VerticalSplit }
+        put(R.string.typing_smart_note_line_extras_title) { Icons.Outlined.FormatListNumbered }
+
+        // ---- Rows & bars ----
+        put(R.string.rows_clip_write_row_title) { Icons.Outlined.EditNote }
+
+        // ---- Holding a key ----
+        put(R.string.keypress_letters_first_title) { Icons.Outlined.HourglassEmpty }
+
+        // ---- Pop text ----
+        put(R.string.keypress_pop_text_copies_title) { Icons.Outlined.Layers }
+
+        // ---- Chinese options ----
+        put(R.string.languages_cjk_double_pinyin_backspace_title) { Icons.AutoMirrored.Outlined.Backspace }
+
+        // ---- Vietnamese options ----
+        put(R.string.languages_vietnamese_old_tones_title) { Icons.Outlined.SwapHoriz }
+
         // ---- Larger next-word model ----
         put(R.string.typing_large_next_words_title) { Icons.Outlined.Psychology }
         put(R.string.typing_large_next_words_choice_title) { Icons.Outlined.AutoAwesome }
@@ -2944,9 +2978,12 @@ internal object SettingsRowIcons {
         // ---- Clipboard ----
         put(R.string.clipboard_board_auto_title) { Icons.Outlined.Upload }
         put(R.string.clipboard_detects_title) { Icons.Outlined.DataObject }
+        put(R.string.clipboard_old_italic_title) { Icons.Outlined.Abc }
+        put(R.string.clipboard_link_fragment_title) { Icons.Outlined.LinkOff }
         put(R.string.clipboard_named_title) { Icons.Outlined.Add }
         put(R.string.clipboard_named_import_title) { Icons.Outlined.FileOpen }
         put(R.string.clipboard_search_all_title) { Icons.Outlined.Search }
+        put(R.string.clipboard_trim_copies_title) { Icons.Outlined.ContentCut }
 
         // ---- Gallery ----
         put(R.string.gallery_album_sort_title) { Icons.AutoMirrored.Outlined.Sort }
@@ -2983,6 +3020,7 @@ internal object SettingsRowIcons {
         put(R.string.toolai_strip_suggest_temperature_title) { Icons.Outlined.Thermostat }
         put(R.string.tooldetail_brave_research_title) { Icons.Outlined.TravelExplore }
         put(R.string.tooldetail_dictcc_import_title) { Icons.Outlined.FileOpen }
+        put(R.string.tooldetail_gif_favourites_to_offline_title) { SymbolIcons.GifBox }
         put(R.string.tooldetail_translate_word_at_caret_title) { Icons.Outlined.Translate }
 
         // ---- Companion apps ----

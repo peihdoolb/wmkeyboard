@@ -2064,11 +2064,8 @@ private fun SettingsNavGraph(
             )
         }
         composable(
-            route = "$PHOTO_BROWSE_ROUTE?theme={theme}&slot={slot}",
-            arguments = listOf(
-                navArgument("theme") { type = NavType.StringType; defaultValue = "" },
-                navArgument("slot") { type = NavType.StringType; defaultValue = "" },
-            ),
+            route = "$PHOTO_BROWSE_ROUTE?theme={theme}&slot={slot}&keys={keys}",
+            arguments = photoPickArguments(),
         ) { entry ->
             PhotoBrowseScreen(
                 anim = this,
@@ -2098,23 +2095,22 @@ private fun SettingsNavGraph(
                     photo = photo,
                     themeId = browse?.getString("theme").orEmpty(),
                     slot = BackgroundSlot.of(browse?.getString("slot")),
+                    onKeys = browse?.getBoolean("keys") == true,
                     onBack = { navController.popBackStack() },
                     onDone = { navController.popBackStack() },
                 )
             }
         }
         composable(
-            route = "$PHOTO_LIBRARY_ROUTE?theme={theme}&slot={slot}",
-            arguments = listOf(
-                navArgument("theme") { type = NavType.StringType; defaultValue = "" },
-                navArgument("slot") { type = NavType.StringType; defaultValue = "" },
-            ),
+            route = "$PHOTO_LIBRARY_ROUTE?theme={theme}&slot={slot}&keys={keys}",
+            arguments = photoPickArguments(),
         ) { entry ->
             PhotoLibraryScreen(
                 anim = this,
                 repository = repository,
                 settings = settings,
                 themeId = entry.arguments?.getString("theme").orEmpty(),
+                onKeys = entry.arguments?.getBoolean("keys") == true,
                 onNavigate = { route -> navController.navigate(route) },
                 onBack = { navController.popBackStack() },
             )
@@ -5631,7 +5627,7 @@ internal fun SliderSetting(
     steps: Int = 0,
     onChange: (Float) -> Unit,
 ) {
-    val slider = rememberLiveSlider(value, onChange, live = live, preview = preview)
+    val slider = rememberLiveSlider(value, onChange, live = live, preview = preview, readout = display)
     var typing by rememberSaveable { mutableStateOf(false) }
     // The readout is the slider's detent: this row's values are continuous, so
     // the steps the user is actually aiming at are the ones the number they can
