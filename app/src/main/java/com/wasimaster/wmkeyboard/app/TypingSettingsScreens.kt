@@ -719,6 +719,9 @@ internal fun TypingCorrectionsSettings(
         item(visible = NextWordModel.offered && largeNextWordsOn, level = SettingLevel.ADVANCED) {
             LargeNextWordsModelRow(settings)
         }
+        item(visible = NextWordModel.offered && largeNextWordsOn, level = SettingLevel.ADVANCED) {
+            LargeNextWordsImport()
+        }
         item(level = SettingLevel.STANDARD) {
             ToggleSetting(
                 R.string.typing_language_detection_title,
@@ -1503,11 +1506,14 @@ internal fun TypingSuggestionsSettings(
             ) { scope.launch { repository.setShowSuggestionsInAllFields(it) } }
         }
         item(visible = suggestionsOn) {
+            val reason = stripAtRestReason(settings.watch { stripAtRestBlock(it.toolbarBehavior) })
             ToggleSetting(
                 R.string.typing_suggestions_first_title,
-                stringResource(R.string.typing_suggestions_first_subtitle),
+                reason?.text ?: stringResource(R.string.typing_suggestions_first_subtitle),
                 settings.watch { it.suggestionStrip.suggestionsFirst },
                 info = stringResource(R.string.typing_suggestions_first_info),
+                enabled = reason == null,
+                disabledReason = reason,
                 default = SettingsDefaults.suggestionStrip.suggestionsFirst,
             ) { scope.launch { repository.setSuggestionsFirst(it) } }
         }

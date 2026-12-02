@@ -2936,6 +2936,7 @@ internal object SettingsRowIcons {
 
         // ---- Flicks and swipes ----
         put(R.string.typing_back_hides_first_title) { Icons.Outlined.KeyboardHide }
+        put(R.string.typing_one_finger_distance_title) { Icons.Outlined.Straighten }
 
         // ---- Suggestions ----
         put(R.string.typing_compound_parts_title) { Icons.Outlined.HorizontalRule }
@@ -2943,6 +2944,10 @@ internal object SettingsRowIcons {
         // ---- Smart chips ----
         put(R.string.typing_smart_two_for_sums_title) { Icons.Outlined.VerticalSplit }
         put(R.string.typing_smart_note_line_extras_title) { Icons.Outlined.FormatListNumbered }
+
+        // ---- GIFs and stickers ----
+        put(R.string.tooldetail_media_open_on_title) { Icons.Outlined.Home }
+        put(R.string.tooldetail_media_recent_searches_title) { Icons.Outlined.History }
 
         // ---- Rows & bars ----
         put(R.string.rows_clip_write_row_title) { Icons.Outlined.EditNote }

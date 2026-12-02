@@ -3147,15 +3147,8 @@ internal fun ToolDetailSettings(
                         default = SettingsDefaults.gif.hideHeaderOnScroll,
                     ) { scope.launch { repository.setMediaHideHeaderOnScroll(it) } }
                 }
-                item(level = SettingLevel.ADVANCED) {
-                    ToggleSetting(
-                        R.string.tooldetail_media_remember_search_title,
-                        stringResource(R.string.tooldetail_media_remember_search_subtitle),
-                        settings.watch { it.gif.rememberSearch },
-                        info = stringResource(R.string.tooldetail_media_remember_search_info),
-                        default = SettingsDefaults.gif.rememberSearch,
-                    ) { scope.launch { repository.setMediaRememberSearch(it) } }
-                }
+                mediaOpenOnRows(repository, settings, scope)
+                recentMediaSearchesRow()
                 item(level = SettingLevel.ADVANCED) {
                     // A panel layout like the emoji panel's (#538): the keys
                     // under the results, and where the switch sits.

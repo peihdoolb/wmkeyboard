@@ -69,6 +69,7 @@ import com.wasimaster.wmkeyboard.core.gesture.GlideTolerances
 import com.wasimaster.wmkeyboard.core.prediction.BlacklistFile
 import com.wasimaster.wmkeyboard.core.prediction.BlacklistMatcher
 import com.wasimaster.wmkeyboard.core.prediction.BlacklistPatterns
+import com.wasimaster.wmkeyboard.core.prediction.BlacklistWords
 import com.wasimaster.wmkeyboard.core.prediction.NextWordReach
 import com.wasimaster.wmkeyboard.core.prediction.CustomDictionaries
 import com.wasimaster.wmkeyboard.core.prediction.OctopusKind
@@ -922,14 +923,21 @@ enum class LocalLlmBackend(@StringRes val labelRes: Int) {
 }
 
 /**
- * The models "Larger next-word model" can ask, stored by name; their files
- * are `NextWordModelDownloads`' in :core:intelligence. [label] is a model's
- * own name, so never translated.
+ * The models "Larger next-word model" downloads for itself, stored by name;
+ * their files are `NextWordModelDownloads`' in :core:intelligence. [label] is
+ * a model's own name, so never translated.
  */
 enum class NextWordModelChoice(val label: String) {
     SMOLLM2_135M("SmolLM2 135M"),
     GPT2("GPT-2"),
+    GEMMA3_270M("Gemma 3 270M"),
     SMOLLM2_360M("SmolLM2 360M"),
+    ;
+
+    companion object {
+        /** The choice [SuggestionStripSettings.nextWordModel] names, or null for one of AI chat's models. */
+        fun of(id: String): NextWordModelChoice? = entries.firstOrNull { it.name == id }
+    }
 }
 
 // The AI tool's actions used to be an enum here. They are a list the user owns
@@ -2538,6 +2546,8 @@ data class ToolbarBehavior(
      * [KeyboardSettings.emojiToolbar] is what shows or hides the lot. Any
      * tool may be here, and one that is also pinned on the toolbar slides
      * between its two spots when the bar flips, the way the emoji always has.
+     * With nothing picked, it is without the tools turned off
+     * ([unpickedStripShortcuts]).
      */
     val stripShortcuts: List<ToolbarTool> = listOf(ToolbarTool.EMOJI),
     /**
@@ -2587,9 +2597,15 @@ data class ToolbarBehavior(
      * The toolbox button at the head of the pinned tools (#970). Off leaves it
      * out while no tool is open, for someone who reaches the toolbox from
      * [stripToolbox] instead. An open tool still shows it: that bar covers
-     * the strip, and the strip's button with it.
+     * the strip, and the strip's button with it. See [toolbarShowsToolbox].
      */
     val barToolbox: Boolean = true,
+    /**
+     * [barToolbox] was turned off with no [stripToolbox] to open the toolbox
+     * from, so the toolbar has no toolbox button at all (#1670). Kept apart so
+     * that losing the strip's button alone never hides the only other one.
+     */
+    val barToolboxGone: Boolean = false,
     /**
      * The arrow on the suggestion strip that opens and closes the pinned tools
      * (#970). Off, a swipe up anywhere on the strip opens them and a swipe
@@ -2751,6 +2767,19 @@ val ToolbarPlacement.isOwnRow: Boolean
  * the one a swipe up and down opens and closes the pinned tools from (#970).
  */
 fun KeyboardSettings.stripToolboxSwipes(): Boolean = emojiToolbar && toolbarBehavior.stripToolbox
+
+/**
+ * Whether the pinned tools start with their toolbox button (#970). With a
+ * toolbox button on the strip, it can be off, but a [toolOpen] covers the
+ * strip and brings it back. With none there, it goes only if it was turned off
+ * that way (#1670), and then stays gone with a tool open, which has its own
+ * back arrow.
+ */
+fun KeyboardSettings.toolbarShowsToolbox(toolOpen: Boolean): Boolean = when {
+    toolbarBehavior.barToolbox -> true
+    stripToolboxSwipes() -> toolOpen
+    else -> !toolbarBehavior.barToolboxGone
+}
 
 /**
  * True while the suggestion strip has given up its row (#302): the tools are
@@ -3862,7 +3891,7 @@ data class SuggestionSourceSettings(
     /** True when [word] is blocked while [languageId] is being typed (case-insensitive), as a word or by a pattern. */
     fun blacklisted(word: String, languageId: String): Boolean {
         val lower = word.lowercase()
-        if (lower in blacklist || blacklistByLanguage[languageId]?.contains(lower) == true) return true
+        if (blacklistedAsWord(lower, languageId)) return true
         if (globalMatcher.hasPatterns && globalMatcher.matchesPattern(lower)) return true
         val own = blacklistByLanguage[languageId] ?: return false
         return BlacklistMatcher.of(own).let { it.hasPatterns && it.matchesPattern(lower) }
@@ -3871,7 +3900,9 @@ data class SuggestionSourceSettings(
     /** True when [word] is blocked anywhere — globally or in any one language, as a word or by a pattern. */
     fun blacklistedAnywhere(word: String): Boolean {
         val lower = word.lowercase()
-        if (lower in blacklist || blacklistByLanguage.values.any { lower in it }) return true
+        if (BlacklistWords.holds(blacklist, lower) || blacklistByLanguage.values.any { BlacklistWords.holds(it, lower) }) {
+            return true
+        }
         if (globalMatcher.hasPatterns && globalMatcher.matchesPattern(lower)) return true
         return blacklistByLanguage.values.any { own -> BlacklistMatcher.of(own).let { it.hasPatterns && it.matchesPattern(lower) } }
     }
@@ -3882,10 +3913,13 @@ data class SuggestionSourceSettings(
      * so "Suggest again" has to say so rather than look broken.
      */
     fun blacklistedByPatternOnly(word: String, languageId: String): Boolean {
-        val lower = word.lowercase()
-        if (lower in blacklist || blacklistByLanguage[languageId]?.contains(lower) == true) return false
+        if (blacklistedAsWord(word.lowercase(), languageId)) return false
         return blacklisted(word, languageId)
     }
+
+    private fun blacklistedAsWord(lower: String, languageId: String): Boolean =
+        BlacklistWords.holds(blacklist, lower) ||
+            blacklistByLanguage[languageId]?.let { BlacklistWords.holds(it, lower) } == true
 
     /** How many entries the blacklist holds in all, counting a word once per list it is on. */
     val blacklistCount: Int
@@ -4165,9 +4199,11 @@ data class GifSettings(
     val hideHeaderOnScroll: Boolean = false,
     /**
      * Reopening the GIF or sticker panel lands back on the last search and
-     * category it showed (#906). Off, each opening starts on trending.
+     * category it showed (#906). Off, each opening starts on [openOn].
      */
     val rememberSearch: Boolean = true,
+    /** What the panels open on with no search to go back to; see [MediaOpenOn] (#1660, #1661). */
+    val openOn: MediaOpenOn = MediaOpenOn.TRENDING,
     /**
      * A Recent chip on the GIF panel, listing the GIFs sent last (#597). Off
      * by default: it keeps a record of what was sent, which nobody asked for
@@ -10611,9 +10647,9 @@ data class GestureSettings(
      * action instead of typing (gap list item 44, AnySoftKeyboard's gesture
      * map and LeanType's board swipe). Off by default, and never live while
      * glide typing is on, where a finger moving across the letters is a word.
-     * The swipe has to start on a letter, leave its key within a moment of
-     * landing and travel well past it in a straight line, so a tap that
-     * rolls onto the next key still types.
+     * The swipe has to start on a letter and travel [oneFingerDistanceDp] in a
+     * straight line within a moment of landing. At the default distance, a tap
+     * that rolls onto the next key still types.
      */
     val oneFingerSwipes: Boolean = false,
     /**
@@ -10623,6 +10659,13 @@ data class GestureSettings(
      * default the user cleared.
      */
     val oneFingerBindings: Map<SwipeDirection, KeyAlternate> = emptyMap(),
+    /**
+     * How far one finger has to travel from where it landed before it is one
+     * of the [oneFingerSwipes], in dp; see [OneFingerDistanceRange] (#1666).
+     * 64 is what they shipped with, and up and down never need less than it
+     * while the capital or the hint flick is on that way.
+     */
+    val oneFingerDistanceDp: Int = 64,
     /**
      * Holding `?123` still and tapping a key runs the action bound to that key
      * instead of typing it (issue #754). On by default: a tap that lands while
@@ -12749,12 +12792,16 @@ data class SuggestionStripSettings(
     /**
      * Whether [nextWordModel], a downloaded model many times the context
      * model's size, adds its next words in English (`NextWordModel`).
-     * Experimental and off: the smallest is a 101 MB download, about 170 MB
+     * Experimental and off: the smallest is a 101 MB download, about 125 MB
      * of memory while typing, and work on two cores after every word.
      */
     val largeNextWords: Boolean = false,
-    /** Which model [largeNextWords] asks. */
-    val nextWordModel: NextWordModelChoice = NextWordModelChoice.SMOLLM2_135M,
+    /**
+     * Which model [largeNextWords] asks: a [NextWordModelChoice]'s name, or
+     * the id of one of AI chat's GGUF models, as [AiSettings.localModelId]
+     * has it. `NextWordModels` in :core:intelligence finds its file.
+     */
+    val nextWordModel: String = NextWordModelChoice.SMOLLM2_135M.name,
     /**
      * Type a space after a suggestion picked from the strip, so the next word
      * starts cleanly without reaching for the spacebar. On by default. Off
@@ -14789,6 +14836,7 @@ class SettingsRepository(private val context: Context) {
         private val TOOLBAR_STRIP_TOOLBOX_AT_END = booleanPreferencesKey("toolbar_strip_toolbox_at_end")
         private val TOOLBAR_STRIP_TOOLBOX = booleanPreferencesKey("toolbar_strip_toolbox")
         private val TOOLBAR_BAR_TOOLBOX = booleanPreferencesKey("toolbar_bar_toolbox")
+        private val TOOLBAR_BAR_TOOLBOX_GONE = booleanPreferencesKey("toolbar_bar_toolbox_gone")
         private val TOOLBAR_TOOLS_ARROW = booleanPreferencesKey("toolbar_tools_arrow")
         private val TOOLBAR_DRAG_REARRANGE = booleanPreferencesKey("toolbar_drag_rearrange")
         private val TOOLBAR_SECOND_ROW = booleanPreferencesKey("toolbar_second_row")
@@ -16630,6 +16678,7 @@ class SettingsRepository(private val context: Context) {
             oneFingerSwipes = p[GESTURE_ONE_FINGER] ?: defaults.gesture.oneFingerSwipes,
             oneFingerBindings = p[GESTURE_ONE_FINGER_BINDINGS]?.let(OneFingerSwipeCodec::decode)
                 ?: defaults.gesture.oneFingerBindings,
+            oneFingerDistanceDp = OneFingerSwipePrefs.distanceDp(p) ?: defaults.gesture.oneFingerDistanceDp,
             symbolChords = p[GESTURE_SYMBOL_CHORDS] ?: defaults.gesture.symbolChords,
             chords = p[GESTURE_CHORDS]?.let(SymbolChordCodec::decode) ?: defaults.gesture.chords,
             shakeAction = p[GESTURE_SHAKE_ACTION]?.let(ShakeActionCodec::decode) ?: defaults.gesture.shakeAction,
@@ -17274,8 +17323,7 @@ class SettingsRepository(private val context: Context) {
             chipsAtEnd = p[STRIP_CHIPS_AT_END] ?: defaults.suggestionStrip.chipsAtEnd,
             phraseCompletion = p[PHRASE_COMPLETION] ?: defaults.suggestionStrip.phraseCompletion,
             largeNextWords = p[LARGE_NEXT_WORDS] ?: defaults.suggestionStrip.largeNextWords,
-            nextWordModel = p[NEXT_WORD_MODEL]
-                ?.let { runCatching { NextWordModelChoice.valueOf(it) }.getOrNull() }
+            nextWordModel = p[NEXT_WORD_MODEL]?.takeIf { it.isNotBlank() }
                 ?: defaults.suggestionStrip.nextWordModel,
             autoSpaceAfterSuggestion = p[AUTO_SPACE_AFTER_SUGGESTION]
                 ?: defaults.suggestionStrip.autoSpaceAfterSuggestion,
@@ -17751,7 +17799,8 @@ class SettingsRepository(private val context: Context) {
                 ?.mapNotNull { name -> runCatching { ToolbarTool.valueOf(name) }.getOrNull()?.takeIf { it.floats } }
                 ?.toSet()
                 .orEmpty(),
-            stripShortcuts = readStripShortcuts(p) ?: defaults.toolbarBehavior.stripShortcuts,
+            stripShortcuts = readStripShortcuts(p)
+                ?: unpickedStripShortcuts(defaults.toolbarBehavior.stripShortcuts, decodeDisabledTools(p[DISABLED_TOOLS])),
             stripOwnSize = p[TOOLBAR_STRIP_OWN_SIZE] ?: defaults.toolbarBehavior.stripOwnSize,
             stripToolWidthDp = p[TOOLBAR_STRIP_TOOL_WIDTH] ?: defaults.toolbarBehavior.stripToolWidthDp,
             stripIconSizeDp = p[TOOLBAR_STRIP_ICON_SIZE] ?: defaults.toolbarBehavior.stripIconSizeDp,
@@ -17765,6 +17814,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.toolbarBehavior.stripToolboxAtEnd,
             stripToolbox = p[TOOLBAR_STRIP_TOOLBOX] ?: defaults.toolbarBehavior.stripToolbox,
             barToolbox = p[TOOLBAR_BAR_TOOLBOX] ?: defaults.toolbarBehavior.barToolbox,
+            barToolboxGone = p[TOOLBAR_BAR_TOOLBOX_GONE] ?: defaults.toolbarBehavior.barToolboxGone,
             toolsArrow = p[TOOLBAR_TOOLS_ARROW] ?: defaults.toolbarBehavior.toolsArrow,
             holdDelayMs = p[TOOLBAR_HOLD_DELAY] ?: defaults.toolbarBehavior.holdDelayMs,
             secondRow = p[TOOLBAR_SECOND_ROW] ?: defaults.toolbarBehavior.secondRow,
@@ -18139,6 +18189,7 @@ class SettingsRepository(private val context: Context) {
             gridSpacing = p[MEDIA_GRID_SPACING]?.coerceIn(MediaGridSpacingRange) ?: defaults.gif.gridSpacing,
             hideHeaderOnScroll = p[MEDIA_HIDE_HEADER_ON_SCROLL] ?: defaults.gif.hideHeaderOnScroll,
             rememberSearch = p[MEDIA_REMEMBER_SEARCH] ?: defaults.gif.rememberSearch,
+            openOn = MediaOpenOnPrefs.openOn(p) ?: defaults.gif.openOn,
             recentGifs = p[GIF_RECENT] ?: defaults.gif.recentGifs,
             klipyMemes = p[GIF_KLIPY_MEMES] ?: defaults.gif.klipyMemes,
             favouritesOffline = p[GIF_FAVOURITES_OFFLINE] ?: defaults.gif.favouritesOffline,
@@ -21249,8 +21300,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun setStripToolbox(value: Boolean) =
         editPrefs { it[TOOLBAR_STRIP_TOOLBOX] = value }
 
-    suspend fun setToolbarBarToolbox(value: Boolean) =
-        editPrefs { it[TOOLBAR_BAR_TOOLBOX] = value }
+    /** [onlyOne]: there is no toolbox button beside the suggestions ([ToolbarBehavior.barToolboxGone]). */
+    suspend fun setToolbarBarToolbox(value: Boolean, onlyOne: Boolean = false) =
+        editPrefs {
+            it[TOOLBAR_BAR_TOOLBOX] = value
+            it[TOOLBAR_BAR_TOOLBOX_GONE] = !value && onlyOne
+        }
 
     suspend fun setToolbarToolsArrow(value: Boolean) =
         editPrefs { it[TOOLBAR_TOOLS_ARROW] = value }
@@ -25539,8 +25594,8 @@ class SettingsRepository(private val context: Context) {
     suspend fun setLargeNextWords(value: Boolean) =
         editPrefs { it[LARGE_NEXT_WORDS] = value }
 
-    suspend fun setNextWordModel(value: NextWordModelChoice) =
-        editPrefs { it[NEXT_WORD_MODEL] = value.name }
+    suspend fun setNextWordModel(id: String) =
+        editPrefs { it[NEXT_WORD_MODEL] = id }
 
     suspend fun setLanguageDetection(value: Boolean) =
         editPrefs { it[LANGUAGE_DETECTION] = value }
@@ -25902,6 +25957,7 @@ class SettingsRepository(private val context: Context) {
         it.remove(TOOLBAR_PADDING_TOP)
         it.remove(TOOLBAR_PADDING_BOTTOM)
         it.remove(TOOLBAR_BAR_TOOLBOX)
+        it.remove(TOOLBAR_BAR_TOOLBOX_GONE)
         it.remove(TOOLBAR_TOOLS_ARROW)
     }
 
@@ -26418,7 +26474,7 @@ class SettingsRepository(private val context: Context) {
             for (key in keys) {
                 @Suppress("UNCHECKED_CAST")
                 val set = key as Preferences.Key<Set<String>>
-                val next = prefs[set].orEmpty() - normalized
+                val next = BlacklistWords.without(prefs[set].orEmpty(), normalized)
                 if (next.isEmpty()) prefs.remove(set) else prefs[set] = next
             }
         }
@@ -26538,6 +26594,9 @@ class SettingsRepository(private val context: Context) {
             if (next.isEmpty()) prefs.remove(GESTURE_ONE_FINGER_BINDINGS)
             else prefs[GESTURE_ONE_FINGER_BINDINGS] = OneFingerSwipeCodec.encode(next)
         }
+
+    suspend fun setOneFingerDistanceDp(value: Int) =
+        editPrefs { OneFingerSwipePrefs.setDistanceDp(it, value) }
 
     suspend fun setSymbolChords(value: Boolean) =
         editPrefs { it[GESTURE_SYMBOL_CHORDS] = value }
@@ -29360,6 +29419,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setMediaRememberSearch(value: Boolean) =
         editPrefs { it[MEDIA_REMEMBER_SEARCH] = value }
+
+    suspend fun setMediaOpenOn(value: MediaOpenOn) =
+        editPrefs { MediaOpenOnPrefs.setOpenOn(it, value) }
 
     suspend fun setRecentGifs(value: Boolean) =
         editPrefs { it[GIF_RECENT] = value }

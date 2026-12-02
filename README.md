@@ -107,7 +107,7 @@ The features the keyboard has
 
 ### Languages
 
-- **1,555 languages, 3,854 layouts** from one data-driven registry: native scripts, InScript
+- **1,555 languages, 3,856 layouts** from one data-driven registry: native scripts, InScript
   variants, romanised entries, CJK, minority Cyrillic alphabets, and a dozen constructed ones. A
   fresh install starts in whatever your phone is already set to.
 - **Bangla, done properly.** Avro phonetic, Probhat with aspirates on shift, Jatiya, Khipro Classic and Dark,
@@ -152,7 +152,7 @@ work in airplane mode.
 
 - A full theme editor: palettes, fonts per script, key shapes, textures, decals, particles,
   photo backgrounds, per-key styles, with a live preview while you edit.
-- Material You, AMOLED, and 32 built-in themes, among them frosted glass and ports of Dracula,
+- Material You, AMOLED, and 48 built-in themes, among them frosted glass and ports of Dracula,
   Nord, Solarized, Catppuccin and Tokyo Night.
 - Icon packs, sound packs, and themes that export as files you can share.
 

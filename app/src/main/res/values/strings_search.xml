@@ -251,6 +251,7 @@
     <string name="search_kw_typing_stretch_row">spread zoom out split keyboard apart</string>
     <string name="search_kw_typing_pinch_row">squeeze zoom in merge join keyboard together</string>
     <string name="search_kw_typing_one_finger_swipes">gesture map single board shortcut anysoftkeyboard leantype</string>
+    <string name="search_kw_typing_one_finger_distance">shorter longer threshold sensitivity slop length travel</string>
     <string name="search_kw_typing_block_offensive">swear curse cuss censor nsfw</string>
     <string name="search_kw_typing_contact_names">address book phonebook people</string>
     <string name="search_kw_typing_double_space">period full</string>
@@ -279,13 +280,13 @@
     <string name="search_kw_typing_flick_hints">swipe directions corner messagease flickboard multiling kana pad labels</string>
     <string name="search_kw_typing_flick_popup">swipe preview bubble kana pad messagease</string>
     <string name="search_kw_typing_swipe_only_tap">tapless center unexpected keyboard</string>
-    <string name="search_kw_typing_flick_distance">swipe threshold slop sensitivity kana pad messagease</string>
+    <string name="search_kw_typing_flick_distance">swipe threshold slop sensitivity kana pad messagease capital hint shorter</string>
     <string name="search_kw_typing_flick_reach">boundary long short corner unexpected keyboard</string>
     <string name="search_kw_typing_flick_onto_letter">glide typing overshoot two neighbour corner</string>
     <string name="search_kw_typing_possessive_swipe">possessive apostrophe contraction gesture flick comma full stop dont ill were youve</string>
     <string name="search_kw_typing_smart_currency">exchange rate forex dollar euro</string>
     <string name="search_kw_layout_extend_edge_keys">hitbox hit box touch area target gap margin</string>
-    <string name="search_kw_typing_large_next_words">smollm gpt llm ai neural</string>
+    <string name="search_kw_typing_large_next_words">smollm gpt gemma llm ai neural gguf</string>
     <string name="search_kw_typing_smart_hit_detection">hit detection hitbox proximity targeting</string>
     <string name="search_kw_typing_smart_contacts">phone dial sms message</string>
     <string name="search_kw_typing_space_swipe_up">touchpad trackpad numpad number pad action tool gesture</string>

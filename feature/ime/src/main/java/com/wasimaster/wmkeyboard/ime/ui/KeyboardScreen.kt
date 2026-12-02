@@ -387,7 +387,9 @@ import com.wasimaster.wmkeyboard.ime.CaretDragSource
 import com.wasimaster.wmkeyboard.ime.top
 import com.wasimaster.wmkeyboard.ime.carriedGlideSpellings
 import com.wasimaster.wmkeyboard.ime.glideAnchor
-import com.wasimaster.wmkeyboard.ime.HINT_FLICK_MIN_TRAVEL_HEIGHTS
+import com.wasimaster.wmkeyboard.ime.FlickLimits
+import com.wasimaster.wmkeyboard.ime.flickMinTravelPx
+import com.wasimaster.wmkeyboard.ime.HALF_KEY_FLICK_DISTANCE_DP
 import com.wasimaster.wmkeyboard.ime.hintFlick
 import com.wasimaster.wmkeyboard.ime.inAnotherLetterCore
 import com.wasimaster.wmkeyboard.ime.NoLetter
@@ -570,6 +572,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Checklist
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FilterList
 import com.wasimaster.wmkeyboard.core.settings.isOwnRow
 import com.wasimaster.wmkeyboard.core.settings.stripToolboxSwipes
+import com.wasimaster.wmkeyboard.core.settings.toolbarShowsToolbox
 import com.wasimaster.wmkeyboard.core.settings.stripHidden
 import com.wasimaster.wmkeyboard.core.settings.autoBottomPaddingDp
 import com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings
@@ -13480,15 +13483,9 @@ private fun stripToolsHeldLtr(state: KeyboardUiState): Boolean =
 
 private const val ToolboxSwipeUpDp = 16
 
-/**
- * Whether the pinned tools start with their toolbox button (#970). Always
- * while a tool is open, since that bar covers the strip and the strip's own
- * button with it, and always when the strip has no toolbox button: hiding
- * both would leave the toolbox reachable only from a key.
- */
+/** Whether the pinned tools start with their toolbox button; see [toolbarShowsToolbox]. */
 private fun barToolboxShown(state: KeyboardUiState): Boolean =
-    state.settings.toolbarBehavior.barToolbox || state.panel != PanelMode.NONE ||
-        !state.settings.stripToolboxSwipes()
+    state.settings.toolbarShowsToolbox(toolOpen = state.panel != PanelMode.NONE)
 
 /**
  * A vertical swipe on a toolbox button (#970): [onSwipe] with true for up,
@@ -15137,7 +15134,6 @@ private fun ToolboxPanel(
                         placeholder = stringResource(R.string.ime_toolbox_search_hint),
                         clearDescription = stringResource(R.string.ime_toolbox_search_clear_desc),
                         onClose = callbacks.onSearchToggle,
-                        focusSwitch = false,
                     )
                 }
                 openFolder != null -> ToolboxFolderHeader(state, openFolder, drag)
@@ -16015,7 +16011,6 @@ private fun ToolboxFolderHeader(state: KeyboardUiState, folder: ToolboxFolder, d
                 onClose = callbacks.onRenameDone,
                 leadingIcon = Icons.Outlined.Edit,
                 closeIcon = Icons.Outlined.Check,
-                focusSwitch = false,
             )
             return@ToolboxHeaderRow
         }
@@ -16082,8 +16077,6 @@ private fun RowScope.HeaderSearchPill(
     onClose: () -> Unit,
     leadingIcon: ImageVector = Icons.Outlined.Search,
     closeIcon: ImageVector = Icons.Outlined.Close,
-    /** False for the toolbox's boxes, which keep the keys; see [PanelField]. */
-    focusSwitch: Boolean = true,
 ) {
     val kb = LocalKbTheme.current
     PanelField(
@@ -16095,7 +16088,6 @@ private fun RowScope.HeaderSearchPill(
         modifier = panelHeaderField(),
         icon = leadingIcon,
         endInset = PanelMetrics.FieldButtonInset,
-        focusSwitch = focusSwitch,
     ) { PanelFieldButton(closeIcon, clearDescription, tint = kb.toolbarIcon, onClick = onClose) }
 }
 
@@ -19799,6 +19791,15 @@ internal fun Key?.startsChordDrag(): Boolean =
     (this?.action is KeyAction.Mod || this?.action == KeyAction.Shift) && this?.hasFlicks() != true
 
 /**
+ * Whether a still hold on this flick key locks Shift, as a hold on a Shift key
+ * without arms does (#679). With arms the key leaves the chord drag
+ * ([startsChordDrag]), where that hold is read, so its hold was one more
+ * Shift press: it never locked, and it could change a word's case.
+ */
+internal fun Key.flickHoldLocksShift(): Boolean =
+    action == KeyAction.Shift && hasFlicks() && !holdRepeats() && !opensAlternatesPopup()
+
+/**
  * The key press [target] stands for while [mod] is held — what a drag from the
  * Ctrl key onto C means (issue #67) — or null when the target is something no
  * hardware keyboard could send under a modifier.
@@ -20265,8 +20266,8 @@ internal fun KeyRects.capitalFlickTarget(point: Offset): Pair<String, Rect>? {
 
 /**
  * The least a hint flick may travel, as a multiple of the system touch slop:
- * the floor under [HINT_FLICK_MIN_TRAVEL_HEIGHTS] on a key too short for half
- * its height to mean anything.
+ * the floor under [flickMinTravelPx] on a key too short for half its height to
+ * mean anything, and under a Flick distance set very short (#1664).
  */
 private const val HINT_FLICK_SLOP_FLOOR = 1.5f
 
@@ -22748,8 +22749,10 @@ private fun KeyRows(
     val capitalFlickOn = state.settings.layoutBehavior.capitalFlick
     // How a stroke off a letter key with flick arms is shared with glide typing
     // (#720): the flick reach, whether a flick onto a letter glides, and the
-    // flick distance the key's own handler also reads. Live, because the glide
-    // loops build a judge per stroke and moving a slider should restart none.
+    // flick distance, which the key's own handler reads too and the hint and
+    // capital flicks scale their least travel by (#1664). Live, because the
+    // glide loops build a judge per stroke and moving a slider should restart
+    // none.
     val flickGlideLive = rememberUpdatedState(state.settings.layoutBehavior)
     // The same two, read live by the two-thumb loop (#746), which asks them at
     // each finger's down and does not restart when they change.
@@ -23161,12 +23164,26 @@ private fun KeyRows(
             // for reduceMotion to cut.
             .pointerInput(oneFingerOn, stampedOnKey, stampedOnText) {
                 if (!oneFingerOn) return@pointerInput
-                val claimPx = OneFingerSwipeClaimDp.dp.toPx()
+                val dpPx = 1.dp.toPx()
                 awaitEachGesture {
                     val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val startKey = liveRects.value.keyAt(first.position + boxOrigin)
+                    val rects = liveRects.value
+                    val startKey = rects.keyAt(first.position + boxOrigin)
                     if (startKey == null || !startsOneFingerSwipe(startKey)) return@awaitEachGesture
-                    val tracker = OneFingerSwipeTracker(claimPx, OneFingerSwipeWindowMs)
+                    // How far each direction asks for (#1666): further up, down
+                    // or along a row where a flick or a page turn is shorter.
+                    val claims = oneFingerClaims(
+                        gesture = glideSettings.value,
+                        behavior = flickGlideLive.value,
+                        dpPx = dpPx,
+                        keyHeightPx = rects.cellAt(first.position + boxOrigin)?.height ?: 0f,
+                        flickFloorPx = viewConfiguration.touchSlop * HINT_FLICK_SLOP_FLOOR,
+                        rowPages = rowHitAt(
+                            first.position, boxOrigin, liveLayout.value, liveRowsByKey.value, rects,
+                        ) != null,
+                    )
+                    val claimDp = maxOf(OneFingerSwipeClaimDp, glideSettings.value.oneFingerDistanceDp.toFloat())
+                    val tracker = OneFingerSwipeTracker(claimDp * dpPx, OneFingerSwipeWindowMs, claims)
                     tracker.track(first.id.value, first.position.x, first.position.y, pressed = true, uptimeMs = first.uptimeMillis)
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -23643,6 +23660,7 @@ private fun KeyRows(
                         // can start "Hello" and the thumbs carry on.
                         onCapitalFlick = { key -> stampedOnKey(shiftChordKey(key) ?: key) },
                         anotherLetterFrom = { cell, at -> liveRects.value.anotherLetterFrom(cell, at) },
+                        flickDistanceDp = { flickGlideLive.value.flickDistanceDp },
                         restGate = restGate,
                         thumbsRest = { thumbsRest.value },
                     )
@@ -24453,8 +24471,8 @@ private fun KeyRows(
                             hintFlick(
                                 points = flickPoints,
                                 keyHeightPx = hintTarget.second.height,
-                                minTravelPx = maxOf(
-                                    hintTarget.second.height * HINT_FLICK_MIN_TRAVEL_HEIGHTS,
+                                minTravelPx = flickMinTravelPx(
+                                    hintTarget.second.height, flickGlideLive.value.flickDistanceDp,
                                     slop * effectiveSlop * OCTOPUS_SLOP_CLEARANCE,
                                 ),
                                 // "ok" from `o` lifts on `k` (#859).
@@ -24476,8 +24494,8 @@ private fun KeyRows(
                             keyFlick(
                                 points = flickPoints,
                                 keyHeightPx = capitalTarget.second.height,
-                                minTravelPx = maxOf(
-                                    capitalTarget.second.height * HINT_FLICK_MIN_TRAVEL_HEIGHTS,
+                                minTravelPx = flickMinTravelPx(
+                                    capitalTarget.second.height, flickGlideLive.value.flickDistanceDp,
                                     slop * effectiveSlop * OCTOPUS_SLOP_CLEARANCE,
                                 ),
                                 direction = KeyFlickDirection.UP,
@@ -24674,12 +24692,23 @@ private fun KeyRows(
                         null
                     }
                     val cell = hint?.second ?: capital?.second ?: return@awaitEachGesture
-                    // Floored at the system slop with room to spare, so a tiny
-                    // key cannot turn a sloppy tap into a flick.
-                    val minTravel = maxOf(
-                        cell.height * HINT_FLICK_MIN_TRAVEL_HEIGHTS,
+                    // Floored at the system slop with room to spare, so neither
+                    // a tiny key nor a very short Flick distance can turn a
+                    // sloppy tap into a flick.
+                    val minTravel = flickMinTravelPx(
+                        cell.height, flickGlideLive.value.flickDistanceDp,
                         viewConfiguration.touchSlop * HINT_FLICK_SLOP_FLOOR,
                     )
+                    // With no glide to tell it from, a flick may lean further,
+                    // go on past two keys and last almost until the key's hold
+                    // (#1664). A key that repeats while held waits on a delay
+                    // of its own, so it keeps the shorter clock.
+                    val limits = if (gestureEnabled) {
+                        FlickLimits.GLIDE
+                    } else {
+                        val repeats = liveRects.value.keyAt(at)?.holdRepeats() == true
+                        FlickLimits.withoutGlide(if (repeats) 0L else globeHoldMs.value)
+                    }
                     val points = ArrayList<GesturePoint>()
                     points.add(GesturePoint(down.position.x, down.position.y, down.uptimeMillis))
                     while (true) {
@@ -24704,10 +24733,10 @@ private fun KeyRows(
                                 { _, _ -> false }
                             }
                             val typed = when {
-                                hint != null && hintFlick(points, cell.height, minTravel, ontoLetter) ->
+                                hint != null && hintFlick(points, cell.height, minTravel, limits, ontoLetter) ->
                                     hintTextLive.value(hint.first)
                                 capital != null &&
-                                    keyFlick(points, cell.height, minTravel, KeyFlickDirection.UP, ontoLetter) ->
+                                    keyFlick(points, cell.height, minTravel, KeyFlickDirection.UP, limits, ontoLetter) ->
                                     capital.first
                                 else -> null
                             }
@@ -27435,8 +27464,9 @@ internal enum class ThumbFlick { NONE, HINT, CAPITAL }
  *
  * The one-finger loop's tests, unchanged, so #178's trade between a flick and a
  * short vertical swipe (`e→d`) is the same under both: [hintFlick] and
- * [keyFlick], and a floor of half a key's height or a little past the stroke's
- * own start distance ([startSlopPx], the cooldown included), whichever is more.
+ * [keyFlick], and a floor of half a key's height, scaled by Flick distance
+ * ([flickDistanceDp], #1664), or a little past the stroke's own start distance
+ * ([startSlopPx], the cooldown included), whichever is more.
  * The hint is asked first, as there. [landsOnLetter] is the one-finger
  * loop's test too: a fragment that lifts inside another letter's core, which
  * a two-thumb fragment like `o`→`k` mostly is, is part of the word (#859).
@@ -27446,14 +27476,20 @@ internal fun flickForKey(
     hintKeyHeightPx: Float?,
     capitalKeyHeightPx: Float?,
     startSlopPx: Float,
+    flickDistanceDp: Int = HALF_KEY_FLICK_DISTANCE_DP.toInt(),
     landsOnLetter: (x: Float, y: Float) -> Boolean = NoLetter,
 ): ThumbFlick {
-    fun floor(height: Float) = maxOf(height * HINT_FLICK_MIN_TRAVEL_HEIGHTS, startSlopPx * OCTOPUS_SLOP_CLEARANCE)
-    if (hintKeyHeightPx != null && hintFlick(points, hintKeyHeightPx, floor(hintKeyHeightPx), landsOnLetter)) {
+    fun floor(height: Float) = flickMinTravelPx(height, flickDistanceDp, startSlopPx * OCTOPUS_SLOP_CLEARANCE)
+    if (hintKeyHeightPx != null &&
+        hintFlick(points, hintKeyHeightPx, floor(hintKeyHeightPx), landsOnLetter = landsOnLetter)
+    ) {
         return ThumbFlick.HINT
     }
     if (capitalKeyHeightPx != null &&
-        keyFlick(points, capitalKeyHeightPx, floor(capitalKeyHeightPx), KeyFlickDirection.UP, landsOnLetter)
+        keyFlick(
+            points, capitalKeyHeightPx, floor(capitalKeyHeightPx), KeyFlickDirection.UP,
+            landsOnLetter = landsOnLetter,
+        )
     ) {
         return ThumbFlick.CAPITAL
     }
@@ -27547,6 +27583,8 @@ private suspend fun PointerInputScope.twoThumbGlide(
      * in this root-space cell, so a short fragment is not a flick (#859).
      */
     anotherLetterFrom: (cell: Rect, origin: Offset) -> (Float, Float) -> Boolean,
+    /** Flick distance, which scales the least travel of a hint or capital flick (#1664). */
+    flickDistanceDp: () -> Int,
     /** Resting fingers, shared with the keys' long press (#737). */
     restGate: RestGate,
     /**
@@ -27701,6 +27739,7 @@ private suspend fun PointerInputScope.twoThumbGlide(
                             hintKeyHeightPx = stroke.hint?.second?.height,
                             capitalKeyHeightPx = stroke.capital?.second?.height,
                             startSlopPx = stroke.startSlopPx,
+                            flickDistanceDp = flickDistanceDp(),
                             landsOnLetter = (stroke.hint ?: stroke.capital)?.second
                                 ?.let { cell -> anotherLetterFrom(cell, origin()) } ?: NoLetter,
                         )
@@ -29194,7 +29233,7 @@ internal fun rememberAboveAnchorPopup(flipBelow: Boolean = false): PopupPosition
     val density = LocalDensity.current
     return remember(density, flipBelow) {
         AboveAnchorPopupPositionProvider(with(density) { KeyPopupGap.roundToPx() }, flipBelow = flipBelow)
-    }.onItsHalf()
+    }.onItsHalf().onScreenFromBox()
 }
 
 /**
@@ -36310,6 +36349,7 @@ private fun Modifier.pointerInputKey(
             // What a still hold does when the key has no alternates to open.
             val numpadHold = key.action == KeyAction.Symbols && symbolsLongPressNumpad
             val pickerHold = key.action == KeyAction.LanguageSwitch
+            val lockHold = key.flickHoldLocksShift()
             awaitEachGesture {
                 val down = awaitFirstDown()
                 setPressed(true)
@@ -36329,6 +36369,8 @@ private fun Modifier.pointerInputKey(
                 // The number pad or the language picker opened on the hold:
                 // the lift is that hold's, not a tap.
                 var holdRan = false
+                // Shift held still: the lift locks it, unless it ends on an arm.
+                var lockHeld = false
                 var dir: FlickDirection? = null
                 val moakey = if (key.bendsVowels) MoakeyDrag(slopPx) else null
                 var bent: String? = null
@@ -36370,7 +36412,7 @@ private fun Modifier.pointerInputKey(
                 } else {
                     null
                 }
-                val longJob = if (key.opensAlternatesPopup() || numpadHold || pickerHold) {
+                val longJob = if (key.opensAlternatesPopup() || numpadHold || pickerHold || lockHold) {
                     scope.launch {
                         delay(longPressDelayMs.toLong())
                         // A thumb resting while the other types (#737), or a
@@ -36388,6 +36430,9 @@ private fun Modifier.pointerInputKey(
                                 numpadHold -> {
                                     holdRan = true
                                     onKey(key.copy(action = KeyAction.Numpad))
+                                }
+                                lockHold -> {
+                                    lockHeld = true
                                 }
                                 else -> {
                                     holdRan = true
@@ -36562,6 +36607,10 @@ private fun Modifier.pointerInputKey(
                     // went on to does not type as well (#875).
                     chorded -> Unit
                     holdRan && chosen == null -> if (hapticOnLongPressRelease) onKeyPress()
+                    lockHeld && chosen == null -> {
+                        onKey(key.copy(action = KeyAction.CapsLock))
+                        if (hapticOnLongPressRelease) onKeyPress()
+                    }
                     chosen != null && bent != null ->
                         onKey(chosen.copy(output = bent, shiftLabel = null, shiftText = null))
                     chosen != null && returnKey != null -> onKey(returnKey)
@@ -39103,6 +39152,7 @@ internal fun ClipInfoPopup(
     ) {
         IconHintHost {
             Surface(
+                modifier = Modifier.onScreenSize(),
                 shape = kb.menuShape(),
                 color = kb.popup,
                 border = kb.popupSurfaceBorder(),
@@ -39114,30 +39164,39 @@ internal fun ClipInfoPopup(
                         .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    if (item.shownName.isNotEmpty()) {
-                        ClipInfoRow(stringResource(R.string.ime_clip_name), item.shownName, kb.popupText)
-                    }
-                    ClipInfoRow(
-                        stringResource(R.string.ime_clip_info_copied),
-                        "$relative\n$exact",
-                        kb.popupText,
-                    )
-                    edited?.let {
-                        ClipInfoRow(stringResource(R.string.ime_clip_info_edited), it, kb.popupText)
-                    }
-                    item.sourceApp?.let {
-                        ClipInfoRow(stringResource(R.string.ime_clip_info_from), it, kb.popupText)
-                    }
-                    ClipInfoRow(stringResource(R.string.ime_clip_info_type), typeLabel, kb.popupText)
-                    sizeLabel?.let {
-                        ClipInfoRow(stringResource(R.string.ime_clip_info_size), it, kb.popupText)
-                    }
-                    if (item.sensitive) {
+                    // The details scroll on a short screen, so the icons under
+                    // them keep their room (#1456).
+                    Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (item.shownName.isNotEmpty()) {
+                            ClipInfoRow(stringResource(R.string.ime_clip_name), item.shownName, kb.popupText)
+                        }
                         ClipInfoRow(
-                            stringResource(R.string.ime_clip_info_private),
-                            stringResource(R.string.ime_clip_info_private_detail),
+                            stringResource(R.string.ime_clip_info_copied),
+                            "$relative\n$exact",
                             kb.popupText,
                         )
+                        edited?.let {
+                            ClipInfoRow(stringResource(R.string.ime_clip_info_edited), it, kb.popupText)
+                        }
+                        item.sourceApp?.let {
+                            ClipInfoRow(stringResource(R.string.ime_clip_info_from), it, kb.popupText)
+                        }
+                        ClipInfoRow(stringResource(R.string.ime_clip_info_type), typeLabel, kb.popupText)
+                        sizeLabel?.let {
+                            ClipInfoRow(stringResource(R.string.ime_clip_info_size), it, kb.popupText)
+                        }
+                        if (item.sensitive) {
+                            ClipInfoRow(
+                                stringResource(R.string.ime_clip_info_private),
+                                stringResource(R.string.ime_clip_info_private_detail),
+                                kb.popupText,
+                            )
+                        }
                     }
                     // The same row of icons the full text has (#612), at the end
                     // under the thumb, rather than a column of worded buttons as
@@ -39148,10 +39207,7 @@ internal fun ClipInfoPopup(
                     ) {
                         val tint = kb.popupText
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                            Row(
-                                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                            PopupIcons {
                                 // First (#612): on a picture, which has the most
                                 // icons, it was the one scrolled out of reach.
                                 onJump?.let {
