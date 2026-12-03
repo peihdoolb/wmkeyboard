@@ -422,4 +422,27 @@ class VietnameseAutocorrectServiceTest {
         space(service)
         assertEquals("gà ghim ghe ghế gì ", editor.text.toString())
     }
+
+    /**
+     * Keystroke order / adjacent-key slips that make the composer produce a
+     * non-syllable (e.g. "swuar" -> "sửua" instead of "suwar" -> "sửa", or
+     * "trid" -> "trí") are still corrected even when restoreMarks is off.
+     */
+    @Test
+    fun `telex keystroke transposition and adjacent slips are corrected with restore marks off`() {
+        val editor = RecordingEditor()
+        val service = keyboardOn(editor, restoreMarks = false, extra = listOf("sửa", "sủa", "ghim"))
+
+        type(service, "swuar")
+        space(service)
+        assertEquals("sửa ", editor.text.toString())
+
+        type(service, "trid")
+        space(service)
+        assertEquals("sửa trí ", editor.text.toString())
+
+        type(service, "gim")
+        space(service)
+        assertEquals("sửa trí ghim ", editor.text.toString())
+    }
 }

@@ -7761,12 +7761,16 @@ class SuggestionEngine(
         isSyllable: ((String) -> Boolean)? = null,
         correctSyllable: ((String) -> String?)? = null,
         composeBuffer: (String) -> String,
+        restoreMarks: Boolean = true,
     ): CorrectionDecision {
         if (typed.isEmpty() || composed.isEmpty()) return NO_CORRECTION
         val lowerComposed = composed.lowercase()
         val lowerTyped = typed.lowercase()
         if (lowerComposed.length < 2) return NO_CORRECTION
         if (skipAllCapsAutocorrect && isAllCaps(composed)) return NO_CORRECTION
+        if (languagesOwning(lowerTyped).any { it != primaryLanguageId }) {
+            return withTaughtFix(composed, lowerComposed, previousWord, NO_CORRECTION)
+        }
 
         // A known Vietnamese word (with real tone or accent) is protected unless shadowed.
         val known = inDictionaries(lowerComposed) || userLexicon.isEstablished(lowerComposed, learnedWordMinCount)
@@ -7775,13 +7779,17 @@ class SuggestionEngine(
         }
 
         // First, check if standard decideCorrection (e.g. mark restoration) produces a valid fix.
-        val standardDecision = decideCorrection(
-            composed,
-            touch = touch,
-            timingMultiplier = timingMultiplier,
-            previousWord = previousWord,
-            keys = keys,
-        )
+        val standardDecision = if (restoreMarks) {
+            decideCorrection(
+                composed,
+                touch = touch,
+                timingMultiplier = timingMultiplier,
+                previousWord = previousWord,
+                keys = keys,
+            )
+        } else {
+            NO_CORRECTION
+        }
         if (standardDecision.apply != null) {
             return standardDecision
         }
@@ -7859,7 +7867,7 @@ class SuggestionEngine(
         // E. Ranked fuzzy walk candidates for lowerComposed
         val ranked = rankedFor(lowerComposed, FuzzyBeamSearch.AUTOCORRECT_K / 2, touch, keys)
         for (c in ranked) {
-            if (c.edits <= 1 && c.completedChars == 0) {
+            if ((c.edits == 1 || (restoreMarks && c.edits == 0)) && c.completedChars == 0) {
                 consider(c.word, c.editCost)
             }
         }

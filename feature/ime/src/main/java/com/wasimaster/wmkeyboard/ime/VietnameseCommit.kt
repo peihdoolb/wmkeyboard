@@ -5,6 +5,7 @@ import com.wasimaster.wmkeyboard.core.input.composer.VietnameseOrthography
 import com.wasimaster.wmkeyboard.core.prediction.SuggestionEngine
 import com.wasimaster.wmkeyboard.core.prediction.TouchPoint
 import com.wasimaster.wmkeyboard.core.prediction.VietnameseKeys
+import java.text.Normalizer
 
 /**
  * A Telex or VNI word about to be committed with autocorrect on, and all that
@@ -60,12 +61,40 @@ internal class VietnameseCommit(
                 previousWord2 = previousWord2,
                 ownCapital = ownCapital,
             )
-            if (!restoreMarks || slip.apply != null || slip.offer != null) return slip
+            if (slip.apply != null || slip.offer != null) return slip
         }
-        return if (restoreMarks) {
+        val standard = if (restoreMarks) {
             engine.decideCorrection(composed, timingMultiplier = timingMultiplier, previousWord = previousWord)
         } else {
-            engine.decideTaughtFix(composed, previousWord)
+            null
         }
+        if (standard?.apply != null) return standard
+
+        if (shouldTryKeystrokeSlip(composed)) {
+            val keystrokeFix = engine.decideVietnameseCorrection(
+                typed = typed,
+                composed = composed,
+                touch = touch,
+                timingMultiplier = timingMultiplier,
+                previousWord = previousWord,
+                isSyllable = VietnameseOrthography::isSyllable,
+                correctSyllable = VietnameseOrthography::respelled,
+                composeBuffer = composer::composeBuffer,
+                restoreMarks = restoreMarks,
+            )
+            if (keystrokeFix.apply != null || keystrokeFix.offer != null) return keystrokeFix
+        }
+        return standard ?: engine.decideTaughtFix(composed, previousWord)
+    }
+
+    private fun shouldTryKeystrokeSlip(word: String): Boolean {
+        val clean = word.trim().lowercase()
+        if (clean.length < 2 || VietnameseOrthography.isSyllable(clean)) return false
+        // Skip abbreviations without vowels (e.g. "đc", "đkm") and deliberate teen-code
+        // words with non-Vietnamese onset letters that already carry a Vietnamese mark (e.g. "fải", "zậy").
+        val hasVowel = Normalizer.normalize(clean, Normalizer.Form.NFD).any { it in "aeiouy" }
+        if (!hasVowel) return false
+        if (VietnameseOrthography.hasVietnameseMark(clean) && clean[0] in "fjz") return false
+        return true
     }
 }
