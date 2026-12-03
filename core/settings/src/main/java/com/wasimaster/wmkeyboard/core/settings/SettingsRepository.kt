@@ -2367,6 +2367,14 @@ data class ToolbarBehavior(
      */
     val scrollable: Boolean = false,
     /**
+     * Fixed size packs the pinned tools against the bar's far end, the right
+     * in a bar that reads left to right, instead of beside the toolbox button
+     * (#1654). Their order and the toolbox button's place stay as they are.
+     * Off by default, which packs them to the left as before. Only read
+     * while neither [greedy] nor [scrollable] is on.
+     */
+    val toolsAtEnd: Boolean = false,
+    /**
      * On the device lock screen, hide the whole top strip (suggestions +
      * toolbar) and block the clipboard panel, so copied text — one-time codes,
      * passwords — and every pinned tool stay off a screen anyone can wake. Off
@@ -7116,6 +7124,12 @@ data class SmartChipSettings(
      */
     val noteLineExtras: Set<NoteLineExtra> = emptySet(),
     /**
+     * [NoteLineExtra.CLIPS] reads clips in incognito too (#1099), still never
+     * a sensitive or expired one nor in a password field. Off by default: the
+     * chip shows a clip's text on screen.
+     */
+    val noteLineClipsInIncognito: Boolean = false,
+    /**
      * A sum gets two chips, one that adds the answer after it and one that
      * puts it in its place (#1651). Off by default, which is one chip that
      * shows the sum and does both.
@@ -9174,6 +9188,13 @@ data class RowSettings(
      * is open the box takes it either way.
      */
     val clipWriteOwnRow: Boolean = false,
+    /**
+     * The share of the screen, in percent, the app keeps above the docked
+     * keyboard (#1551). While the keyboard leaves it less, the emoji row,
+     * then the symbol row, then the arrow row are left out until it has
+     * that much again. 0, the default, is off; otherwise [AppRoomPercentRange].
+     */
+    val appRoomPercent: Int = 0,
 )
 
 /**
@@ -10613,6 +10634,13 @@ data class GestureSettings(
      */
     val twoThumbPauseBand: Boolean = true,
     /**
+     * Whether the pause under [TwoThumbWordEnd.ALL_UP] or [TwoThumbWordEnd.LIFT]
+     * ends a word on full Pinyin, Double Pinyin and 14-key Pinyin too. Off by
+     * default: a reading there runs on until a candidate or a space takes it,
+     * so the pause leaves it open (45ec65bda).
+     */
+    val twoThumbPausePinyin: Boolean = false,
+    /**
      * Two, three or four fingers swiped together across the keys run an
      * action instead of typing (issue #647). On by default: the swipe is
      * claimed only once every finger down has moved the same way, which a
@@ -10856,10 +10884,10 @@ data class GestureSettings(
     /**
      * A glided word is spaced off the text in front of it, so two swiped words
      * do not run together and a word swiped onto the end of typed text does
-     * not either. Not a setting: it has no preference key and no row, and the
-     * global [autoSpaceAfterGlide] switch deliberately leaves it alone — a user
-     * who turned the trailing space off did not ask for `helloworld`. Only a
-     * keyboard mode's auto-space override turns it off (#184), because that
+     * not either. "Space before a glided word", its own switch (Telegram
+     * 14937): [autoSpaceAfterGlide] deliberately leaves it alone, since a user
+     * who turned the trailing space off did not ask for `helloworld`. A
+     * keyboard mode's auto-space override sets both (#184), because that
      * override promises every space in the field is one the user typed.
      */
     val autoSpaceBeforeGlide: Boolean = true,
@@ -11161,11 +11189,13 @@ data class GestureSettings(
     val learnSwipeStyle: Boolean = true,
     /**
      * How many ways of drawing one word [learnSwipeStyle] keeps apart
-     * (#326). Three is what the store always kept; the ceiling is high on
-     * purpose, so a user can let it grow and see in a backup how many a hand
-     * really uses before the default is revisited. Lowering it hides the
-     * least-used extras from the decoder at once and drops them only when the
-     * word next learns a new way. Range [GlideShapesPerWordRange].
+     * (#326). Five by default; the store always kept three before. Never
+     * written until the slider moves, so a user who left it alone gets the
+     * new default with nothing to migrate. The ceiling is high on purpose,
+     * so a user can let it grow and see in a backup how many a hand really
+     * uses. Lowering it hides the least-used extras from the decoder at once
+     * and drops them only when the word next learns a new way. Range
+     * [GlideShapesPerWordRange].
      */
     val shapesPerWord: Int = GlideShapeStore.DEFAULT_SHAPES_PER_WORD,
     val shapeSeeding: Boolean = false,
@@ -11682,6 +11712,12 @@ data class LayoutBehaviorSettings(
      */
     val languageEchoMs: Int = 500,
     /**
+     * A spacebar language swipe past the last language goes on to the first,
+     * and past the first to the last, as any other step does (#1698). Off,
+     * the ends are a detent: a flick stops there and only a longer pull wraps.
+     */
+    val languageSwipeLoops: Boolean = true,
+    /**
      * Size multiplier for the small corner hint character on each key (the
      * first long-press alternate, shown when [KeyboardSettings.longPressHints]
      * is on). 1.0 keeps the default 10sp base.
@@ -12163,6 +12199,13 @@ data class LayoutBehaviorSettings(
      * phone number or a time typed with spaces stays on ?123 the whole way.
      */
     val symbolsReturnOnSpace: Boolean = false,
+    /**
+     * Go back to the letters when Enter runs the field's action from the
+     * symbols layer (#1687): a message sent or a search run from ?123 leaves
+     * the next message starting on the letters. Next and Previous move to
+     * another field, which picks its own layer. On by default.
+     */
+    val symbolsReturnOnSend: Boolean = true,
     /**
      * Back on ?123 (either symbols page, or Fn) goes to the letters instead of
      * hiding the keyboard (#1352); the next Back hides it. Off by default, as
@@ -12819,6 +12862,23 @@ data class SuggestionStripSettings(
      * is a lone sign (ি) gets no space whatever this holds (#986).
      */
     val spaceAfterSuggestionOffLangs: Set<String> = DefaultSpaceAfterSuggestionOffLangs,
+    /**
+     * In a browser's address bar, the space after a pick waits for what comes
+     * next (#679): a letter, a digit or another pick types it first, and
+     * anything else (a full stop above all, so the words can still become a
+     * web address) goes in without it. Off by default, which types the space
+     * at once as everywhere else. Only read while [autoSpaceAfterSuggestion]
+     * gives the pick a space at all.
+     */
+    val addressBarSpaceWaits: Boolean = false,
+    /**
+     * The space after a picked or glided word waits for what comes next in
+     * every text field (#1682), FUTO's delayed space: a letter, a digit or
+     * another word types it first, and a mark goes against the word, so no
+     * space is left at the end of the text. Off by default. Only read while
+     * [autoSpaceAfterSuggestion] or the glide's own space gives the word one.
+     */
+    val spaceWaitsForNextKey: Boolean = false,
     /**
      * Leave the word you have already typed out of the strip, so every slot
      * offers something new.
@@ -14307,6 +14367,7 @@ class SettingsRepository(private val context: Context) {
             booleanPreferencesKey("symbols_return_to_letters")
         private val SYMBOLS_RETURN_CHARS = stringPreferencesKey("symbols_return_chars")
         private val SYMBOLS_RETURN_ON_SPACE = booleanPreferencesKey("symbols_return_on_space")
+        private val SYMBOLS_RETURN_ON_SEND = booleanPreferencesKey("symbols_return_on_send")
         private val BACK_LEAVES_SYMBOLS = booleanPreferencesKey("back_leaves_symbols")
         private val AUTO_SPACE_AFTER_SUGGESTION = booleanPreferencesKey("auto_space_after_suggestion")
         private val SPACE_AFTER_SUGGESTION_OFF_LANGS =
@@ -14351,6 +14412,7 @@ class SettingsRepository(private val context: Context) {
         private val SPACE_HOLD_PICKER_FOR_LONG_RING = booleanPreferencesKey("space_hold_picker_for_long_ring")
         private val SWITCHER_EXTRA_STOP = stringPreferencesKey("switcher_extra_stop")
         private val LANGUAGE_ECHO_MS = intPreferencesKey("language_echo_ms")
+        private val LANGUAGE_SWIPE_LOOPS = booleanPreferencesKey("language_swipe_loops")
         private val NUMERAL_SYSTEM_BY_LANG = stringPreferencesKey("numeral_system_by_lang")
         private val NUMERAL_COMMIT_SCOPE = stringPreferencesKey("numeral_commit_scope")
         private val SHIFT_ENTER_NEWLINE = booleanPreferencesKey("shift_enter_newline")
@@ -16669,6 +16731,7 @@ class SettingsRepository(private val context: Context) {
             twoThumbOneLetterPauseSet = p[GESTURE_TWO_THUMB_ONE_LETTER_PAUSE_MS] != null,
             twoThumbRetractWindowSet = p[GESTURE_TWO_THUMB_RETRACT_MS] != null,
             twoThumbPauseBand = p[GESTURE_TWO_THUMB_PAUSE_BAND] ?: defaults.gesture.twoThumbPauseBand,
+            twoThumbPausePinyin = TwoThumbPinyinPausePrefs.ends(p) ?: defaults.gesture.twoThumbPausePinyin,
             multiFingerSwipes = p[GESTURE_MULTI_FINGER] ?: defaults.gesture.multiFingerSwipes,
             fingerSwipes = p[GESTURE_FINGER_SWIPES]?.let(FingerSwipeCodec::decode)
                 ?: defaults.gesture.fingerSwipes,
@@ -16710,6 +16773,7 @@ class SettingsRepository(private val context: Context) {
                 ?.let { runCatching { GlideApostropheKey.valueOf(it) }.getOrNull() }
                 ?: legacyPossessiveKey(p, defaults),
             autoSpaceAfterGlide = p[GESTURE_AUTO_SPACE] ?: defaults.gesture.autoSpaceAfterGlide,
+            autoSpaceBeforeGlide = GlideLeadingSpacePrefs.before(p) ?: defaults.gesture.autoSpaceBeforeGlide,
             startThresholdSlop = p[GESTURE_START_THRESHOLD_SLOP] ?: defaults.gesture.startThresholdSlop,
             postTypeCooldownMs = p[GESTURE_POST_TYPE_COOLDOWN_MS] ?: defaults.gesture.postTypeCooldownMs,
             handwriteDotCooldownMs = p[GESTURE_HANDWRITE_DOT_COOLDOWN_MS] ?: defaults.gesture.handwriteDotCooldownMs,
@@ -16945,6 +17009,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.rows.recentWordPlacement,
             recentWordSteady = p[RECENT_WORD_STEADY] ?: defaults.rows.recentWordSteady,
             clipWriteOwnRow = ClipWriteRowPrefs.ownRow(p) ?: defaults.rows.clipWriteOwnRow,
+            appRoomPercent = AppRoomPrefs.percent(p) ?: defaults.rows.appRoomPercent,
         )
 
     private fun readCjk(p: Preferences, defaults: KeyboardSettings) =
@@ -17329,6 +17394,9 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.suggestionStrip.autoSpaceAfterSuggestion,
             spaceAfterSuggestionOffLangs = p[SPACE_AFTER_SUGGESTION_OFF_LANGS]
                 ?: defaults.suggestionStrip.spaceAfterSuggestionOffLangs,
+            addressBarSpaceWaits = AddressBarSpacePrefs.waits(p) ?: defaults.suggestionStrip.addressBarSpaceWaits,
+            spaceWaitsForNextKey = AddressBarSpacePrefs.waitsEverywhere(p)
+                ?: defaults.suggestionStrip.spaceWaitsForNextKey,
             skipTypedWord = p[SKIP_TYPED_WORD] ?: defaults.suggestionStrip.skipTypedWord,
             typedWordFirst = p[TYPED_WORD_FIRST] ?: defaults.suggestionStrip.typedWordFirst,
             rankMarks = p[SUGGESTION_RANK_MARKS] ?: defaults.suggestionStrip.rankMarks,
@@ -17640,6 +17708,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.layoutBehavior.switcherExtraStop,
             languageEchoMs = p[LANGUAGE_ECHO_MS]?.coerceIn(LanguageEchoMsRange)
                 ?: defaults.layoutBehavior.languageEchoMs,
+            languageSwipeLoops = p[LANGUAGE_SWIPE_LOOPS] ?: defaults.layoutBehavior.languageSwipeLoops,
             numeralSystemByLang = p[NUMERAL_SYSTEM_BY_LANG]
                 ?.let { decodeNumeralSystems(it) }
                 ?: defaults.layoutBehavior.numeralSystemByLang,
@@ -17713,6 +17782,8 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.layoutBehavior.symbolsReturnChars,
             symbolsReturnOnSpace = p[SYMBOLS_RETURN_ON_SPACE]
                 ?: defaults.layoutBehavior.symbolsReturnOnSpace,
+            symbolsReturnOnSend = p[SYMBOLS_RETURN_ON_SEND]
+                ?: defaults.layoutBehavior.symbolsReturnOnSend,
             backLeavesSymbols = p[BACK_LEAVES_SYMBOLS] ?: defaults.layoutBehavior.backLeavesSymbols,
             // Derived from whether the key is *there*, not from its value —
             // see the fields' own docs. This is the only place that
@@ -17761,6 +17832,7 @@ class SettingsRepository(private val context: Context) {
             labelsFixedWidth = p[TOOLBAR_LABELS_FIXED_WIDTH] ?: defaults.toolbarBehavior.labelsFixedWidth,
             greedy = p[TOOLBAR_GREEDY] ?: defaults.toolbarBehavior.greedy,
             scrollable = p[TOOLBAR_SCROLLABLE] ?: defaults.toolbarBehavior.scrollable,
+            toolsAtEnd = ToolbarToolsEndPrefs.atEnd(p) ?: defaults.toolbarBehavior.toolsAtEnd,
             hideWhenLocked = p[TOOLBAR_HIDE_WHEN_LOCKED] ?: defaults.toolbarBehavior.hideWhenLocked,
             keepToolsAcrossApps = p[TOOLS_KEEP_ACROSS_APPS] ?: defaults.toolbarBehavior.keepToolsAcrossApps,
             keepToolsSeconds = p[TOOLS_KEEP_SECONDS]?.coerceIn(KeepToolsSecondsRange)
@@ -18571,6 +18643,7 @@ class SettingsRepository(private val context: Context) {
                 ?.let { runCatching { NoteLineJoin.valueOf(it) }.getOrNull() }
                 ?: defaults.smartChips.noteLineJoin,
             noteLineExtras = NoteLinePrefs.extras(p) ?: defaults.smartChips.noteLineExtras,
+            noteLineClipsInIncognito = NoteLineIncognitoPrefs.clips(p) ?: defaults.smartChips.noteLineClipsInIncognito,
             twoForSums = SumChipPrefs.two(p) ?: defaults.smartChips.twoForSums,
         )
 
@@ -21117,6 +21190,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setToolbarScrollable(value: Boolean) =
         editPrefs { it[TOOLBAR_SCROLLABLE] = value }
 
+    /** [ToolbarBehavior.toolsAtEnd] (#1654). */
+    suspend fun setToolbarToolsAtEnd(value: Boolean) =
+        editPrefs { ToolbarToolsEndPrefs.setAtEnd(it, value) }
+
     suspend fun setToolbarHideWhenLocked(value: Boolean) =
         editPrefs { it[TOOLBAR_HIDE_WHEN_LOCKED] = value }
 
@@ -22797,7 +22874,57 @@ class SettingsRepository(private val context: Context) {
         fullWidthBars: Boolean? = null,
         /** The resize tool's toolbar handle (#1261). */
         toolbarHeightDp: Int? = null,
+        /**
+         * The custom theme on the board (#1690). On the upright board the sizes
+         * its own layout holds go into it rather than the settings, which it
+         * would go on covering; see [ThemeSizePins].
+         */
+        themeId: String? = null,
     ) = editPrefs { prefs ->
+        val pins = themeId?.takeUnless { variant.isOverride }?.let { id ->
+            val themes = prefs[CUSTOM_THEMES]?.let { ThemeCodec.decodeList(it) }.orEmpty()
+            val family = themes.findThemeFamily(id) ?: return@let null
+            val member = family.selfAndVariants().find { it.id == id } ?: return@let null
+            val held = member.sizePins().takeIf { it.any } ?: return@let null
+            val next = family.replacingMember(id) {
+                it.withResizedSizes(
+                    keyHeightDp = keyHeightDp?.coerceIn(KEY_HEIGHT_MIN_DP, KEY_HEIGHT_MAX_DP),
+                    numberRowHeightDp = numberRowHeightDp?.coerceIn(KEY_HEIGHT_MIN_DP, KEY_HEIGHT_MAX_DP),
+                    sidePadLeftScale = sidePadLeftScale?.coerceIn(SidePadScaleRange.start, SidePadScaleRange.endInclusive),
+                    sidePadRightScale = sidePadRightScale?.coerceIn(SidePadScaleRange.start, SidePadScaleRange.endInclusive),
+                    toolbarHeightDp = toolbarHeightDp?.coerceIn(ToolbarHeightRange),
+                )
+            }
+            if (next != family) {
+                prefs[CUSTOM_THEMES] = ThemeCodec.encodeList(themes.filter { it.id != family.id } + next)
+            }
+            held
+        } ?: ThemeSizePins()
+        writeResizeSizes(
+            prefs = prefs,
+            variant = variant,
+            keyHeightDp = keyHeightDp.takeUnless { pins.keyHeight },
+            numberRowHeightDp = numberRowHeightDp.takeUnless { pins.numberRow },
+            bottomPaddingDp = bottomPaddingDp,
+            sidePadLeftScale = sidePadLeftScale.takeUnless { pins.sidePadLeft },
+            sidePadRightScale = sidePadRightScale.takeUnless { pins.sidePadRight },
+            fullWidthBars = fullWidthBars,
+            toolbarHeightDp = toolbarHeightDp.takeUnless { pins.toolbar },
+        )
+    }
+
+    /** [setVariantSizing]'s settings half, the sizes no theme holds. */
+    private fun writeResizeSizes(
+        prefs: MutablePreferences,
+        variant: ScreenVariant,
+        keyHeightDp: Int?,
+        numberRowHeightDp: Int?,
+        bottomPaddingDp: Int?,
+        sidePadLeftScale: Float?,
+        sidePadRightScale: Float?,
+        fullWidthBars: Boolean?,
+        toolbarHeightDp: Int?,
+    ) {
         toolbarHeightDp?.let {
             prefs[if (variant.isOverride) variantToolbarHeightKey(variant) else TOOLBAR_HEIGHT] = it.coerceIn(ToolbarHeightRange)
         }
@@ -24178,7 +24305,7 @@ class SettingsRepository(private val context: Context) {
      * repository never has to model a shape store's internals. Bounded without
      * a cap of its own: the shapes file is the big one, and it holds at most
      * `GlideShapeStore.MAX_WORDS` words of a few hundred bytes each at the
-     * default three shapes a word, about 2 KB at the most a user can ask for.
+     * default five shapes a word, about 2 KB at the most a user can ask for.
      */
     private fun swipeSection(): JsonElement? {
         val parts = SWIPE_SECTION_KEYS.mapNotNull { (key, path) ->
@@ -24410,9 +24537,11 @@ class SettingsRepository(private val context: Context) {
         appVersion: Int,
         appVersionName: String,
         excludeKeys: Set<String> = emptySet(),
+        /** Whether the caller encrypts the file; see [exportSections]. */
+        encrypted: Boolean = false,
     ) {
         ConfigBackup.encodeSectionsTo(out, appVersion, appVersionName, sections) { section ->
-            exportSections(setOf(section), includeSecrets, excludeKeys)[section]
+            exportSections(setOf(section), includeSecrets, excludeKeys, encrypted)[section]
         }
     }
 
@@ -24425,6 +24554,11 @@ class SettingsRepository(private val context: Context) {
         sections: Set<ConfigBackup.Section>,
         includeSecrets: Boolean,
         excludeKeys: Set<String> = emptySet(),
+        /**
+         * Whether what this returns goes into an encrypted file. Locked notes
+         * travel only then, and only with [includeSecrets] (#560).
+         */
+        encrypted: Boolean = false,
     ): Map<ConfigBackup.Section, JsonElement> {
         val prefs = context.dataStore.data.first()
         val out = LinkedHashMap<ConfigBackup.Section, JsonElement>()
@@ -24524,8 +24658,13 @@ class SettingsRepository(private val context: Context) {
         }
         if (ConfigBackup.Section.NOTES in sections) {
             // Locked notes travel only with the secrets: the same switch, for
-            // the same reason — this file is easy to send somewhere.
-            readStore(NoteStore.FILE_PATH)?.let { out[ConfigBackup.Section.NOTES] = withNoteAttachments(NotesBackup.portable(it, includeSecrets)) }
+            // the same reason — this file is easy to send somewhere. And only
+            // in an encrypted file, opened from this phone's seal so that
+            // another phone can read them (#560).
+            readStore(NoteStore.FILE_PATH)?.let {
+                val portable = NotesBackup.portable(it, includeSecrets && encrypted, com.wasimaster.wmkeyboard.core.notes.NoteSeal.DEFAULT.value)
+                out[ConfigBackup.Section.NOTES] = withNoteAttachments(portable)
+            }
         }
         if (ConfigBackup.Section.CLOCK in sections) {
             // Only when the clock was ever used: its store file is the sign.
@@ -24837,7 +24976,13 @@ class SettingsRepository(private val context: Context) {
             (obj[NotesBackup.ATTACHMENTS] as? JsonObject)?.let(::restoreNoteAttachments)
             // A bundle made without secrets left this phone's locked notes
             // out; restoring it must not delete them.
-            val merged = NotesBackup.keepingLocalLocked(JsonObject(obj - NotesBackup.ATTACHMENTS), readStore(NoteStore.FILE_PATH) as? JsonObject)
+            val kept = NotesBackup.keepingLocalLocked(JsonObject(obj - NotesBackup.ATTACHMENTS), readStore(NoteStore.FILE_PATH) as? JsonObject)
+            // The locked notes the file carries open, sealed under this phone's key (#560).
+            val merged = NotesBackup.sealLocked(
+                kept,
+                com.wasimaster.wmkeyboard.core.notes.NoteSeal.DEFAULT.value,
+                com.wasimaster.wmkeyboard.core.notes.NoteSeal.lockFor(java.io.File(context.filesDir, NoteStore.FILE_PATH)),
+            )
             if (writeStore(NoteStore.FILE_PATH, merged)) {
                 restored.add(ConfigBackup.Section.NOTES)
                 // The keyboard holds the notes in memory; without this it
@@ -25703,6 +25848,14 @@ class SettingsRepository(private val context: Context) {
             it[SPACE_AFTER_SUGGESTION_OFF_LANGS] = if (enabled) off - langId else off + langId
         }
 
+    /** [SuggestionStripSettings.addressBarSpaceWaits] (#679). */
+    suspend fun setAddressBarSpaceWaits(value: Boolean) =
+        editPrefs { AddressBarSpacePrefs.setWaits(it, value) }
+
+    /** [SuggestionStripSettings.spaceWaitsForNextKey] (#1682). */
+    suspend fun setSpaceWaitsForNextKey(value: Boolean) =
+        editPrefs { AddressBarSpacePrefs.setWaitsEverywhere(it, value) }
+
     suspend fun setExpandUserDictShortcuts(value: Boolean) =
         editPrefs { it[EXPAND_USER_DICT_SHORTCUTS] = value }
 
@@ -25934,6 +26087,7 @@ class SettingsRepository(private val context: Context) {
         it.remove(TOOLBAR_GREEDY)
         it.remove(TOOLBAR_HEIGHT)
         it.remove(TOOLBAR_SCROLLABLE)
+        ToolbarToolsEndPrefs.clear(it)
         it.remove(TOOLBAR_HIDE_WHEN_LOCKED)
         it.remove(TOOLS_KEEP_ACROSS_APPS)
         it.remove(TOOLS_KEEP_MINUTES)
@@ -26245,6 +26399,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSymbolsReturnOnSpace(value: Boolean) =
         editPrefs { it[SYMBOLS_RETURN_ON_SPACE] = value }
 
+    suspend fun setSymbolsReturnOnSend(value: Boolean) =
+        editPrefs { it[SYMBOLS_RETURN_ON_SEND] = value }
+
     suspend fun setBackLeavesSymbols(value: Boolean) =
         editPrefs { it[BACK_LEAVES_SYMBOLS] = value }
 
@@ -26550,6 +26707,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setGestureTwoThumbPauseBand(value: Boolean) =
         editPrefs { it[GESTURE_TWO_THUMB_PAUSE_BAND] = value }
 
+    /** [GestureSettings.twoThumbPausePinyin]. */
+    suspend fun setGestureTwoThumbPausePinyin(value: Boolean) =
+        editPrefs { TwoThumbPinyinPausePrefs.setEnds(it, value) }
+
     suspend fun setMultiFingerSwipes(value: Boolean) =
         editPrefs { it[GESTURE_MULTI_FINGER] = value }
 
@@ -26770,6 +26931,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setGestureAutoSpace(value: Boolean) =
         editPrefs { it[GESTURE_AUTO_SPACE] = value }
+
+    /** [GestureSettings.autoSpaceBeforeGlide] (Telegram 14937). */
+    suspend fun setGestureAutoSpaceBefore(value: Boolean) =
+        editPrefs { GlideLeadingSpacePrefs.setBefore(it, value) }
 
     /** @see GestureSettings.startRadius; the bounds match the slider's. */
     suspend fun setGestureStartRadius(value: Float) =
@@ -27440,6 +27605,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setLanguageEchoMs(value: Int) =
         editPrefs { it[LANGUAGE_ECHO_MS] = value.coerceIn(LanguageEchoMsRange) }
 
+    suspend fun setLanguageSwipeLoops(value: Boolean) =
+        editPrefs { it[LANGUAGE_SWIPE_LOOPS] = value }
+
     suspend fun setNumeralCommitScope(value: NumeralCommitScope) =
         editPrefs { it[NUMERAL_COMMIT_SCOPE] = value.name }
 
@@ -27792,6 +27960,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setClipWriteOwnRow(value: Boolean) =
         editPrefs { ClipWriteRowPrefs.setOwnRow(it, value) }
+
+    /** See [RowSettings.appRoomPercent]; under [AppRoomPercentRange] is off. */
+    suspend fun setAppRoomPercent(value: Int) =
+        editPrefs { AppRoomPrefs.setPercent(it, value) }
 
     /** The bar's language filter: a language id, or null for every language. */
     suspend fun setDictionaryBarFilter(langId: String?) =
@@ -28729,6 +28901,19 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSyncWithPairedDevices(value: Boolean) = editPrefs { it[SYNC_WITH_PAIRED_DEVICES] = value }
 
+    /**
+     * Whether phones and computers synced over KDE Connect are looked for in
+     * the background (#308); off by default. Its own flow, like
+     * [photoRotationStates]: [KeyboardSettings] is near its argument ceiling.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val phoneSyncBackground: Flow<Boolean> = unlocked
+        .flatMapLatest { isUnlocked -> if (isUnlocked) context.dataStore.data else flowOf(emptyPreferences()) }
+        .map { PhoneSyncPrefs.background(it) }
+        .distinctUntilChanged()
+
+    suspend fun setPhoneSyncBackground(value: Boolean) = editPrefs { PhoneSyncPrefs.setBackground(it, value) }
+
     /** @see SyncSettings.wifiOnly */
     suspend fun setSyncWifiOnly(value: Boolean) = editPrefs { it[SYNC_WIFI_ONLY] = value }
 
@@ -29438,6 +29623,26 @@ class SettingsRepository(private val context: Context) {
     suspend fun setGifFavouritesToOfflineGifs(value: Boolean) =
         editPrefs { OfflineGifPrefs.setFavourites(it, value) }
 
+    /**
+     * Whether other apps' share sheets list "Add to My GIFs" ([VideoGifSharePrefs]).
+     * A flow of its own: KeyboardSettings is near its size limit. Nothing until
+     * the first unlock, so a locked start never brings back an entry that was
+     * turned off.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val videoGifShareEntry: Flow<Boolean> = unlocked
+        .flatMapLatest { isUnlocked ->
+            if (isUnlocked) {
+                context.dataStore.data.map { p -> VideoGifSharePrefs.on(p) ?: VideoGifSharePrefs.DEFAULT }
+            } else {
+                kotlinx.coroutines.flow.emptyFlow()
+            }
+        }
+        .distinctUntilChanged()
+
+    suspend fun setVideoGifShareEntry(value: Boolean) =
+        editPrefs { VideoGifSharePrefs.setOn(it, value) }
+
     suspend fun setGifContentFilter(value: GifContentFilter) =
         editPrefs { it[GIF_CONTENT_FILTER] = value.name }
 
@@ -29862,6 +30067,10 @@ class SettingsRepository(private val context: Context) {
     /** @see SmartChipSettings.noteLineExtras */
     suspend fun setSmartChipNoteLineExtras(value: Set<NoteLineExtra>) =
         editPrefs { NoteLinePrefs.setExtras(it, value) }
+
+    /** @see SmartChipSettings.noteLineClipsInIncognito */
+    suspend fun setSmartChipNoteLineClipsInIncognito(value: Boolean) =
+        editPrefs { NoteLineIncognitoPrefs.setClips(it, value) }
 
     /** @see SmartChipSettings.twoForSums */
     suspend fun setSmartChipTwoForSums(value: Boolean) =

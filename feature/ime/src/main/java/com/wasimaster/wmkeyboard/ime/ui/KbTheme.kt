@@ -182,6 +182,7 @@ import com.wasimaster.wmkeyboard.core.theme.keyTextureScaleOrDefault
 import com.wasimaster.wmkeyboard.core.theme.popupGlass
 import com.wasimaster.wmkeyboard.core.theme.popupKey
 import com.wasimaster.wmkeyboard.core.theme.popupKeyUnlessBlurred
+import com.wasimaster.wmkeyboard.core.theme.pictureKeyShows
 import com.wasimaster.wmkeyboard.core.theme.popupOnKeyOrNull
 import com.wasimaster.wmkeyboard.core.theme.safeContainerKind
 import androidx.compose.ui.layout.ContentScale
@@ -680,6 +681,10 @@ data class KbFrost(
     val popupKey: Color? = null,
     /** [popupKey] only where the app behind cannot be blurred; see `FrostSpec.popupKeyUnlessBlurred`. */
     val popupKeyUnlessBlurred: Boolean = false,
+    /** The keys kept off the picture on the keys, and how they look; null when every key shows it. */
+    val uncut: KbUncut? = null,
+    /** The keys' own picture while the picture is on them, or null for the background image; see `FrostSpec.keyPicture`. */
+    val keyPicture: String? = null,
 ) {
     fun has(surface: FrostSurface): Boolean = surface in surfaces
 
@@ -700,6 +705,26 @@ data class KbFrost(
             else -> BackdropKind.WALLPAPER
         }
     }
+}
+
+/**
+ * The keys that keep the theme's own look while its picture is on the others
+ * (#1675; `FrostSpec.pictureKeys`), and that look: the fills, gradient and
+ * glass the theme had before the picture went on its keys (`CutoutColors`).
+ * Null fills are a theme cut by a build that kept nothing; such a key is its
+ * class's fill made opaque.
+ */
+@Immutable
+data class KbUncut(
+    val pictureKeys: List<String>,
+    val key: Color?,
+    val modifierKey: Color?,
+    val keyGradient: GradientSpec?,
+    /** The theme's own glass, for the rim and grain; null for a theme that had none. */
+    val glass: KbFrost?,
+) {
+    /** Whether the key named [ids], most specific first, of [surface] shows the picture. */
+    fun showsPicture(ids: List<String>, surface: FrostSurface): Boolean = pictureKeyShows(pictureKeys, ids, surface)
 }
 
 /** The picture a glass theme is sampling; see [KbFrost.backdropKind]. */
@@ -1526,6 +1551,18 @@ internal fun resolveFrost(spec: FrostSpec, dark: Boolean): KbFrost? {
         popupGlass = spec.popupGlass?.let { resolveFrost(it.copy(cutout = false), dark) },
         popupKey = spec.popupKey?.let(::colorOf),
         popupKeyUnlessBlurred = spec.popupKeyUnlessBlurred,
+        uncut = spec.pictureKeys?.takeIf { spec.cutout }?.let { keys ->
+            val before = spec.beforeCutout
+            KbUncut(
+                pictureKeys = keys,
+                key = before?.key?.let(::colorOf),
+                modifierKey = before?.modifierKey?.let(::colorOf),
+                keyGradient = before?.keyGradient,
+                // Not cut itself, as for the popups.
+                glass = before?.glass?.takeIf { it.enabled }?.let { resolveFrost(it.copy(cutout = false), dark) },
+            )
+        },
+        keyPicture = spec.keyPicture?.takeIf { spec.cutout },
     )
 }
 
@@ -2051,6 +2088,8 @@ fun KeyboardThemeProvider(
     }
     // The theme the font axes come from: its own, and its per-script ones.
     val fontTheme = remember(settings, darkSlot) { settings.activeThemeSpec(darkSlot) }
+    // The long-press highlight's shape, from the same theme; see [LocalPopupHighlight].
+    val popupHighlight = remember(fontTheme) { popupHighlightOf(fontTheme) }
     val axesOf: (String, Boolean, FontRole) -> Map<String, Float> = remember(settings.fontAxes, fontTheme, scriptId) {
         { id, latinSide, role -> boardFontAxes(settings, fontTheme, scriptId, id, latinSide, role) }
     }
@@ -2268,6 +2307,7 @@ fun KeyboardThemeProvider(
             LocalEmojiShaper provides emojiShaper,
             LocalScriptLabelFont provides scriptLabelFont,
             LocalBoardFonts provides boardFonts,
+            LocalPopupHighlight provides popupHighlight,
             content = content,
         )
     }
@@ -2691,8 +2731,11 @@ fun BoxScope.BoardBackground(
     // it against. Nothing is composed for a theme without glass.
     val frost = kb.frost
     val blurLive = windowFrostLive(kb)
-    val kind = frost?.backdropKind(hasImage = imagePath != null, blurLive = blurLive)
-    if (frost != null) FrostBackdropLoader(kb, imagePath, kind, targetW, targetH)
+    // The keys' own picture, where the theme gives them one (#1675): the glass
+    // samples it, and the board keeps the image above.
+    val glassImage = frost?.keyPicture ?: imagePath
+    val kind = frost?.backdropKind(hasImage = glassImage != null, blurLive = blurLive)
+    if (frost != null) FrostBackdropLoader(kb, glassImage, kind, targetW, targetH)
     // The wallpaper backdrop is the board's picture, under the tint: what a
     // theme that wanted the app blurred gets instead where it cannot be, and
     // what a theme that asked for the wallpaper gets everywhere. A theme image
@@ -2797,11 +2840,12 @@ private fun boardShowsFrostedImage(kb: KbTheme, imagePath: String?): Boolean {
  * through the glass: a still one baked, a playing one sliced from the moving
  * drawable (see FrostBackdrop.animated). Before #1394 a playing picture stayed
  * on the board, under a board colour the cut had made opaque, so neither the
- * keys nor the board showed it.
+ * keys nor the board showed it. Keys with a picture of their own (#1675)
+ * leave the board its image.
  */
 private fun boardHidesImage(kb: KbTheme, imagePath: String?): Boolean {
     val frost = kb.frost ?: return false
-    if (imagePath == null || !frost.cutout) return false
+    if (imagePath == null || !frost.cutout || frost.keyPicture != null) return false
     return frost.backdrop == com.wasimaster.wmkeyboard.core.theme.FrostBackdropSource.AUTO ||
         frost.backdrop == com.wasimaster.wmkeyboard.core.theme.FrostBackdropSource.IMAGE
 }

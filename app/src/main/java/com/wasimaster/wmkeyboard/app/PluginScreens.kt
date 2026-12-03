@@ -10,8 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.ArrowForward
-import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Block
-import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.CheckCircle
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Autorenew
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Code
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Preview
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Delete
@@ -21,7 +20,6 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.MoreVert
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.PowerSettingsNew
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Public
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Settings
-import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ToggleOn
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Widgets
 import com.wasimaster.wmkeyboard.core.settings.PluginToolPlace
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
@@ -282,28 +280,13 @@ internal fun PluginsScreen(repository: SettingsRepository, settings: LiveSetting
         )
     }
 
-    PluginFactsGroups()
-
-    // Outside the master switch on purpose: writing and previewing a plugin runs
-    // nothing in the keyboard, and a plugin can be written before plugins are on.
-    SettingsGroup(stringResource(R.string.plugin_ide_group_title), level = SettingLevel.ADVANCED) {
-        item {
-            WmRow(
-                title = stringResource(R.string.plugin_ide_entry_title),
-                icon = SettingsRowIcons[R.string.plugin_ide_entry_title],
-                subtitle = stringResource(R.string.plugin_ide_entry_subtitle_python),
-                trailing = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null) },
-                onClick = { onNavigate("plugin_ide") },
-            )
-        }
-    }
-
-    PluginDeveloperModeGroup()
-
     // Outside the master switch: the Lua plugins went whether or not plugins
     // are on now, and their data is the user's either way.
     if (retired.isNotEmpty() || parked.isNotEmpty()) RetiredPluginsGroup(store, retired, parked)
 
+    // The user's own plugins come straight after the switches (#1676): this
+    // screen is where they are managed, and the list of what a plugin can do
+    // is reference, closed below them.
     if (enabled) {
         SettingsGroup(stringResource(R.string.plugins_installed_title)) {
             if (plugins.isEmpty()) {
@@ -362,6 +345,24 @@ internal fun PluginsScreen(repository: SettingsRepository, settings: LiveSetting
             }
         }
     }
+
+    PluginFactsCard()
+
+    // Outside the master switch on purpose: writing and previewing a plugin runs
+    // nothing in the keyboard, and a plugin can be written before plugins are on.
+    SettingsGroup(stringResource(R.string.plugin_ide_group_title), level = SettingLevel.ADVANCED) {
+        item {
+            WmRow(
+                title = stringResource(R.string.plugin_ide_entry_title),
+                icon = SettingsRowIcons[R.string.plugin_ide_entry_title],
+                subtitle = stringResource(R.string.plugin_ide_entry_subtitle_python),
+                trailing = { Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null) },
+                onClick = { onNavigate("plugin_ide") },
+            )
+        }
+    }
+
+    PluginDeveloperModeGroup()
 
     // The same disclosure the file-manager path shows: what the plugin says it
     // is and what it may do, before a line of its code is on the device.
@@ -522,60 +523,6 @@ internal fun pluginCombinationWarning(
     } else {
         context.getString(com.wasimaster.wmkeyboard.plugins.R.string.core_plugins_permission_combination_ai_warning)
     }
-}
-
-/**
- * What a plugin can and cannot do, built from [PluginPermission.all] so the
- * list cannot drift from what the sandbox enforces: what every plugin may do,
- * what one may do if it lists it before install, what waits for the user's
- * switch, and what none may do whatever it lists.
- */
-@Composable
-private fun PluginFactsGroups() {
-    val listed = PluginPermission.all.filter { !it.isRisky }
-    val risky = PluginPermission.all.filter { it.isRisky }
-    val yes = MaterialTheme.colorScheme.primary
-    SettingsGroup(
-        stringResource(R.string.plugins_facts_title),
-        info = stringResource(R.string.plugins_facts_info_v5),
-        level = SettingLevel.STANDARD,
-    ) {
-        item { PluginFact(stringResource(R.string.plugins_fact_always_panel), Icons.Outlined.CheckCircle, yes) }
-        item { PluginFact(stringResource(R.string.plugins_fact_always_tile), Icons.Outlined.CheckCircle, yes) }
-    }
-    SettingsGroup(stringResource(R.string.plugins_facts_listed_title), level = SettingLevel.STANDARD) {
-        for (permission in listed) {
-            item(key = "fact:${permission.wire}") { PluginFact(stringResource(permission.labelRes), Icons.Outlined.CheckCircle, yes) }
-        }
-    }
-    SettingsGroup(stringResource(R.string.plugins_facts_granted_title), level = SettingLevel.STANDARD) {
-        for (permission in risky) {
-            item(key = "fact:${permission.wire}") {
-                PluginFact(stringResource(permission.labelRes), Icons.Outlined.ToggleOn, MaterialTheme.colorScheme.tertiary)
-            }
-        }
-    }
-    SettingsGroup(stringResource(R.string.plugins_facts_never_title), level = SettingLevel.STANDARD) {
-        for (res in NeverFacts) {
-            item(key = "never:$res") { PluginFact(stringResource(res), Icons.Outlined.Block, MaterialTheme.colorScheme.error) }
-        }
-    }
-}
-
-private val NeverFacts = listOf(
-    R.string.plugins_fact_never_typing,
-    R.string.plugins_fact_never_watch,
-    R.string.plugins_fact_never_private,
-    R.string.plugins_fact_never_background,
-    R.string.plugins_fact_never_code,
-)
-
-@Composable
-private fun PluginFact(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector, tint: androidx.compose.ui.graphics.Color) {
-    WmRow(
-        title = text,
-        leading = { Icon(icon, contentDescription = null, tint = tint) },
-    )
 }
 
 /**
@@ -773,6 +720,15 @@ private fun PluginFileTypesGroup(plugin: InstalledPlugin) {
                 )
             }
         }
+        for (converter in plugin.providers.filter(com.wasimaster.wmkeyboard.core.plugins.PluginConverters::isConverter)) {
+            item(key = "convert:${converter.providerId}") {
+                WmRow(
+                    title = converter.name.ifBlank { plugin.displayName },
+                    subtitle = stringResource(R.string.plugins_file_types_convert, types(converter.extensions, emptyList(), converter.mimes), converter.to),
+                    icon = Icons.Outlined.Autorenew,
+                )
+            }
+        }
     }
 }
 
@@ -936,9 +892,13 @@ internal fun PluginDetailScreen(
         }
     }
 
-    if (plugin.providers.isNotEmpty()) PluginProvidersGroup(plugin, repository, settings)
+    // A converter is no provider list's row: it shows under Files, with the file types.
+    val converts = plugin.providers.any(com.wasimaster.wmkeyboard.core.plugins.PluginConverters::isConverter)
+    if (plugin.providers.any { !com.wasimaster.wmkeyboard.core.plugins.PluginConverters.isConverter(it) }) {
+        PluginProvidersGroup(plugin, repository, settings)
+    }
 
-    if (plugin.previews.isNotEmpty() || plugin.syntax.isNotEmpty()) PluginFileTypesGroup(plugin)
+    if (plugin.previews.isNotEmpty() || plugin.syntax.isNotEmpty() || converts) PluginFileTypesGroup(plugin)
 
     SettingsGroup(stringResource(R.string.plugins_storage_title), level = SettingLevel.STANDARD) {
         item {
@@ -948,6 +908,7 @@ internal fun PluginDetailScreen(
                     usedBytes / 1024,
                     quota.maxTotal / 1024,
                 ),
+                icon = SettingsRowIcons[R.string.plugins_storage_used_label],
                 subtitle = stringResource(R.string.plugins_storage_subtitle),
             )
         }
@@ -1042,7 +1003,9 @@ private fun PluginPermissionsGroup(store: PluginStore, plugin: InstalledPlugin, 
             item { WmRow(title = stringResource(R.string.plugins_permissions_none)) }
         }
         for (permission in declared.filter { !it.isRisky }) {
-            item(key = "perm:${permission.wire}") { WmRow(title = stringResource(permission.labelRes)) }
+            item(key = "perm:${permission.wire}") {
+                WmRow(title = stringResource(permission.labelRes), icon = SettingsRowIcons[permission.labelRes])
+            }
         }
         for (permission in declared.filter { it.isRisky }) {
             item(key = "risky:${permission.wire}") {
@@ -1067,6 +1030,7 @@ private fun PluginPermissionsGroup(store: PluginStore, plugin: InstalledPlugin, 
             item {
                 WmRow(
                     title = stringResource(R.string.plugins_hosts_title),
+                    icon = SettingsRowIcons[R.string.plugins_hosts_title],
                     subtitle = (plugin.allowedHosts + plugin.localHosts).joinToString("\n"),
                 )
             }
@@ -1238,6 +1202,7 @@ private fun PluginRemindersGroup(reminders: PluginReminders) {
             item {
                 WmRow(
                     title = stringResource(R.string.plugins_reminders_blocked_title),
+                    icon = SettingsRowIcons[R.string.plugins_reminders_blocked_title],
                     subtitle = stringResource(R.string.plugins_reminders_blocked_subtitle),
                     onClick = askPermission,
                 )

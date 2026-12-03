@@ -119,6 +119,8 @@ import com.wasimaster.wmkeyboard.ime.ui.KeyboardThemeProvider
 import com.wasimaster.wmkeyboard.ime.ui.LocalKbTheme
 import com.wasimaster.wmkeyboard.ime.ui.popupShape
 import com.wasimaster.wmkeyboard.ime.ui.popupSurfaceBorder
+import com.wasimaster.wmkeyboard.ime.ui.LocalPopupHighlight
+import com.wasimaster.wmkeyboard.ime.ui.popupHighlightBehind
 import androidx.compose.material3.Button
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
@@ -331,6 +333,9 @@ import com.wasimaster.wmkeyboard.core.theme.KEY_OVERRIDE_LABEL_SCALE_RANGE
 import com.wasimaster.wmkeyboard.core.theme.KeyOverride
 import com.wasimaster.wmkeyboard.core.theme.withChangesOf
 import com.wasimaster.wmkeyboard.core.theme.popupOnKeyOrNull
+import com.wasimaster.wmkeyboard.core.theme.PopupHighlight
+import com.wasimaster.wmkeyboard.core.theme.popupHighlightShape
+import com.wasimaster.wmkeyboard.core.theme.withPopupHighlight
 import com.wasimaster.wmkeyboard.core.theme.EFFECT_DURATION_RANGE
 import com.wasimaster.wmkeyboard.core.theme.EFFECT_GRAVITY_RANGE
 import com.wasimaster.wmkeyboard.core.theme.EFFECT_SIZE_RANGE
@@ -1065,7 +1070,7 @@ private const val KeySwatchGapDp = 2.5f
  * instead, so the row's layout never moves and nothing is cut off.
  */
 @Composable
-private fun ImageThumb(path: String?) {
+internal fun ImageThumb(path: String?) {
     val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, path) {
         value = withContext(Dispatchers.IO) {
             path?.let { p ->
@@ -3660,6 +3665,59 @@ fun ThemeEditorScreen(
     }
 }
 
+/**
+ * The Key caps art group of [ThemeEditorContent] (#1396, #1675): the picture
+ * cut across the keys, which keys show it, and the keys' own picture. Kept out
+ * of [ThemeEditorContent], whose frame is at its dex budget.
+ */
+@Composable
+private fun KeyCapsArtGroup(
+    look: OpenLook,
+    settings: LiveSettings,
+    pictures: PictureChoice,
+    edits: ThemeEdits,
+) {
+    // Read and written here rather than handed in, so the call in
+    // ThemeEditorContent builds no lambda and holds no extra registers.
+    fun update(transform: (ThemeSpec) -> ThemeSpec) =
+        edits.add { family -> family.replacingMember(look.id, transform) }
+    val portraitImage = look.watch { it.backgroundImage }
+    val hasImage = portraitImage != null
+    val picturedKeys = look.watch { it.pictureOnKeys }
+    SettingsGroup(
+        stringResource(R.string.theme_key_caps_art_section_title),
+        foldKey = "theme/key_caps_art",
+        info = stringResource(R.string.theme_key_caps_art_section_body),
+    ) {
+        item { KeyCapsPictureRow(portraitImage) { pictures.choose(BackgroundSlot.PORTRAIT, onKeys = true) } }
+        item {
+            // One photo cut up across the keys: the glass samples the
+            // picture on every key and the board is a plain colour between
+            // them. Writes ordinary glass fields; see withPictureOnKeys.
+            val cut = look.watch { it.pictureOnKeys }
+            ToggleSetting(
+                R.string.theme_picture_on_keys_title,
+                stringResource(
+                    if (hasImage) R.string.theme_picture_on_keys_subtitle else R.string.theme_picture_on_keys_no_image,
+                ),
+                checked = cut,
+                info = stringResource(R.string.theme_picture_on_keys_info),
+                // Left on with no picture, it can still be turned off.
+                enabled = hasImage || cut,
+                disabledReason = DisabledReason(stringResource(R.string.theme_picture_on_keys_no_image)),
+            ) { on -> update { t -> t.withPictureOnKeys(on) } }
+        }
+        // Which keys show it (#1675); the rest stay as the theme drew them.
+        item(visible = picturedKeys, level = SettingLevel.STANDARD) {
+            PictureKeysRow(settings, look.watch { it }) { change -> update(change) }
+        }
+        // A picture of their own, the board keeping the theme picture (#1675).
+        item(visible = picturedKeys, level = SettingLevel.STANDARD) {
+            KeyPictureRow(look.watch { it }) { change -> update(change) }
+        }
+    }
+}
+
 @Composable
 private fun ThemeEditorContent(
     repository: SettingsRepository,
@@ -3726,7 +3784,6 @@ private fun ThemeEditorContent(
     val showRotation = collection.isNotEmpty() || rotateOn
     val showServices = hasPhotoKeys || collection.any { it.credit != null }
     val popupsOn = settings.watch { it.popup.enabled }
-    val soundOn = settings.watch { it.sound.enabled }
     val hasVariants = settings.watch { it.customThemes.findThemeFamily(themeId)?.variants?.isNotEmpty() == true }
     val hasImage = look.watch { it.backgroundImage != null }
     val imagePlays = look.watch { it.backgroundAnimated }
@@ -3761,8 +3818,6 @@ private fun ThemeEditorContent(
     val effectKind = look.watch { keyEffectKindOrNull(it.keyEffect) }
     val effectImages = look.watch { it.keyEffectImages }
     val effectColourCustom = look.watch { keyEffectColorMode(it.keyEffectColor) == KeyEffectColorMode.CUSTOM }
-    val scriptFontIds = look.watch { it.scriptFontIds }
-    val settingsKeyFontId = settings.watch { it.keyFontId }
 
     ThemePictureDialog(repository, settings, look, pictures, onNavigate)
 
@@ -4256,6 +4311,13 @@ private fun ThemeEditorContent(
                             fallback = onColorFor(highlight),
                             onChange = { update { t -> t.copy(popupSelectedText = it) } },
                         )
+                    }
+                }
+                item(level = SettingLevel.STANDARD) {
+                    // Circle, square or only a border under the alternate the
+                    // finger is on (Telegram 11089).
+                    PopupHighlightShapeRow(look.watch { it.popupHighlightShape }) { shape ->
+                        update { t -> t.withPopupHighlight(shape) }
                     }
                 }
                 item(level = SettingLevel.ADVANCED) {
@@ -5194,282 +5256,7 @@ private fun ThemeEditorContent(
             }
         }
     }
-    // ---- Glass ----
-    val frostSpec = look.watch { it.frost }
-    val frostOn = frostSpec?.enabled == true
-    val frost = frostSpec ?: FrostSpec()
-    val lookDark = look.watch { it.dark }
-    // The accent-board switch only means something to a theme that follows
-    // the wallpaper by role, as Frost does.
-    val followsByRole = look.watch { it.followWallpaper && it.wallpaperRoles.isNotEmpty() }
-    fun updateFrost(transform: (FrostSpec) -> FrostSpec) =
-        update { t -> t.copy(frost = transform(t.frost ?: FrostSpec())) }
-    // What the glass would stand on in the editor's own preview, which has no
-    // window to blur: the image, or the wallpaper, or nothing.
-    val usesWallpaper = when (frost.backdropSource) {
-        FrostBackdropSource.WALLPAPER -> true
-        FrostBackdropSource.AUTO -> !hasImage
-        FrostBackdropSource.IMAGE, FrostBackdropSource.NONE -> false
-    }
-    val hasBackdrop = usesWallpaper || (hasImage && frost.backdropSource != FrostBackdropSource.NONE)
-    val wallpaperPixelsPossible = Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2
-    var wallpaperReadable by remember { mutableStateOf(WallpaperBackdrop.canReadPixels(context)) }
-    val wallpaperPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) { wallpaperReadable = WallpaperBackdrop.canReadPixels(context) }
-    // Read here, not in the list builder below, which is not composable.
-    val blursWindows = phoneBlursWindows()
-    SettingsGroup(
-        stringResource(R.string.theme_glass_section_title),
-        foldKey = "theme/glass",
-        info = stringResource(R.string.theme_glass_section_body),
-    ) {
-        item {
-            ToggleSetting(
-                R.string.theme_glass_title,
-                stringResource(R.string.theme_glass_subtitle),
-                checked = frostOn,
-                info = stringResource(R.string.theme_glass_info),
-            ) { on -> updateFrost { it.copy(enabled = on) } }
-        }
-        // Listed while the glass is off, not left out: a link or a search
-        // naming one of these rows then still finds it, greyed in (#1538).
-        dependsOn(frostOn) {
-            item {
-                // A preset writes ordinary fields: the glass sliders and, where a
-                // fill is still opaque, its opacity. Nothing remembers the pick.
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(
-                        stringResource(R.string.theme_glass_preset_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FrostPreset.entries.forEach { preset ->
-                            AssistChip(
-                                onClick = { update { t -> t.dressedForGlass(preset) } },
-                                label = { Text(stringResource(frostPresetLabelRes(preset))) },
-                            )
-                        }
-                    }
-                    Text(
-                        stringResource(R.string.theme_glass_preset_body),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-            item(level = SettingLevel.STANDARD) {
-                ChoiceControl(
-                    options = FrostStyle.entries.map { it to stringResource(frostStyleLabelRes(it)) },
-                    selected = frost.glassStyle,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    label = stringResource(R.string.theme_glass_style_label),
-                    detail = { style -> ChoiceDetail(stringResource(frostStyleDescRes(style))) },
-                ) { style -> updateFrost { f -> f.copy(style = style.name) } }
-            }
-            item(visible = frost.glassStyle == FrostStyle.LIQUID, level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_glass_refraction_title,
-                    value = frost.refraction,
-                    range = FROST_REFRACTION_RANGE,
-                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
-                    info = stringResource(R.string.theme_glass_refraction_body),
-                ) { updateFrost { f -> f.copy(refraction = (it * 100).roundToInt() / 100f) } }
-            }
-            item(visible = frost.glassStyle == FrostStyle.LIQUID, level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_glass_dispersion_title,
-                    value = frost.dispersion,
-                    range = FROST_DISPERSION_RANGE,
-                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
-                    info = stringResource(R.string.theme_glass_dispersion_body),
-                ) { updateFrost { f -> f.copy(dispersion = (it * 100).roundToInt() / 100f) } }
-            }
-            // Standard, not advanced: this is the switch that decides whether the
-            // app shows through the keyboard at all, and with it hidden a user
-            // who wanted a solid board could reach the blur's strength but not
-            // its off switch (#1222).
-            item(level = SettingLevel.STANDARD) {
-                ToggleSetting(
-                    R.string.theme_glass_window_blur_title,
-                    stringResource(R.string.theme_glass_window_blur_subtitle),
-                    checked = frost.windowBlur,
-                    info = stringResource(R.string.theme_glass_window_blur_info),
-                ) { on -> updateFrost { it.copy(windowBlur = on) } }
-            }
-            // A phone with its blur off, or none to offer (some skins dropped the
-            // switch), never blurs the app: the glass shows the wallpaper instead,
-            // which does not change from app to app. Said here, where the switch
-            // that cannot work is (Telegram group).
-            item(visible = frost.windowBlur && !blursWindows, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
-                Text(
-                    stringResource(R.string.theme_glass_window_blur_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-            item(visible = frost.windowBlur, level = SettingLevel.STANDARD) {
-                SliderRow(
-                    R.string.theme_glass_blur_strength_title,
-                    value = frost.windowBlurRadiusDp.toFloat(),
-                    range = WINDOW_BLUR_RADIUS_RANGE.first.toFloat()..WINDOW_BLUR_RADIUS_RANGE.last.toFloat(),
-                    display = { "${it.roundToInt()} dp" },
-                    info = stringResource(R.string.theme_glass_blur_strength_body),
-                ) { updateFrost { f -> f.copy(windowBlurRadiusDp = it.roundToInt()) } }
-            }
-            item(visible = frost.windowBlur, level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_glass_fallback_title,
-                    value = frost.fallbackOpacity,
-                    range = FROST_FALLBACK_OPACITY_RANGE,
-                    display = { "${(it * 100).roundToInt()}%" },
-                    info = stringResource(R.string.theme_glass_fallback_body),
-                ) { updateFrost { f -> f.copy(fallbackOpacity = (it * 100).roundToInt() / 100f) } }
-            }
-            item(level = SettingLevel.ADVANCED) {
-                val selected = frost.surfaceSet
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(
-                        stringResource(R.string.theme_glass_surfaces_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FrostSurface.entries.forEach { surface ->
-                            val on = surface in selected
-                            FilterChip(
-                                selected = on,
-                                onClick = {
-                                    updateFrost { f ->
-                                        val next = if (on) f.surfaceSet - surface else f.surfaceSet + surface
-                                        f.copy(surfaces = next.sortedBy { it.ordinal }.map { it.name })
-                                    }
-                                },
-                                label = { Text(stringResource(frostSurfaceLabelRes(surface))) },
-                            )
-                        }
-                    }
-                }
-            }
-            item(level = SettingLevel.STANDARD) {
-                ChoiceControl(
-                    options = FrostBackdropSource.entries.map { it to stringResource(frostBackdropLabelRes(it)) },
-                    selected = frost.backdropSource,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    label = stringResource(R.string.theme_glass_backdrop_label),
-                    detail = { source -> ChoiceDetail(stringResource(frostBackdropDescRes(source))) },
-                ) { source -> updateFrost { f -> f.copy(backdrop = source.name) } }
-            }
-            item(visible = usesWallpaper, level = SettingLevel.ADVANCED) {
-                ChoiceControl(
-                    options = WallpaperBand.entries.map { it to stringResource(wallpaperBandLabelRes(it)) },
-                    selected = frost.band,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    label = stringResource(R.string.theme_glass_wallpaper_band_label),
-                ) { band -> updateFrost { f -> f.copy(wallpaperBand = band.name) } }
-            }
-            item(visible = usesWallpaper && wallpaperPixelsPossible && !wallpaperReadable, waitsOnSetting = false) {
-                // Android 12 and below read the wallpaper's pixels with the
-                // storage permission; without it the glass paints the
-                // wallpaper's colours instead, which is also all Android 13 allows.
-                NavRow(
-                    R.string.theme_glass_wallpaper_permission_title,
-                    subtitle = stringResource(R.string.theme_glass_wallpaper_permission_subtitle),
-                ) { wallpaperPermission.launch(Manifest.permission.READ_EXTERNAL_STORAGE) }
-            }
-            item(visible = usesWallpaper && !wallpaperPixelsPossible, waitsOnSetting = false) {
-                Text(
-                    stringResource(R.string.theme_glass_wallpaper_colours_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-            item(visible = followsByRole, level = SettingLevel.STANDARD) {
-                ToggleSetting(
-                    R.string.theme_glass_accent_board_title,
-                    stringResource(R.string.theme_glass_accent_board_subtitle),
-                    checked = frost.accentBoard,
-                    info = stringResource(R.string.theme_glass_accent_board_info),
-                ) { on -> updateFrost { it.copy(accentBoard = on) } }
-            }
-            item(visible = hasImage && frost.backdropSource != FrostBackdropSource.WALLPAPER &&
-                frost.backdropSource != FrostBackdropSource.NONE
-            ) {
-                ToggleSetting(
-                    R.string.theme_glass_blur_board_title,
-                    stringResource(R.string.theme_glass_blur_board_subtitle),
-                    checked = frost.blurBoard,
-                    info = stringResource(R.string.theme_glass_blur_board_info),
-                ) { on -> updateFrost { it.copy(blurBoard = on) } }
-            }
-            item(visible = !hasBackdrop, waitsOnSetting = false) {
-                Text(
-                    stringResource(R.string.theme_glass_no_image_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-            }
-            item(visible = hasBackdrop, level = SettingLevel.STANDARD) {
-                SliderRow(
-                    R.string.theme_glass_backdrop_blur_title,
-                    value = frost.backdropBlur,
-                    range = FROST_BACKDROP_BLUR_RANGE,
-                    display = { if (it < 0.5f) offLabel else it.toInt().toString() },
-                    info = stringResource(R.string.theme_glass_backdrop_blur_body),
-                ) { updateFrost { f -> f.copy(backdropBlur = it.roundToInt().toFloat()) } }
-            }
-            item(visible = hasBackdrop, level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_glass_saturation_title,
-                    value = frost.saturation,
-                    range = FROST_SATURATION_RANGE,
-                    display = { "%.2f×".format(it) },
-                ) { updateFrost { f -> f.copy(saturation = (it * 20).roundToInt() / 20f) } }
-            }
-            item(visible = hasBackdrop, level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_glass_brightness_title,
-                    value = frost.brightness,
-                    range = FROST_BRIGHTNESS_RANGE,
-                    display = { "%+d%%".format((it * 100).roundToInt()) },
-                ) { updateFrost { f -> f.copy(brightness = (it * 100).roundToInt() / 100f) } }
-            }
-            item(level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_glass_rim_title,
-                    value = frost.rim,
-                    range = FROST_RIM_RANGE,
-                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
-                    info = stringResource(R.string.theme_glass_rim_body),
-                ) { updateFrost { f -> f.copy(rim = (it * 100).roundToInt() / 100f) } }
-            }
-            item(visible = frost.rim > 0f, level = SettingLevel.ADVANCED) {
-                NullableColorRow(
-                    R.string.theme_glass_rim_color_title,
-                    frost.rimColor,
-                    fallback = if (lookDark) 0xB3FFFFFF else 0xE6FFFFFF,
-                    supportsAlpha = true,
-                    onChange = { updateFrost { f -> f.copy(rimColor = it) } },
-                )
-            }
-            item(level = SettingLevel.ADVANCED) {
-                SliderRow(
-                    R.string.theme_glass_grain_title,
-                    value = frost.grain,
-                    range = FROST_GRAIN_RANGE,
-                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
-                ) { updateFrost { f -> f.copy(grain = (it * 100).roundToInt() / 100f) } }
-            }
-        }
-    }
+    ThemeGlassGroup(look, edits)
 
     SettingsGroup(
         stringResource(R.string.theme_texture_section_title),
@@ -6713,31 +6500,9 @@ private fun ThemeEditorContent(
     }
     // The background picture cut across the keys (#1396): a look of its own,
     // beside the key material, rather than a row under the background image
-    // where nobody styling their keys went looking.
-    SettingsGroup(
-        stringResource(R.string.theme_key_caps_art_section_title),
-        foldKey = "theme/key_caps_art",
-        info = stringResource(R.string.theme_key_caps_art_section_body),
-    ) {
-        item { KeyCapsPictureRow(portraitImage) { pictures.choose(BackgroundSlot.PORTRAIT, onKeys = true) } }
-        item {
-            // One photo cut up across the keys: the glass samples the
-            // picture on every key and the board is a plain colour between
-            // them. Writes ordinary glass fields; see withPictureOnKeys.
-            val cut = look.watch { it.pictureOnKeys }
-            ToggleSetting(
-                R.string.theme_picture_on_keys_title,
-                stringResource(
-                    if (hasImage) R.string.theme_picture_on_keys_subtitle else R.string.theme_picture_on_keys_no_image,
-                ),
-                checked = cut,
-                info = stringResource(R.string.theme_picture_on_keys_info),
-                // Left on with no picture, it can still be turned off.
-                enabled = hasImage || cut,
-                disabledReason = DisabledReason(stringResource(R.string.theme_picture_on_keys_no_image)),
-            ) { on -> update { t -> t.withPictureOnKeys(on) } }
-        }
-    }
+    // where nobody styling their keys went looking. Its own composable, so
+    // this one's frame stays inside its dex budget.
+    KeyCapsArtGroup(look, settings, pictures, edits)
 
     // The picker tiles play each effect in the theme's own colours, and hold
     // still while motion is held, as the keyboard would.
@@ -6995,6 +6760,319 @@ private fun ThemeEditorContent(
         }
     }
 
+    ThemeGlideLookGroups(look, edits, swatchColors, swatchesMove)
+
+    ThemeSkinFontSoundGroups(repository, settings, look, edits, scope, onNavigate)
+    ThemeKeyIconsSection(
+        themeId = lookId,
+        keyIcons = look.watch { it.keyIcons },
+        keyIconPack = look.watch { it.keyIconPack },
+        onSet = { slot, path ->
+            update { t ->
+                t.copy(keyIcons = if (path == null) t.keyIcons - slot else t.keyIcons + (slot to path))
+            }
+        },
+        onPack = { pack -> update { t -> t.copy(keyIconPack = pack) } },
+    )
+    Spacer(Modifier.height(24.dp))
+}
+
+// The groups below are [ThemeEditorContent]'s, each in a function of its own
+// so that screen's frame stays inside its budget in app/dex-method-budget.txt:
+// every local of a group held a register there for the whole screen. Each
+// reads and writes the look itself, as [KeyCapsArtGroup] does, so its call
+// builds no lambda.
+
+/** Frosted glass: the board as a pane over the app or the wallpaper. */
+@Composable
+private fun ThemeGlassGroup(look: OpenLook, edits: ThemeEdits) {
+    val context = LocalContext.current
+    fun update(transform: (ThemeSpec) -> ThemeSpec) =
+        edits.add { family -> family.replacingMember(look.id, transform) }
+    val hasImage = look.watch { it.backgroundImage != null }
+    val offLabel = stringResource(CommonR.string.common_off)
+    val frostSpec = look.watch { it.frost }
+    val frostOn = frostSpec?.enabled == true
+    val frost = frostSpec ?: FrostSpec()
+    val lookDark = look.watch { it.dark }
+    // The accent-board switch only means something to a theme that follows
+    // the wallpaper by role, as Frost does.
+    val followsByRole = look.watch { it.followWallpaper && it.wallpaperRoles.isNotEmpty() }
+    fun updateFrost(transform: (FrostSpec) -> FrostSpec) =
+        update { t -> t.copy(frost = transform(t.frost ?: FrostSpec())) }
+    // What the glass would stand on in the editor's own preview, which has no
+    // window to blur: the image, or the wallpaper, or nothing.
+    val usesWallpaper = when (frost.backdropSource) {
+        FrostBackdropSource.WALLPAPER -> true
+        FrostBackdropSource.AUTO -> !hasImage
+        FrostBackdropSource.IMAGE, FrostBackdropSource.NONE -> false
+    }
+    val hasBackdrop = usesWallpaper || (hasImage && frost.backdropSource != FrostBackdropSource.NONE)
+    val wallpaperPixelsPossible = Build.VERSION.SDK_INT <= Build.VERSION_CODES.S_V2
+    var wallpaperReadable by remember { mutableStateOf(WallpaperBackdrop.canReadPixels(context)) }
+    val wallpaperPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { wallpaperReadable = WallpaperBackdrop.canReadPixels(context) }
+    // Read here, not in the list builder below, which is not composable.
+    val blursWindows = phoneBlursWindows()
+    SettingsGroup(
+        stringResource(R.string.theme_glass_section_title),
+        foldKey = "theme/glass",
+        info = stringResource(R.string.theme_glass_section_body),
+    ) {
+        item {
+            ToggleSetting(
+                R.string.theme_glass_title,
+                stringResource(R.string.theme_glass_subtitle),
+                checked = frostOn,
+                info = stringResource(R.string.theme_glass_info),
+            ) { on -> updateFrost { it.copy(enabled = on) } }
+        }
+        // Listed while the glass is off, not left out: a link or a search
+        // naming one of these rows then still finds it, greyed in (#1538).
+        dependsOn(frostOn) {
+            item {
+                // A preset writes ordinary fields: the glass sliders and, where a
+                // fill is still opaque, its opacity. Nothing remembers the pick.
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(
+                        stringResource(R.string.theme_glass_preset_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FrostPreset.entries.forEach { preset ->
+                            AssistChip(
+                                onClick = { update { t -> t.dressedForGlass(preset) } },
+                                label = { Text(stringResource(frostPresetLabelRes(preset))) },
+                            )
+                        }
+                    }
+                    Text(
+                        stringResource(R.string.theme_glass_preset_body),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+            item(level = SettingLevel.STANDARD) {
+                ChoiceControl(
+                    options = FrostStyle.entries.map { it to stringResource(frostStyleLabelRes(it)) },
+                    selected = frost.glassStyle,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    label = stringResource(R.string.theme_glass_style_label),
+                    detail = { style -> ChoiceDetail(stringResource(frostStyleDescRes(style))) },
+                ) { style -> updateFrost { f -> f.copy(style = style.name) } }
+            }
+            item(visible = frost.glassStyle == FrostStyle.LIQUID, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_refraction_title,
+                    value = frost.refraction,
+                    range = FROST_REFRACTION_RANGE,
+                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
+                    info = stringResource(R.string.theme_glass_refraction_body),
+                ) { updateFrost { f -> f.copy(refraction = (it * 100).roundToInt() / 100f) } }
+            }
+            item(visible = frost.glassStyle == FrostStyle.LIQUID, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_dispersion_title,
+                    value = frost.dispersion,
+                    range = FROST_DISPERSION_RANGE,
+                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
+                    info = stringResource(R.string.theme_glass_dispersion_body),
+                ) { updateFrost { f -> f.copy(dispersion = (it * 100).roundToInt() / 100f) } }
+            }
+            // Standard, not advanced: this is the switch that decides whether the
+            // app shows through the keyboard at all, and with it hidden a user
+            // who wanted a solid board could reach the blur's strength but not
+            // its off switch (#1222).
+            item(level = SettingLevel.STANDARD) {
+                ToggleSetting(
+                    R.string.theme_glass_window_blur_title,
+                    stringResource(R.string.theme_glass_window_blur_subtitle),
+                    checked = frost.windowBlur,
+                    info = stringResource(R.string.theme_glass_window_blur_info),
+                ) { on -> updateFrost { it.copy(windowBlur = on) } }
+            }
+            // A phone with its blur off, or none to offer (some skins dropped the
+            // switch), never blurs the app: the glass shows the wallpaper instead,
+            // which does not change from app to app. Said here, where the switch
+            // that cannot work is (Telegram group).
+            item(visible = frost.windowBlur && !blursWindows, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
+                Text(
+                    stringResource(R.string.theme_glass_window_blur_unavailable),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            item(visible = frost.windowBlur, level = SettingLevel.STANDARD) {
+                SliderRow(
+                    R.string.theme_glass_blur_strength_title,
+                    value = frost.windowBlurRadiusDp.toFloat(),
+                    range = WINDOW_BLUR_RADIUS_RANGE.first.toFloat()..WINDOW_BLUR_RADIUS_RANGE.last.toFloat(),
+                    display = { "${it.roundToInt()} dp" },
+                    info = stringResource(R.string.theme_glass_blur_strength_body),
+                ) { updateFrost { f -> f.copy(windowBlurRadiusDp = it.roundToInt()) } }
+            }
+            item(visible = frost.windowBlur, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_fallback_title,
+                    value = frost.fallbackOpacity,
+                    range = FROST_FALLBACK_OPACITY_RANGE,
+                    display = { "${(it * 100).roundToInt()}%" },
+                    info = stringResource(R.string.theme_glass_fallback_body),
+                ) { updateFrost { f -> f.copy(fallbackOpacity = (it * 100).roundToInt() / 100f) } }
+            }
+            item(level = SettingLevel.ADVANCED) {
+                val selected = frost.surfaceSet
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(
+                        stringResource(R.string.theme_glass_surfaces_label),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FrostSurface.entries.forEach { surface ->
+                            val on = surface in selected
+                            FilterChip(
+                                selected = on,
+                                onClick = {
+                                    updateFrost { f ->
+                                        val next = if (on) f.surfaceSet - surface else f.surfaceSet + surface
+                                        f.copy(surfaces = next.sortedBy { it.ordinal }.map { it.name })
+                                    }
+                                },
+                                label = { Text(stringResource(frostSurfaceLabelRes(surface))) },
+                            )
+                        }
+                    }
+                }
+            }
+            item(level = SettingLevel.STANDARD) {
+                ChoiceControl(
+                    options = FrostBackdropSource.entries.map { it to stringResource(frostBackdropLabelRes(it)) },
+                    selected = frost.backdropSource,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    label = stringResource(R.string.theme_glass_backdrop_label),
+                    detail = { source -> ChoiceDetail(stringResource(frostBackdropDescRes(source))) },
+                ) { source -> updateFrost { f -> f.copy(backdrop = source.name) } }
+            }
+            item(visible = usesWallpaper, level = SettingLevel.ADVANCED) {
+                ChoiceControl(
+                    options = WallpaperBand.entries.map { it to stringResource(wallpaperBandLabelRes(it)) },
+                    selected = frost.band,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    label = stringResource(R.string.theme_glass_wallpaper_band_label),
+                ) { band -> updateFrost { f -> f.copy(wallpaperBand = band.name) } }
+            }
+            item(visible = usesWallpaper && wallpaperPixelsPossible && !wallpaperReadable, waitsOnSetting = false) {
+                // Android 12 and below read the wallpaper's pixels with the
+                // storage permission; without it the glass paints the
+                // wallpaper's colours instead, which is also all Android 13 allows.
+                NavRow(
+                    R.string.theme_glass_wallpaper_permission_title,
+                    subtitle = stringResource(R.string.theme_glass_wallpaper_permission_subtitle),
+                ) { wallpaperPermission.launch(Manifest.permission.READ_EXTERNAL_STORAGE) }
+            }
+            item(visible = usesWallpaper && !wallpaperPixelsPossible, waitsOnSetting = false) {
+                Text(
+                    stringResource(R.string.theme_glass_wallpaper_colours_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            item(visible = followsByRole, level = SettingLevel.STANDARD) {
+                ToggleSetting(
+                    R.string.theme_glass_accent_board_title,
+                    stringResource(R.string.theme_glass_accent_board_subtitle),
+                    checked = frost.accentBoard,
+                    info = stringResource(R.string.theme_glass_accent_board_info),
+                ) { on -> updateFrost { it.copy(accentBoard = on) } }
+            }
+            item(visible = hasImage && frost.backdropSource != FrostBackdropSource.WALLPAPER &&
+                frost.backdropSource != FrostBackdropSource.NONE
+            ) {
+                ToggleSetting(
+                    R.string.theme_glass_blur_board_title,
+                    stringResource(R.string.theme_glass_blur_board_subtitle),
+                    checked = frost.blurBoard,
+                    info = stringResource(R.string.theme_glass_blur_board_info),
+                ) { on -> updateFrost { it.copy(blurBoard = on) } }
+            }
+            item(visible = !hasBackdrop, waitsOnSetting = false) {
+                Text(
+                    stringResource(R.string.theme_glass_no_image_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+            }
+            item(visible = hasBackdrop, level = SettingLevel.STANDARD) {
+                SliderRow(
+                    R.string.theme_glass_backdrop_blur_title,
+                    value = frost.backdropBlur,
+                    range = FROST_BACKDROP_BLUR_RANGE,
+                    display = { if (it < 0.5f) offLabel else it.toInt().toString() },
+                    info = stringResource(R.string.theme_glass_backdrop_blur_body),
+                ) { updateFrost { f -> f.copy(backdropBlur = it.roundToInt().toFloat()) } }
+            }
+            item(visible = hasBackdrop, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_saturation_title,
+                    value = frost.saturation,
+                    range = FROST_SATURATION_RANGE,
+                    display = { "%.2f×".format(it) },
+                ) { updateFrost { f -> f.copy(saturation = (it * 20).roundToInt() / 20f) } }
+            }
+            item(visible = hasBackdrop, level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_brightness_title,
+                    value = frost.brightness,
+                    range = FROST_BRIGHTNESS_RANGE,
+                    display = { "%+d%%".format((it * 100).roundToInt()) },
+                ) { updateFrost { f -> f.copy(brightness = (it * 100).roundToInt() / 100f) } }
+            }
+            item(level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_rim_title,
+                    value = frost.rim,
+                    range = FROST_RIM_RANGE,
+                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
+                    info = stringResource(R.string.theme_glass_rim_body),
+                ) { updateFrost { f -> f.copy(rim = (it * 100).roundToInt() / 100f) } }
+            }
+            item(visible = frost.rim > 0f, level = SettingLevel.ADVANCED) {
+                NullableColorRow(
+                    R.string.theme_glass_rim_color_title,
+                    frost.rimColor,
+                    fallback = if (lookDark) 0xB3FFFFFF else 0xE6FFFFFF,
+                    supportsAlpha = true,
+                    onChange = { updateFrost { f -> f.copy(rimColor = it) } },
+                )
+            }
+            item(level = SettingLevel.ADVANCED) {
+                SliderRow(
+                    R.string.theme_glass_grain_title,
+                    value = frost.grain,
+                    range = FROST_GRAIN_RANGE,
+                    display = { if (it < 0.005f) offLabel else "${(it * 100).roundToInt()}%" },
+                ) { updateFrost { f -> f.copy(grain = (it * 100).roundToInt() / 100f) } }
+            }
+        }
+    }
+}
+
+/** Touch bloom and the glide trail: what a touch and a glide look like. */
+@Composable
+private fun ThemeGlideLookGroups(look: OpenLook, edits: ThemeEdits, swatchColors: SwatchColors, swatchesMove: Boolean) {
+    fun update(transform: (ThemeSpec) -> ThemeSpec) =
+        edits.add { family -> family.replacingMember(look.id, transform) }
     val bloom = look.watch { it.touchBloom }
     fun updateBloom(change: (TouchBloomSpec) -> TouchBloomSpec) =
         update { t -> t.touchBloom?.let { t.copy(touchBloom = change(it)) } ?: t }
@@ -7255,6 +7333,25 @@ private fun ThemeEditorContent(
             ) { on -> updateTrail { it.copy(lightsKeys = on) } }
         }
     }
+}
+
+/** A key skin file, the theme's fonts and its key sound, with their pickers. */
+@Composable
+private fun ThemeSkinFontSoundGroups(
+    repository: SettingsRepository,
+    settings: LiveSettings,
+    look: OpenLook,
+    edits: ThemeEdits,
+    scope: CoroutineScope,
+    onNavigate: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val lookId = look.id
+    fun update(transform: (ThemeSpec) -> ThemeSpec) =
+        edits.add { family -> family.replacingMember(look.id, transform) }
+    val soundOn = settings.watch { it.sound.enabled }
+    val scriptFontIds = look.watch { it.scriptFontIds }
+    val settingsKeyFontId = settings.watch { it.keyFontId }
 
     val hasSkin = look.watch { it.keySkin != null }
     val skinLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -7437,18 +7534,6 @@ private fun ThemeEditorContent(
             onDismiss = { soundPickerOpen = false },
         )
     }
-    ThemeKeyIconsSection(
-        themeId = lookId,
-        keyIcons = look.watch { it.keyIcons },
-        keyIconPack = look.watch { it.keyIconPack },
-        onSet = { slot, path ->
-            update { t ->
-                t.copy(keyIcons = if (path == null) t.keyIcons - slot else t.keyIcons + (slot to path))
-            }
-        },
-        onPack = { pack -> update { t -> t.copy(keyIconPack = pack) } },
-    )
-    Spacer(Modifier.height(24.dp))
 }
 
 /**
@@ -7507,6 +7592,7 @@ private fun ThemeKeyIconsSection(
         item(key = "icon_set") {
             WmRow(
                 title = stringResource(R.string.theme_key_icon_set_title),
+                icon = SettingsRowIcons[R.string.theme_key_icon_set_title],
                 subtitle = when {
                     keyIconPack == null -> stringResource(R.string.theme_follow_settings_label)
                     keyIconPack.isEmpty() -> stringResource(R.string.theme_key_icon_set_builtin_label)
@@ -7747,21 +7833,27 @@ internal fun ThemeFontPickerDialog(
         scope.launch {
             var picked: String? = null
             var failure: FontImportResult? = null
+            var already: String? = null
             for (uri in uris) {
                 val result = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.requireInputStream(uri).use {
-                            FontFile.import(it, FontStore.get(context), name = fontFileLabel(context, uri))
+                            FontFile.import(it, FontStore.get(context), name = fontFileLabel(context, uri), reuseSame = true)
                         }
                     }.getOrElse { FontImportResult.Failed(ContentR.string.core_content_font_error_read) }
                 }
                 if (result is FontImportResult.Imported) {
                     picked = FontStore.fontIdFor(result.font.id)
+                    if (result.alreadyInstalled) already = result.font.name
                 } else if (failure == null) {
                     failure = result
                 }
                 // The library is full: the files after this one would only say so again.
                 if (result == FontImportResult.TooManyFonts) break
+            }
+            // The same file again is the font already listed (#1677).
+            if (failure == null && already != null) {
+                Toast.makeText(context, context.getString(R.string.fonts_import_already_message, already), Toast.LENGTH_LONG).show()
             }
             when (val result = failure) {
                 null, is FontImportResult.Imported -> Unit
@@ -8086,6 +8178,7 @@ private fun PopupStylePreview(settings: KeyboardSettings, themeId: String, bubbl
     KeyboardThemeProvider(previewSettings) {
         val kb = LocalKbTheme.current
         val shape = kb.popupShape()
+        val highlight = LocalPopupHighlight.current
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -8122,13 +8215,12 @@ private fun PopupStylePreview(settings: KeyboardSettings, themeId: String, bubbl
                         val lit = index == PopupPreviewLit
                         Box(
                             modifier = Modifier
-                                .clip(shape)
-                                .background(if (lit) kb.popupSelected else Color.Transparent)
+                                .then(if (lit) Modifier.popupHighlightBehind(highlight, shape, kb.popupSelected) else Modifier)
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) {
                             Text(
                                 text,
-                                color = if (lit) kb.popupSelectedText else kb.popupText,
+                                color = if (lit && highlight != PopupHighlight.BORDER) kb.popupSelectedText else kb.popupText,
                                 fontSize = 20.sp,
                             )
                         }
@@ -8700,6 +8792,7 @@ private fun KeyOverrideFontAxes(theme: ThemeSpec, override: KeyOverride, onChang
     if (own.isNotEmpty()) {
         WmRow(
             title = stringResource(R.string.fonts_axes_reset_title),
+            icon = SettingsRowIcons[R.string.fonts_axes_reset_title],
             onClick = { onChange(override.copy(fontAxes = null)) },
         )
     }
@@ -8797,7 +8890,7 @@ private fun DecalDialog(
  * sample stops while the long edge still covers [maxPx], so the scale that
  * follows loses nothing.
  */
-private fun importScaledThemeImage(
+internal fun importScaledThemeImage(
     context: android.content.Context,
     uri: android.net.Uri,
     maxPx: Int,

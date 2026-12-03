@@ -880,6 +880,8 @@ internal fun TypingWritingSettings(
     val smartPunctuationOn = settings.watch { it.autoText.smartPunctuation }
     val recaseOn = settings.watch { it.textEditing.recapitalizeSelectionWithShift }
     val capitalizeOn = settings.watch { it.autoText.capitalize }
+    val spaceAfterPickOn = settings.watch { it.suggestionStrip.autoSpaceAfterSuggestion }
+    val spaceAfterGlideOn = settings.watch { it.gesture.autoSpaceAfterGlide }
     SettingsGroup(stringResource(R.string.typing_group_capitals_title)) {
         item {
             ToggleSetting(
@@ -1121,6 +1123,12 @@ internal fun TypingWritingSettings(
                 info = stringResource(R.string.typing_space_after_suggestion_info),
                 default = SettingsDefaults.suggestionStrip.autoSpaceAfterSuggestion,
             ) { scope.launch { repository.setAutoSpaceAfterSuggestion(it) } }
+        }
+        // The address bar's space waits for the next key (#679).
+        item(visible = spaceAfterPickOn, level = SettingLevel.ADVANCED) { AddressBarSpaceRow(repository, settings, scope) }
+        // Every word's space waits for the next key (#1682).
+        item(visible = spaceAfterPickOn || spaceAfterGlideOn, level = SettingLevel.ADVANCED) {
+            NextKeySpaceRow(repository, settings, scope)
         }
     }
     SettingsGroup(stringResource(R.string.typing_group_brackets_title)) {
@@ -2164,6 +2172,7 @@ internal fun TypingSmartChipsSettings(
     val repeatsOn = settings.watch { it.smartChips.repeats }
     val contactsOn = settings.watch { it.smartChips.contacts }
     val noteLinesOn = settings.watch { it.smartChips.noteLines }
+    val noteLineClipsOn = settings.watch { NoteLineExtra.CLIPS in it.smartChips.noteLineExtras }
     // The keyboard gates on the usable set, so the banners ask the same one.
     val usable = settings.watch { usableTools(it) }
     SettingsGroup(stringResource(R.string.typing_group_smart_chips_title)) {
@@ -2437,6 +2446,10 @@ internal fun TypingSmartChipsSettings(
                     default = SettingsDefaults.smartChips.noteLineExtras,
                 ) { scope.launch { repository.setSmartChipNoteLineExtras(it) } }
             }
+            // #1099: Read clips too in incognito as well.
+            item(visible = noteLinesOn && noteLineClipsOn, level = SettingLevel.ADVANCED) {
+                NoteLineClipsIncognitoSetting(repository, settings)
+            }
             // The same text typed a few times in a row → the Text repeat tool,
             // opened on it with the count already set.
             item(level = SettingLevel.ADVANCED) {
@@ -2528,6 +2541,7 @@ private fun RedactedCodesRow(settings: LiveSettings, onUnblocked: () -> Unit) {
     val copied = stringResource(R.string.typing_otp_redacted_copied)
     WmRow(
         title = stringResource(R.string.typing_otp_redacted_title),
+        icon = SettingsRowIcons[R.string.typing_otp_redacted_title],
         subtitle = stringResource(
             when {
                 shell -> R.string.typing_otp_redacted_subtitle_shell
@@ -2983,6 +2997,10 @@ internal fun TypingGlideSettings(
                         default = SettingsDefaults.gesture.twoThumbPauseBand,
                     ) { scope.launch { repository.setGestureTwoThumbPauseBand(it) } }
                 }
+                // Whether either pause ends a Pinyin reading too (45ec65bda kept it open).
+                item(visible = twoThumb && twoThumbWordEnd != TwoThumbWordEnd.SPACE, level = SettingLevel.ADVANCED) {
+                    TwoThumbPinyinPauseRow(repository, settings, scope)
+                }
                 item(visible = !twoThumb, level = SettingLevel.ADVANCED) {
                     ToggleSetting(
                         R.string.typing_swipe_continues_typed_title,
@@ -3196,6 +3214,7 @@ internal fun TypingGlideSettings(
                         default = SettingsDefaults.gesture.autoSpaceAfterGlide,
                     ) { scope.launch { repository.setGestureAutoSpace(it) } }
                 }
+                item(level = SettingLevel.STANDARD) { GlideLeadingSpaceRow(repository, settings, scope) }
                 item(level = SettingLevel.STANDARD) {
                     // Two-thumb typing has its own Backspace choice (#1188);
                     // under "Current behavior" this switch still decides there.
@@ -3793,6 +3812,16 @@ internal fun TypingSpacebarSettings(
                     info = stringResource(R.string.typing_language_echo_info),
                     default = SettingsDefaults.layoutBehavior.languageEchoMs.toFloat(),
                 ) { scope.launch { repository.setLanguageEchoMs((it / 50f).roundToInt() * 50) } }
+            }
+            item(level = SettingLevel.ADVANCED) {
+                // Issue #1698: past either end of the ring, on round it.
+                ToggleSetting(
+                    R.string.typing_language_swipe_loops_title,
+                    stringResource(R.string.typing_language_swipe_loops_subtitle),
+                    settings.watch { it.layoutBehavior.languageSwipeLoops },
+                    info = stringResource(R.string.typing_language_swipe_loops_info),
+                    default = SettingsDefaults.layoutBehavior.languageSwipeLoops,
+                ) { scope.launch { repository.setLanguageSwipeLoops(it) } }
             }
         }
     }

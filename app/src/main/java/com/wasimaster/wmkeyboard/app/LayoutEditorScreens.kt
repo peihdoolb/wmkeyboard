@@ -1668,6 +1668,7 @@ internal fun LayoutImportsGroup(
                     // foreign layout file states one.
                     WmRow(
                         title = stringResource(R.string.layout_editor_foreign_language_title),
+                        icon = SettingsRowIcons[R.string.layout_editor_foreign_language_title],
                         subtitle = LanguageRegistry.byId(foreignLangId).displayName,
                         onClick = { pickingLanguage = true },
                     )
@@ -1726,6 +1727,7 @@ internal fun LayoutImportsGroup(
                     // m17n file names one; the others are guessed from the text.
                     WmRow(
                         title = stringResource(R.string.layout_editor_foreign_language_title),
+                        icon = SettingsRowIcons[R.string.layout_editor_foreign_language_title],
                         subtitle = LanguageRegistry.byId(methodLangId).displayName,
                         onClick = { pickingMethodLanguage = true },
                     )
@@ -3174,6 +3176,10 @@ internal fun KeyLayoutEditorScreen(
                 }
             },
         )
+        // Telegram 15730: the panel's grid copied like a layer's, so a
+        // numpad laid out here can be pasted into the Number layer, another
+        // layout, or a message.
+        PanelCopyRow(panelName, panelKind, requireNotNull(panelGrid)) { message = it }
     }
 
     // The selected key's own settings, on the page under the pinned grid
@@ -4568,6 +4574,38 @@ private val PreviewAsSaver = listSaver<EditorPreviewAs, String>(
  * device whose clipboard service refuses the write would otherwise be told a
  * grid is waiting for it that is not there.
  */
+/**
+ * Copy this panel's grid, on a panel tab of the editor: the same clipboard
+ * document a layer's Copy makes ([LayerFile]), under the panel's layer key, so
+ * any layer's Paste takes it. [onMessage] says how it went.
+ */
+@Composable
+private fun PanelCopyRow(panelName: String, kind: PanelKind, grid: LayerSpec, onMessage: (String) -> Unit) {
+    val context = LocalContext.current
+    val clipLabel = stringResource(R.string.layout_editor_layer_clip_label)
+    val done = stringResource(R.string.layout_editor_copy_layer_done_message, panelName)
+    val failed = stringResource(R.string.layout_editor_copy_layer_error)
+    SettingsGroup {
+        item(level = SettingLevel.STANDARD) {
+            WmRow(
+                title = stringResource(R.string.layout_editor_copy_layer_title),
+                subtitle = stringResource(R.string.layout_editor_copy_layer_subtitle, panelName),
+                leading = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                enabled = grid.rows.isNotEmpty(),
+                onClick = {
+                    val text = LayerFile.encode(
+                        layerKey = kind.layerKey,
+                        spec = grid,
+                        appVersion = BuildConfig.VERSION_CODE,
+                        appVersionName = BuildConfig.VERSION_NAME,
+                    )
+                    onMessage(if (putOnClipboard(context, clipLabel, text)) done else failed)
+                },
+            )
+        }
+    }
+}
+
 private fun putOnClipboard(context: Context, label: String, text: String): Boolean = runCatching {
     val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     manager.setPrimaryClip(ClipData.newPlainText(label, text))
@@ -6359,6 +6397,15 @@ internal val KeyActionCatalog: List<KeyActionOption> = listOf(
         R.string.layout_editor_action_newline_detail,
         { KeyAction.Newline }, { it == KeyAction.Newline },
     ),
+    // Enter's other half (#1696): the box's own action whatever the shift
+    // says. Only the Enter key's hold offered it, so no key or swipe of the
+    // user's could be a dedicated Send.
+    KeyActionOption(
+        R.string.layout_editor_action_editor_action_title,
+        R.string.layout_editor_action_group_typing,
+        R.string.layout_editor_action_editor_action_detail,
+        { KeyAction.EditorAction }, { it == KeyAction.EditorAction },
+    ),
     // The Japanese flick pad's 小゛゜ key. It shipped on that pad with no entry
     // here, so the editor called it "Unknown action" and no other grid could
     // be given one.
@@ -6401,6 +6448,23 @@ internal val KeyActionCatalog: List<KeyActionOption> = listOf(
         R.string.layout_editor_action_group_layers,
         R.string.layout_editor_action_symbols_detail,
         { KeyAction.Symbols }, { it == KeyAction.Symbols },
+    ),
+    // Straight to one symbols page (Telegram 15726): the toggle above steps
+    // through them, so a key or flick could reach Symbols 2 only by way of
+    // the first page.
+    KeyActionOption(
+        R.string.layout_editor_action_symbols_one_title,
+        R.string.layout_editor_action_group_layers,
+        R.string.layout_editor_action_symbols_one_detail,
+        { KeyAction.LayerSwitch(LayoutLayer.SYMBOLS.key) },
+        { it is KeyAction.LayerSwitch && it.layer == LayoutLayer.SYMBOLS.key },
+    ),
+    KeyActionOption(
+        R.string.layout_editor_action_symbols_two_title,
+        R.string.layout_editor_action_group_layers,
+        R.string.layout_editor_action_symbols_two_detail,
+        { KeyAction.LayerSwitch(LayoutLayer.SYMBOLS_SHIFTED.key) },
+        { it is KeyAction.LayerSwitch && it.layer == LayoutLayer.SYMBOLS_SHIFTED.key },
     ),
     KeyActionOption(
         R.string.layout_editor_action_letters_title,
@@ -7558,6 +7622,7 @@ private fun FlickFields(
         }
         WmRow(
             title = stringResource(R.string.layout_editor_flick_swipe_only_title),
+            icon = SettingsRowIcons[R.string.layout_editor_flick_swipe_only_title],
             subtitle = stringResource(R.string.layout_editor_flick_swipe_only_subtitle),
             trailing = { Switch(checked = swipeOnly, onCheckedChange = ::setSwipeOnly) },
             onClick = { setSwipeOnly(!swipeOnly) },

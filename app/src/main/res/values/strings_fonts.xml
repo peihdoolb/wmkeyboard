@@ -42,6 +42,8 @@
         <item quantity="one">You have <xliff:g id="limit" example="50">%1$d</xliff:g> font already. Delete it first.</item>
         <item quantity="other">You have <xliff:g id="limit" example="50">%1$d</xliff:g> fonts already. Delete one first.</item>
     </plurals>
+    <!-- Shown when a picked file is the very same file as a font already in the list (#1677); that font is used instead. %1$s is its name. -->
+    <string name="fonts_import_already_message">You already have this font, as <xliff:g id="font" example="Inter">%1$s</xliff:g>, so it wasn\'t added again.</string>
 
     <!-- ==================================================================== -->
     <!-- Tools: the name of a tool on its own settings screen. The keyboard    -->
@@ -107,6 +109,8 @@
     <string name="fonts_tool_system_back_desc">Press Android\'s Back for the app, to go back a page or a menu</string>
     <string name="fonts_tool_system_home_desc">Press Android\'s Home button</string>
     <string name="fonts_tool_system_recents_desc">Open the recent apps screen to switch apps</string>
+    <string name="fonts_tool_system_notifications_desc">Pull down the notification shade</string>
+    <string name="fonts_tool_system_quick_settings_desc">Pull down the quick settings</string>
     <string name="fonts_tool_compass_desc">Live compass with a degree readout and an optional qibla</string>
     <string name="fonts_tool_level_desc">Bubble level that uses the accelerometer</string>
     <!-- Ctrl+Z is the key combination the editor listens for. -->

@@ -184,6 +184,8 @@ import com.wasimaster.wmkeyboard.core.tools.SolarCalculator
 import com.wasimaster.wmkeyboard.core.tools.LiveTypingSpeed
 import com.wasimaster.wmkeyboard.core.tools.TypingStatsMath
 import com.wasimaster.wmkeyboard.ime.ui.LiveWpmReadout
+import com.wasimaster.wmkeyboard.ime.ui.rtlMirrored
+import com.wasimaster.wmkeyboard.core.script.TextDirection
 import com.wasimaster.wmkeyboard.core.tools.ContactPhones
 import com.wasimaster.wmkeyboard.core.emoji.EmojiDefaultFace
 import com.wasimaster.wmkeyboard.core.emoji.AnimatedEmoji
@@ -5013,6 +5015,25 @@ open class WMKeyboardService : InputMethodService() {
         return !(incognito && state.settings.incognitoPausesClipboard)
     }
 
+    /**
+     * The Enter key's face for [info]: [enterAction], except that an app's own
+     * wording which only names a standard action ("Done") draws that action's
+     * icon (#1430, [repeatedEnterFace]). The key still fires what the app asked.
+     */
+    private fun enterFace(info: EditorInfo?): EnterAction {
+        val face = info.enterAction()
+        if (face != EnterAction.CUSTOM) return face
+        val words = mapOf(
+            EnterAction.SEARCH to getString(R.string.ime_enter_search),
+            EnterAction.SEND to getString(R.string.ime_enter_send),
+            EnterAction.GO to getString(R.string.ime_enter_go),
+            EnterAction.NEXT to getString(R.string.ime_enter_next),
+            EnterAction.PREVIOUS to getString(R.string.ime_enter_previous),
+            EnterAction.DONE to getString(R.string.ime_enter_done),
+        )
+        return repeatedEnterFace(info?.actionLabel?.toString().orEmpty(), words) ?: face
+    }
+
     /** Whether a copy [secureCopyKept] let through is drawn masked and swept early. */
     private fun secureCopyMasked(state: KeyboardUiState): Boolean =
         state.settings.clipboard.sensitiveHandling == SensitiveClipHandling.SHORT_LIVED && secureCopyKept(state)
@@ -6040,6 +6061,13 @@ open class WMKeyboardService : InputMethodService() {
                 .distinctUntilChanged()
                 .collect { announceLayouts = it }
         }
+        // "Add to My GIFs" in other apps' share sheets follows its switch,
+        // also when a restore or a sync changed it.
+        serviceScope.launch {
+            settingsRepository.videoGifShareEntry.collect {
+                com.wasimaster.wmkeyboard.core.util.VideoGifShareAlias.sync(this@WMKeyboardService, it)
+            }
+        }
         serviceScope.launch {
             _uiState.map { it.layoutId }.distinctUntilChanged().drop(1).collect { id ->
                 if (!announceLayouts) return@collect
@@ -7014,6 +7042,12 @@ open class WMKeyboardService : InputMethodService() {
         gifCollections = com.wasimaster.wmkeyboard.core.tools.GifCollections.get(this)
         com.wasimaster.wmkeyboard.core.tools.offlinegif.OfflineGifPacks.attach(filesDir)
         if (userUnlocked) {
+            // KLIPY and GIPHY media older versions kept, once; then the files sent last.
+            serviceScope.launch(Dispatchers.IO) {
+                ProviderMediaCleanup.runOnce(this@WMKeyboardService, gifCollections) {
+                    com.wasimaster.wmkeyboard.ime.ui.clearMediaImageDiskCache(this@WMKeyboardService)
+                }
+            }
             serviceScope.launch {
                 withContext(Dispatchers.IO) { PastedRatesStore.load(filesDir) }
                 if (PastedRatesStore.current.value != null) publishRates()
@@ -8560,6 +8594,7 @@ open class WMKeyboardService : InputMethodService() {
                         sidePadRightScale = action.sidePadRightScale,
                         fullWidthBars = action.fullWidthBars,
                         toolbarHeightDp = action.toolbarHeightDp,
+                        themeId = action.themeId,
                     )
                 }
                 _uiState.update { it.copy(resize = false) }
@@ -10255,13 +10290,16 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     /**
-     * The `input keyevent` name [button] is pressed with through Shizuku or
-     * root; null for a button with no key of its own.
+     * The shell command [button] is pressed with through Shizuku or root: its
+     * `input keyevent`, or the status bar's own command for the notification
+     * shade and quick settings (#1694); null for a button with neither.
      */
-    private fun shellKeyFor(button: com.wasimaster.wmkeyboard.core.settings.SystemButton): String? = when (button) {
-        com.wasimaster.wmkeyboard.core.settings.SystemButton.BACK -> "KEYCODE_BACK"
-        com.wasimaster.wmkeyboard.core.settings.SystemButton.HOME -> "KEYCODE_HOME"
-        com.wasimaster.wmkeyboard.core.settings.SystemButton.RECENTS -> "KEYCODE_APP_SWITCH"
+    private fun shellCommandFor(button: com.wasimaster.wmkeyboard.core.settings.SystemButton): String? = when (button) {
+        com.wasimaster.wmkeyboard.core.settings.SystemButton.BACK -> "input keyevent KEYCODE_BACK"
+        com.wasimaster.wmkeyboard.core.settings.SystemButton.HOME -> "input keyevent KEYCODE_HOME"
+        com.wasimaster.wmkeyboard.core.settings.SystemButton.RECENTS -> "input keyevent KEYCODE_APP_SWITCH"
+        com.wasimaster.wmkeyboard.core.settings.SystemButton.NOTIFICATIONS -> "cmd statusbar expand-notifications"
+        com.wasimaster.wmkeyboard.core.settings.SystemButton.QUICK_SETTINGS -> "cmd statusbar expand-settings"
         else -> null
     }
 
@@ -10286,10 +10324,10 @@ open class WMKeyboardService : InputMethodService() {
      * caller to fall back on the service.
      */
     private fun pressSystemButtonByShell(button: com.wasimaster.wmkeyboard.core.settings.SystemButton): Boolean {
-        val key = shellKeyFor(button) ?: return false
+        val command = shellCommandFor(button) ?: return false
         if (!shellButtonsOpen()) return false
         serviceScope.launch {
-            val done = com.wasimaster.wmkeyboard.core.shell.ShellAccess.exec(this@WMKeyboardService, "input keyevent $key")?.ok == true
+            val done = com.wasimaster.wmkeyboard.core.shell.ShellAccess.exec(this@WMKeyboardService, command)?.ok == true
             if (!done) Toast.makeText(this@WMKeyboardService, R.string.ime_floating_system_failed, Toast.LENGTH_SHORT).show()
         }
         return true
@@ -10305,7 +10343,7 @@ open class WMKeyboardService : InputMethodService() {
      */
     private fun pressBackFromTool() {
         val button = com.wasimaster.wmkeyboard.core.settings.SystemButton.BACK
-        val canPress = SystemButtonsService.current != null || shellKeyFor(button)?.let { shellButtonsOpen() } == true
+        val canPress = SystemButtonsService.current != null || shellCommandFor(button)?.let { shellButtonsOpen() } == true
         if (!canPress || !windowOnScreen) {
             pressSystemButton(button)
             return
@@ -10715,11 +10753,21 @@ open class WMKeyboardService : InputMethodService() {
                 DebugLog.i("ime", "holding $app's hide for the show it sends next")
                 return
             }
+            val spelling = app != null && isInputViewShown && !ownHideRecent() && caretSettledInMisspelling()
+            // Up to Android 15 the hide reaches the keyboard before anything
+            // moves (see [HideGrace]), so it can simply be turned down.
+            if (spelling && Build.VERSION.SDK_INT <= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                DebugLog.i("ime", "kept up over $app's spelling suggestions")
+                resultReceiver?.send(InputMethodManager.RESULT_UNCHANGED_SHOWN, null)
+                return
+            }
             // Which hide it was, for a kept-up keyboard that blinks (#1603).
             if (pinnedNow() && !ownHideRecent()) DebugLog.i("ime", "kept-up keyboard hidden by Android over $app, flags $flags")
             ownHideAt = 0L
             hideGrace.hiddenAnyway()
             super.hideSoftInput(flags, resultReceiver)
+            // From Android 16 the app has already moved by now: put it back.
+            if (spelling) reshowAfterSpellingHide()
         }
 
         override fun showSoftInput(flags: Int, resultReceiver: android.os.ResultReceiver?) {
@@ -10728,6 +10776,68 @@ open class WMKeyboardService : InputMethodService() {
             super.showSoftInput(flags, resultReceiver)
         }
     }
+
+    /**
+     * Whether an app's hide arriving now is the platform's spelling
+     * suggestions taking over the screen (#679): the caret landed a moment
+     * ago inside a word the field underlines as misspelled.
+     *
+     * A tap in such a word opens the field's own suggestions (an EditText's,
+     * or Chromium's on a web page), a window of its own that takes focus, and
+     * the keyboard went down with it as if Hide had been pressed, every time
+     * the caret went into the word. Some other keyboards do the same.
+     *
+     * An EditText hands over its marks with the text, so its
+     * [SuggestionSpan]s are read. A web page marks its misspellings itself and
+     * hands over plain text; there the word has to be one the keyboard does
+     * not know either.
+     */
+    private fun caretSettledInMisspelling(): Boolean {
+        if (!currentInputStarted || isNullField()) return false
+        if (SystemClock.uptimeMillis() - lastSelectionUpdateAt > SPELLING_HIDE_WINDOW_MS) return false
+        val caret = expectedSelStart
+        if (caret < 0 || caret != expectedSelEnd) return false
+        val ic = currentInputConnection ?: return false
+        val styles = InputConnection.GET_TEXT_WITH_STYLES
+        val before = runCatching { ic.getTextBeforeCursor(SPELLING_WORD_REACH, styles) }.getOrNull() ?: return false
+        val after = runCatching { ic.getTextAfterCursor(SPELLING_WORD_REACH, styles) }.getOrNull() ?: return false
+        if (before.lastOrNull()?.isLetter() != true && after.firstOrNull()?.isLetter() != true) return false
+        if (before is Spanned || after is Spanned) {
+            return markedMisspelled(before, before.length) || markedMisspelled(after, 0)
+        }
+        var start = before.length
+        while (start > 0 && (before[start - 1].isLetter() || before[start - 1] == '\'')) start--
+        var end = 0
+        while (end < after.length && (after[end].isLetter() || after[end] == '\'')) end++
+        val word = "${before.subSequence(start, before.length)}${after.subSequence(0, end)}"
+        if (word.length < 2) return false
+        return suggestionEngine?.isKnownWord(word) == false
+    }
+
+    /** Whether a spelling or grammar mark in [text] covers offset [at]. */
+    private fun markedMisspelled(text: CharSequence, at: Int): Boolean {
+        val spanned = text as? Spanned ?: return false
+        val marks = SuggestionSpan.FLAG_MISSPELLED or SuggestionSpan.FLAG_EASY_CORRECT or SUGGESTION_FLAG_GRAMMAR_ERROR
+        return spanned.getSpans((at - 1).coerceAtLeast(0), (at + 1).coerceAtMost(spanned.length), SuggestionSpan::class.java)
+            .any { it.flags and marks != 0 && spanned.getSpanStart(it) <= at && spanned.getSpanEnd(it) >= at }
+    }
+
+    /**
+     * The keyboard back up after a spelling hide went through, on the
+     * versions where it could not be turned down. Once per caret landing, so
+     * an app that keeps hiding it wins.
+     */
+    private fun reshowAfterSpellingHide() {
+        val landing = lastSelectionUpdateAt
+        if (landing == spellingReshownFor) return
+        spellingReshownFor = landing
+        mainHandler.postDelayed({
+            if (!isInputViewShown && currentInputStarted && !isDeviceLocked()) showSelf(0)
+        }, SPELLING_RESHOW_DELAY_MS)
+    }
+
+    /** The caret landing [reshowAfterSpellingHide] last answered. */
+    private var spellingReshownFor = 0L
 
     /**
      * Back with nothing of the keyboard's open, while pinned (#665). From
@@ -11156,6 +11266,7 @@ open class WMKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         trace(ImeTrace.START_INPUT_VIEW) { startInputView(info, restarting) }
+        if (!restarting) revealCaretOnShow()
         // A chat app may restart its box as the message goes, with no caret to report.
         if (restarting) followLiveTranslation(expectedSelStart, expectedSelEnd)
         // A field the trackpad's mouse was left up over gets it back (#1411).
@@ -11458,6 +11569,8 @@ open class WMKeyboardService : InputMethodService() {
                 ManualModeDuration.UNTIL_CHANGED -> Unit
             }
         }
+        // Read before the field's identity below is overwritten with this one's.
+        val capsLockCarries = capsLockCarriesInto(info, restarting)
         // A pick still waiting to be stored belongs to the app it was made in:
         // per-app memory reads a different id in the next app, which the pending
         // one would otherwise outrank for as long as the write took to land.
@@ -11612,6 +11725,8 @@ open class WMKeyboardService : InputMethodService() {
         // in at a caret in the last field. Nothing is put back there either,
         // since that field is no longer the one the keyboard can write to.
         if (!restarting) pendingSnippetAsk = null
+        // A caps lock carried over ?123 belonged to the last field's text.
+        if (!restarting) capsLockOverSymbols = false
         // A clip being written (#1339) carries on over another screen with no
         // field, which a video or a dialog coming and going can start; a real
         // field taking the keyboard keeps the clip and closes the row.
@@ -11765,8 +11880,12 @@ open class WMKeyboardService : InputMethodService() {
                 deviceLocked = deviceLocked,
                 // Against the layout this field opens on: the state still holds
                 // the last field's script until this update lands.
-                shiftState = autoCapitalizeShift(fieldSpec.script(), fieldSpec.language()),
-                shiftPressedByUser = false,
+                shiftState = if (capsLockCarries) {
+                    ShiftState.CAPS_LOCK
+                } else {
+                    autoCapitalizeShift(fieldSpec.script(), fieldSpec.language())
+                },
+                shiftPressedByUser = capsLockCarries,
                 clipboardItems = if (clipboardAccessible) clipboardStore.items() else emptyList(),
                 clipboardSuggestion = if (clipboardAccessible) it.clipboardSuggestion else null,
                 // The row of recent copies is only ever up by hand, for the
@@ -11774,7 +11893,7 @@ open class WMKeyboardService : InputMethodService() {
                 recentClipsOpen = false,
                 clipChipHeld = false,
                 keyFaces = it.keyFaces.copy(
-                    enterAction = info.enterAction(),
+                    enterAction = enterFace(info),
                     enterActionLabel = info?.actionLabel?.toString()?.takeIf { label -> label.isNotBlank() },
                 ),
                 handwriting = it.handwriting.copy(strokes = emptyList(), recognizing = false),
@@ -14293,7 +14412,7 @@ open class WMKeyboardService : InputMethodService() {
             KeyAction.EditorAction -> onEditorAction()
             KeyAction.Symbols -> toggleSymbols()
             KeyAction.Letters -> _uiState.update {
-                it.copy(
+                restoreCapsLockOverSymbols(it).copy(
                     layoutMode = LayoutMode.LETTERS,
                     fnLocked = false,
                     fnReturn = null,
@@ -15323,7 +15442,7 @@ open class WMKeyboardService : InputMethodService() {
         val behavior = state.settings.layoutBehavior
         if (!behavior.symbolsReturnToLetters) return
         if (output[0] !in behavior.symbolsReturnCharSet()) return
-        _uiState.update { it.copy(layoutMode = LayoutMode.LETTERS) }
+        _uiState.update { restoreCapsLockOverSymbols(it).copy(layoutMode = LayoutMode.LETTERS) }
     }
 
     /**
@@ -15340,7 +15459,63 @@ open class WMKeyboardService : InputMethodService() {
             return
         }
         if (!state.settings.layoutBehavior.symbolsReturnOnSpace) return
-        _uiState.update { it.copy(layoutMode = LayoutMode.LETTERS) }
+        _uiState.update { restoreCapsLockOverSymbols(it).copy(layoutMode = LayoutMode.LETTERS) }
+    }
+
+    /**
+     * Back to the letters once Enter has run the field's action from ?123
+     * (#1687): the message is sent or the search run, and the next message
+     * starts on the letters. Next and Previous move to another field, which
+     * picks its own layer, so they leave this one as it is.
+     */
+    private fun returnFromSymbolsAfterAction(action: Int) {
+        if (action == EditorInfo.IME_ACTION_NEXT || action == EditorInfo.IME_ACTION_PREVIOUS) return
+        val state = _uiState.value
+        if (state.layoutMode != LayoutMode.SYMBOLS &&
+            state.layoutMode != LayoutMode.SYMBOLS_SHIFTED
+        ) {
+            return
+        }
+        if (!state.settings.layoutBehavior.symbolsReturnOnSend) return
+        _uiState.update { restoreCapsLockOverSymbols(it).copy(layoutMode = LayoutMode.LETTERS) }
+    }
+
+    /**
+     * True while the symbols are showing over a caps lock the user set on the
+     * letters. [toggleSymbols] puts the lock down on the way in (#613), and
+     * every way back to the letters from ?123 puts it up again: an apostrophe
+     * or a dash in the middle of WORDS IN CAPITALS is a detour, and losing the
+     * lock to it turned the rest of the word lowercase (feedback, 2026-12).
+     * A one-shot shift is not carried; that one was spent on the way in.
+     */
+    private var capsLockOverSymbols = false
+
+    /**
+     * Whether a caps lock the user put up stays up as [info] starts (#1687).
+     * It is a lock, put down by hand: a chat box that restarts itself after
+     * Send, or the same box coming back, is the same writing going on, and
+     * recomputing the shift from the empty box dropped the lock after every
+     * message. Another field, or one that gives no id to tell it by, starts
+     * afresh. Read before the field's identity is updated for [info].
+     */
+    private fun capsLockCarriesInto(info: EditorInfo?, restarting: Boolean): Boolean {
+        val state = _uiState.value
+        if (state.shiftState != ShiftState.CAPS_LOCK || !state.shiftPressedByUser) return false
+        if (restarting) return true
+        val fieldId = info?.fieldId ?: 0
+        return fieldId > 0 && info?.packageName == currentPackage && fieldId == currentFieldId
+    }
+
+    /**
+     * [state] with the caps lock [capsLockOverSymbols] kept back put up again,
+     * when the symbols are what is showing. Call inside the update that
+     * switches back to the letters.
+     */
+    private fun restoreCapsLockOverSymbols(state: KeyboardUiState): KeyboardUiState {
+        if (!capsLockOverSymbols) return state
+        if (state.layoutMode != LayoutMode.SYMBOLS && state.layoutMode != LayoutMode.SYMBOLS_SHIFTED) return state
+        capsLockOverSymbols = false
+        return state.copy(shiftState = ShiftState.CAPS_LOCK, shiftPressedByUser = true)
     }
 
     /**
@@ -16142,7 +16317,7 @@ open class WMKeyboardService : InputMethodService() {
                 if (before != null) {
                     if (noteRichEditing(state)) {
                         // A rich note (#1586): quotes carry on too, and an empty item ends its list.
-                        val entered = com.wasimaster.wmkeyboard.core.notes.rich.NoteRichEdits.enter(NoteRichInput.draft(before))
+                        val entered = NoteBlocks.enter(NoteRichInput.draft(before))
                         captureWrite(CaptureTarget.NOTE_BODY, before, NoteRichInput.caretText(entered), raw = true)
                     } else {
                         captureWrite(CaptureTarget.NOTE_BODY, before, NotesLogic.enter(before))
@@ -17871,6 +18046,7 @@ open class WMKeyboardService : InputMethodService() {
                     state.settings.correction.onPunctuation,
                 fixApostrophes = endsWord && state.settings.autoText.apostrophe,
                 expandPatterns = endsWord,
+                listCapitals = endsWord && state.settings.correction.onPunctuation,
             )
             // Nothing of ours was composing, but the editor may still hold a
             // region the keyboard has already let go of: a word the caret
@@ -18018,8 +18194,9 @@ open class WMKeyboardService : InputMethodService() {
                 showSentenceOpeners()
             }
             // Email fields commit straight through (no composing buffer), so the
-            // contact-email strip has to be refreshed off the committed text.
-            if (emailFieldForceActive(state)) refreshEmailFieldSuggestions()
+            // contact-email strip and a trigger's chips are refreshed off the
+            // committed text.
+            refreshEmailFieldStrip(state)
         }
     }
 
@@ -18684,7 +18861,25 @@ open class WMKeyboardService : InputMethodService() {
             state.shiftState != ShiftState.OFF && shifted != null -> shifted
             else -> shiftCased(base, state.shiftCasesText())
         }
-        return applyNumerals(out, state)
+        return rtlBracket(key, state, applyNumerals(out, state))
+    }
+
+    /**
+     * On a right-to-left board a bracket key types the bracket that shows as
+     * the glyph it draws (#1683), the way AOSP and Gboard do it: right-to-left
+     * text mirrors paired brackets, so the key drawn `(` types `)`, which that
+     * text shows as `(`. The row reads `( )` as on any keyboard, and the user
+     * picks a bracket by the glyph they want to see. Only a key that types its
+     * own label (and a popup pick, which arrives as one): a layout that gave a
+     * bracket key an output of its own already chose, and a Keyman layout's
+     * rules see the characters its author wrote. Not on a number or phone
+     * pad either, whose `(555)` is left-to-right text whatever the board.
+     */
+    private fun rtlBracket(key: Key, state: KeyboardUiState, text: String): String {
+        if (state.script.direction != TextDirection.RTL || keymanSession != null) return text
+        if (state.fieldKind.isNumericPad) return text
+        if (key.action != KeyAction.Text || (key.output != null && key.output != key.label)) return text
+        return rtlMirrored(text, mirror = true)
     }
 
     /**
@@ -21657,7 +21852,10 @@ open class WMKeyboardService : InputMethodService() {
             // The word the caret is parked at the end of, or null — see
             // [resumableWordAt], which is also where "what counts as part of a
             // word" lives now that the answer is not "a letter".
-            val word = resumableWordAt(before, after.takeUnless { typingInFront })
+            // A digit between letters stays in the word where typing it would
+            // have been read as a number-row slip, so `hel9o` comes back whole.
+            val slipDigits = digitSlipsOn(state.settings) && state.correctsWords
+            val word = resumableWordAt(before, after.takeUnless { typingInFront }, slipDigits)
             if (word != null && before != null) {
                 // Mark the existing word as composing without disturbing it,
                 // then mirror it into the buffer so a keystroke extends it
@@ -21722,7 +21920,7 @@ open class WMKeyboardService : InputMethodService() {
             // moved past, a spelling the composer cannot read back. Read-only
             // too, with nothing ahead of the caret, so `word| to` still puts
             // the word on the strip instead of predicting past it (#413).
-            val touching = caretWordAt(before, after).takeUnless { typingInFront }
+            val touching = caretWordAt(before, after, slipDigits).takeUnless { typingInFront }
                 ?: word?.let { caretPart(state, it) to "" }
             if (touching != null) {
                 val (head, tail) = touching
@@ -21995,8 +22193,8 @@ open class WMKeyboardService : InputMethodService() {
      * The delete-line arms' preview (#1248): selects the [lines] lines the arm
      * would take, counted as [deleteLine] counts them, so the lift's
      * [onDeleteSwipeCommit] deletes them and leaving the arm's
-     * [onDeleteSwipeCancel] puts the cursor back. A finger held on the arm
-     * asks for one line more each tick. Returns the lines covered, or -1 where
+     * [onDeleteSwipeCancel] puts the cursor back. A finger going further out
+     * along the arm asks for more lines, and coming back for fewer (#1684). Returns the lines covered, or -1 where
      * there is no preview to be had (a box of the keyboard's own, a selection
      * already up, an editor that will not say where its cursor is), and the
      * arm then deletes as it always did.
@@ -22922,6 +23120,8 @@ open class WMKeyboardService : InputMethodService() {
         pendingPunctuationSpace = false
         val followsWordSpace = pendingWordSpace
         pendingWordSpace = false
+        // A space a pick held back for the next letter (#679) is this one.
+        deferredWordSpace = false
         // Same as a typed character: the mid-word strip described the field
         // before this press.
         clearCaretWord()
@@ -23063,6 +23263,7 @@ open class WMKeyboardService : InputMethodService() {
             autocorrect = state.settings.correction.enabledFor(state.language.id),
             fixApostrophes = state.settings.autoText.apostrophe,
             expandPatterns = true,
+            listCapitals = true,
         ) || tryUncomposedTrigger(ic, state, endedBySpace = true) || tryUncomposedPattern(ic, state)
         if (!committed) noteUncomposedRecentWord(ic, state)
         // The expansion left the caret inside itself, at its {cursor} marker.
@@ -23258,6 +23459,7 @@ open class WMKeyboardService : InputMethodService() {
                 state.settings.correction.onEnter,
             fixApostrophes = state.settings.autoText.apostrophe,
             expandPatterns = true,
+            listCapitals = state.settings.correction.onEnter,
         ) || tryUncomposedTrigger(ic, state) || tryUncomposedPattern(ic, state)
         // The word is over, however this key ends up reaching the field. What
         // follows hands the field to the app, so the caret update that comes
@@ -23304,6 +23506,7 @@ open class WMKeyboardService : InputMethodService() {
         }
         if (action != null) {
             ic.performEditorAction(action)
+            returnFromSymbolsAfterAction(action)
             // Sent by hand: a dictation ending later owes no second Send.
             voiceSendArmed = false
             // The action is the app's to answer, and a message box answers it by
@@ -23464,6 +23667,7 @@ open class WMKeyboardService : InputMethodService() {
             autocorrect = settings.correction.enabledFor(state.language.id) && settings.correction.onEnter,
             fixApostrophes = settings.autoText.apostrophe,
             expandPatterns = true,
+            listCapitals = settings.correction.onEnter,
         )
         // Same as [onEnter]: the break ends the word, so the caret update it
         // causes must not re-arm it as composing (#236).
@@ -23477,30 +23681,33 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     private fun toggleSymbols() {
+        openSymbolsPage(
+            when (_uiState.value.layoutMode) {
+                LayoutMode.LETTERS -> LayoutMode.SYMBOLS
+                LayoutMode.SYMBOLS -> LayoutMode.SYMBOLS_SHIFTED
+                LayoutMode.SYMBOLS_SHIFTED -> LayoutMode.SYMBOLS
+                // ?123 from the Fn layer leaves it, lock and all: the user
+                // asked for a different grid, not for Fn to persist under it.
+                LayoutMode.FN -> LayoutMode.SYMBOLS
+                // Same from a secondary layout: its ?123 key is a way out.
+                LayoutMode.SECONDARY -> LayoutMode.SYMBOLS
+                // And from a Keyman layer, whose ?123 key leaves it too.
+                LayoutMode.NAMED -> LayoutMode.SYMBOLS
+            },
+        )
+    }
+
+    /** Shows [page], one of the two symbols pages, from wherever the keyboard is. */
+    private fun openSymbolsPage(page: LayoutMode) {
         // Leaving the letter layer ends the on-keyboard writing surface, and
         // the shift the user locked over the letters (#613).
         if (_uiState.value.layoutMode == LayoutMode.LETTERS) {
             dropKeyboardHandwritingInk()
+            val state = _uiState.value
+            capsLockOverSymbols = state.shiftPressedByUser && state.shiftState == ShiftState.CAPS_LOCK
             releaseUserShift()
         }
-        _uiState.update {
-            it.copy(
-                layoutMode = when (it.layoutMode) {
-                    LayoutMode.LETTERS -> LayoutMode.SYMBOLS
-                    LayoutMode.SYMBOLS -> LayoutMode.SYMBOLS_SHIFTED
-                    LayoutMode.SYMBOLS_SHIFTED -> LayoutMode.SYMBOLS
-                    // ?123 from the Fn layer leaves it, lock and all: the user
-                    // asked for a different grid, not for Fn to persist under it.
-                    LayoutMode.FN -> LayoutMode.SYMBOLS
-                    // Same from a secondary layout: its ?123 key is a way out.
-                    LayoutMode.SECONDARY -> LayoutMode.SYMBOLS
-                    // And from a Keyman layer, whose ?123 key leaves it too.
-                    LayoutMode.NAMED -> LayoutMode.SYMBOLS
-                },
-                fnLocked = false,
-                fnReturn = null,
-            )
-        }
+        _uiState.update { it.copy(layoutMode = page, fnLocked = false, fnReturn = null) }
     }
 
     /**
@@ -23559,24 +23766,31 @@ open class WMKeyboardService : InputMethodService() {
      * should inherit.
      */
     private fun openNamedLayer(name: String) {
+        // The shipped symbols pages by their layer names (Telegram 15726): a
+        // key or flick can go straight to either, Symbols 2 included.
+        when (name) {
+            LayoutLayer.SYMBOLS.key -> return openSymbolsPage(LayoutMode.SYMBOLS)
+            LayoutLayer.SYMBOLS_SHIFTED.key -> return openSymbolsPage(LayoutMode.SYMBOLS_SHIFTED)
+        }
         val state = _uiState.value
         val known = name in state.layouts.named
         // Leaving the letter layer ends the on-keyboard writing surface.
         if (state.layoutMode == LayoutMode.LETTERS) dropKeyboardHandwritingInk()
-        _uiState.update {
-            if (known) {
-                it.copy(layoutMode = LayoutMode.NAMED, namedLayer = name, fnLocked = false, fnReturn = null)
-            } else {
-                it.copy(
-                    layoutMode = LayoutMode.LETTERS,
-                    namedLayer = null,
-                    fnLocked = false,
-                    fnReturn = null,
-                    consonantPage = it.consonantPage.copy(vowelsPinned = it.vowelsPinned || pinsVowels(it)),
-                )
-            }
-        }
+        _uiState.update { if (known) it.onNamedLayer(name) else lettersInsteadOfLayer(it) }
     }
+
+    // Each KeyboardUiState.copy in a function of its own: both inlined into
+    // openNamedLayer's update lambda took it past the nterp frame limit.
+    private fun KeyboardUiState.onNamedLayer(name: String): KeyboardUiState =
+        copy(layoutMode = LayoutMode.NAMED, namedLayer = name, fnLocked = false, fnReturn = null)
+
+    private fun lettersInsteadOfLayer(state: KeyboardUiState): KeyboardUiState = state.copy(
+        layoutMode = LayoutMode.LETTERS,
+        namedLayer = null,
+        fnLocked = false,
+        fnReturn = null,
+        consonantPage = state.consonantPage.copy(vowelsPinned = state.vowelsPinned || pinsVowels(state)),
+    )
 
     /**
      * Whether a key back to the letters from [state] keeps the letters up over
@@ -25575,6 +25789,15 @@ open class WMKeyboardService : InputMethodService() {
          * only ever consumes the composing buffer.
          */
         expandPatterns: Boolean = false,
+        /**
+         * Whether this end of a word gives a word typed in small letters the
+         * capital its word list writes it with, when [autocorrect] is false
+         * because Autocorrect is off (#1359). The callers pass it where a
+         * correction would have run with Autocorrect on: Space, and Enter and
+         * a mark as Autocorrect's own switches for them say. With Autocorrect
+         * on the correction gives the capital and this is not read.
+         */
+        listCapitals: Boolean = false,
     ): Boolean {
         // A word read off gestures is already the decoder's answer, chosen from
         // the dictionary with every tap and swipe as evidence; correcting it
@@ -25633,7 +25856,7 @@ open class WMKeyboardService : InputMethodService() {
                 if (composingHints.size == length) composingHints.removeAt(length - 1)
                 composing.setLength(length - 1)
             }
-            commitComposing(ic, autocorrect, fixApostrophes, expandPatterns)
+            commitComposing(ic, autocorrect, fixApostrophes, expandPatterns, listCapitals)
             ic.commitText(markTail, 1)
             ic.endBatchEdit()
             return true
@@ -25784,7 +26007,11 @@ open class WMKeyboardService : InputMethodService() {
         // A word holding one of the mode's own in-word characters ("%output_var",
         // gap list item 34) is a name the app defines: as typed, like an address.
         val modeName = holdsModeWordChar(typed, state.settings.autoText.wordChars)
-        val gluedToWord = inAddress || modeName || (fixApostrophes || autocorrect) && (
+        // Autocorrect off, a word typed in small letters still takes the
+        // capital its list gives it, where a correction would have (#1359).
+        val capitalsAlone = listCapitals && !autocorrect && state.settings.correction.dictionaryCapitals &&
+            state.allowsTypingIntelligence
+        val gluedToWord = inAddress || modeName || (fixApostrophes || autocorrect || capitalsAlone) && (
             behind
                 ?.let { it.subSequence((it.length - fieldText.length - ELISION_LOOKBACK).coerceAtLeast(0), it.length) }
                 ?.takeIf { it.length > fieldText.length }
@@ -25813,6 +26040,16 @@ open class WMKeyboardService : InputMethodService() {
             } else {
                 null
             }
+        // The capital only, "haus" as "Haus" (#1359): taken back by Backspace
+        // and remembered like the apostrophe above, with no undo chip, since a
+        // capital alone misspells nothing ([armUndoChip]).
+        val listCapitalized = if (capitalsAlone && apostrophized == null && !gluedToWord &&
+            !state.layouts.ambiguousKeys && !state.composer.isTransliterating
+        ) {
+            suggestionEngine?.spaceCapital(typed, apostrophes = false, corrects = true)
+        } else {
+            null
+        }
         // The async suggestion job precomputes this word's commit resolution off
         // the main thread; use it only while it still matches [typed] (a
         // mismatch means the job hasn't caught up), else compute synchronously.
@@ -25945,6 +26182,7 @@ open class WMKeyboardService : InputMethodService() {
             // stood for other letters and went in as a jumble.
             state.layouts.ambiguousKeys -> ambiguousDecode(typed, corrects = false) ?: typed
             apostrophized != null -> apostrophized
+            listCapitalized != null -> listCapitalized
             autocorrect && state.correctsWords && !gluedToWord -> {
                 val decision = if (pre != null && !pre.isPhonetic) {
                     SuggestionEngine.CorrectionDecision(
@@ -26024,8 +26262,9 @@ open class WMKeyboardService : InputMethodService() {
                 original = correctedReading ?: fieldWord,
                 committed = it,
             )
-        } ?: (apostrophized ?: ambiguousApostrophe)?.takeIf { it == output }?.let {
-            // A repaired apostrophe — or the lone "i" made "I" — is the
+        } ?: (apostrophized ?: ambiguousApostrophe ?: listCapitalized)?.takeIf { it == output }?.let {
+            // A repaired apostrophe — or the lone "i" made "I", or a list's
+            // capital with Autocorrect off (#1359) — is the
             // keyboard rewriting a word just as surely, and one backspace has
             // to take it back the same way (#402). Its undo is remembered
             // against the pair like any correction's, which is what keeps the
@@ -26120,7 +26359,8 @@ open class WMKeyboardService : InputMethodService() {
             learn(
                 output,
                 reinforcement = if (corrected != null) 0 else 1,
-                caseTrusted = composingCaseTrusted && corrected == null,
+                // A list's capital is the list's spelling, not the user's.
+                caseTrusted = composingCaseTrusted && corrected == null && listCapitalized == null,
                 origin = if (duetGestures != null) WordOrigin.DUET else WordOrigin.TYPED,
                 replaces = replaces,
                 typed = fieldWord,
@@ -26438,7 +26678,7 @@ open class WMKeyboardService : InputMethodService() {
         if (digitLedOnly && !snippetStore.hasDigitLedTriggers() && !prefixes) return false
         if (snippetStore.expandingTriggers().isEmpty() && !prefixes) return false
         val read = ic.getTextBeforeCursor(UNCOMPOSED_TRIGGER_LOOKBACK, 0)?.toString() ?: return false
-        val run = read.substring(read.indexOfLast { it.isWhitespace() } + 1)
+        val run = uncomposedRun(read, state)
         if (run.isEmpty()) return false
         // A trigger's word as the snippets index spells one, digits included,
         // so `#1` is the lead-in `#` and the word `1` (#815).
@@ -27012,7 +27252,43 @@ open class WMKeyboardService : InputMethodService() {
      * either, since asking is what holds the expansion back.
      */
     private fun snippetChipField(state: KeyboardUiState): Boolean =
-        state.allowsTypingIntelligence || (state.fieldKind == FieldKind.URI && !state.secureField)
+        state.allowsTypingIntelligence ||
+            ((state.fieldKind == FieldKind.URI || state.fieldKind == FieldKind.EMAIL) && !state.secureField && !state.nullField)
+
+    /**
+     * The chips for a trigger typed into an e-mail field (#1701). Nothing
+     * composes there, so the trigger is read back off the field the way
+     * [tryUncomposedTrigger] reads one that expands on its own, and a snippet
+     * that asks first, or has several expansions, offers its chips as it does
+     * in a text field. Null with nothing to offer; read only when some trigger
+     * asks at all.
+     */
+    private fun uncomposedSnippetOffer(state: KeyboardUiState): SnippetOfferSet? {
+        if (!snippetStore.hasConfirmTriggers()) return null
+        val read = currentInputConnection?.getTextBeforeCursor(UNCOMPOSED_TRIGGER_LOOKBACK, 0)?.toString() ?: return null
+        val run = uncomposedRun(read, state)
+        if (run.isEmpty()) return null
+        val snippet = snippetStore.matchTrigger(run)?.takeIf { snippetStore.offers(it) } ?: return null
+        return pickSet(snippet, run, consumed = run, composed = false)
+    }
+
+    /**
+     * The run of text in front of the caret a trigger typed where nothing
+     * composes is looked for in: everything since the last space. In an
+     * e-mail field a comma or semicolon ends it too, since that is what
+     * separates one address from the next there (#1701).
+     */
+    private fun uncomposedRun(read: String, state: KeyboardUiState): String {
+        val email = state.fieldKind == FieldKind.EMAIL
+        return read.substring(read.indexOfLast { it.isWhitespace() || (email && (it == ',' || it == ';')) } + 1)
+    }
+
+    /** After a keystroke in an e-mail field: the addresses on the strip, and a trigger's chips (#1701). */
+    private fun refreshEmailFieldStrip(state: KeyboardUiState) {
+        if (state.fieldKind != FieldKind.EMAIL) return
+        if (emailFieldForceActive(state)) refreshEmailFieldSuggestions()
+        refreshSnippetOffer(state)
+    }
 
     /**
      * The snippets a number, phone, date or time field can take, as chips
@@ -27099,6 +27375,11 @@ open class WMKeyboardService : InputMethodService() {
             !state.composer.isConversion
         if (!allowed) {
             publishSnippetOffer(null)
+            return
+        }
+        // An e-mail field composes nothing, so its trigger is in the field (#1701).
+        if (state.fieldKind == FieldKind.EMAIL && composing.isEmpty()) {
+            publishSnippetOffer(uncomposedSnippetOffer(state))
             return
         }
         // The word in the field, as the commit matches it.
@@ -29131,7 +29412,9 @@ open class WMKeyboardService : InputMethodService() {
     private fun applyRecheck(found: SuggestionEngine.Revision) {
         val state = _uiState.value
         val follower = found.followers.joinToString(" ")
-        if (found.sure && state.settings.correction.enabled) {
+        // Autocorrect off for this language turns this off too, as it does
+        // every other correction (Telegram 14840).
+        if (found.sure && state.settings.correction.enabledFor(state.language.id)) {
             val (was, now) = rewriteBehind(found.wrong, follower, found.replacement, join = found.join) ?: return
             if (state.settings.suggestionStrip.undoCorrectionChip) {
                 pushUndo(UndoableCorrection(was, now))
@@ -32820,7 +33103,11 @@ open class WMKeyboardService : InputMethodService() {
         state.settings.smartChips.noteLines &&
             NoteLineTexts.mayReadClips(
                 state.settings.smartChips.noteLineExtras,
-                privateField = state.incognitoOn || state.secureField,
+                privateField = NoteLineTexts.privateForClips(
+                    state.secureField,
+                    state.incognitoOn,
+                    state.settings.smartChips.noteLineClipsInIncognito,
+                ),
             ) { isClipboardAccessible() && File(filesDir, "clipboard/history.json").exists() }
 
     /** The clips out of [all] that the note-line chip may read now. */
@@ -35196,6 +35483,7 @@ open class WMKeyboardService : InputMethodService() {
         suggestionEngine?.bornoRules = state.composer === BornoPhoneticComposer
         if (emailFieldForceActive(state)) {
             refreshEmailFieldSuggestions()
+            refreshSnippetOffer(state)
             return
         }
         refreshSmartSuggestion()
@@ -35502,7 +35790,12 @@ open class WMKeyboardService : InputMethodService() {
                     engine.spaceCapital(
                         asked,
                         apostrophes = state.settings.autoText.apostrophe && state.allowsTypingIntelligence,
-                        corrects = spaceCorrects,
+                        // Autocorrect off, the space still gives a list's capital (#1359).
+                        corrects = spaceCorrects || (
+                            !duetWord.active && state.allowsTypingIntelligence &&
+                                state.settings.correction.dictionaryCapitals &&
+                                !state.settings.correction.enabledFor(state.language.id)
+                            ),
                     )
                 } else {
                     null
@@ -36856,6 +37149,9 @@ open class WMKeyboardService : InputMethodService() {
         lastRevertible = null
         clearSwapOffer()
         pendingWordSpace = false
+        // The space the pick before this one held back in an address bar
+        // (#679) goes in front of this word.
+        val addressSpaceOwed = deferredWordSpace && _uiState.value.pickSpaceWaitsHere()
         deferredWordSpace = false
 
         // An emoji picked from inline search replaces the ":query" buffer
@@ -36921,7 +37217,7 @@ open class WMKeyboardService : InputMethodService() {
         // (a glide or a pick that left no space after itself) goes in after a
         // space rather than glued on: "this" then "session" (#1533). Read
         // before the No space arm is spent below.
-        val lead = if (replacedWord == null) pickLeadingSpace(ic, suggestion) else ""
+        val lead = if (replacedWord == null) pickLeadingSpace(ic, suggestion, addressSpaceOwed) else ""
         val after = ic.getTextAfterCursor(1, 0)
         // Thai, Lao, Khmer and Burmese put no space between words: the pick
         // ends the word on its own, and the next one starts against it.
@@ -36939,8 +37235,9 @@ open class WMKeyboardService : InputMethodService() {
         val next = if (rest == null) after else rest.next
         val spaced = autoSpace && spaceToStepOver(next)
         // In front of a mark that closes up onto the word ("question⌶?"), the
-        // space waits for a letter instead of landing between them (#679).
-        val deferSpace = autoSpace && !spaced && pickSpaceWaits(pickState, rest, next)
+        // space waits for a letter instead of landing between them (#679), and
+        // so does every pick's in an address bar the user asked it of.
+        val deferSpace = autoSpace && !spaced && (pickSpaceWaits(pickState, rest, next) || pickState.pickSpaceWaitsHere())
         val tail = if (autoSpace && rest == null && !spaced && !deferSpace) " " else ""
         // Commit in the case the strip is showing: a shift held over the strip
         // capitalizes the word the user is about to pick, matching the chip.
@@ -37066,12 +37363,16 @@ open class WMKeyboardService : InputMethodService() {
      * (a mark, a lone vowel sign), in the scripts written without spaces, and
      * wherever a glided word would not be spaced either ([spacesBeforeGlidedWord]:
      * an address being typed, an opening bracket or quote).
+     *
+     * [owed] is the space the pick before held back in an address bar (#679),
+     * which this word is the next one after.
      */
-    private fun pickLeadingSpace(ic: InputConnection, word: String): String {
+    private fun pickLeadingSpace(ic: InputConnection, word: String, owed: Boolean = false): String {
         if (composing.isNotEmpty() || glueNextWord || _uiState.value.noSpaceArmed) return ""
         val first = word.firstOrNull() ?: return ""
         if (!Character.isLetterOrDigit(first) && !Character.isHighSurrogate(first)) return ""
         if (isLoneSign(word) || WordSegments.isSegmentedScript(word.codePointAt(0))) return ""
+        if (owed) return " "
         val before = ic.getTextBeforeCursor(QUOTE_CONTEXT_CHARS, 0)?.toString().orEmpty()
         val last = before.lastOrNull() ?: return ""
         if (!WordContext.isWordChar(last) && !last.isDigit()) return ""
@@ -37216,6 +37517,8 @@ open class WMKeyboardService : InputMethodService() {
             // the word, in front of the space it already has.
             spacedAfterCaret(after) -> PickSpacing("", 1, false)
             markHugsCaretWord(after) -> PickSpacing("", 1, true)
+            // An address bar asked to wait (#679): the next key decides.
+            state.pickSpaceWaitsHere() -> PickSpacing("", 1, true)
             else -> PickSpacing(" ", 1, false)
         }
     }
@@ -37277,8 +37580,11 @@ open class WMKeyboardService : InputMethodService() {
         vibrate()
         val state = _uiState.value
         // A next word flicked off a key right after a glide that left no
-        // space goes in after one, as a strip pick does (#1533).
-        val lead = pickLeadingSpace(ic, word)
+        // space goes in after one, as a strip pick does (#1533), and so does
+        // one after a pick that held its space back in an address bar (#679).
+        val owed = deferredWordSpace && state.pickSpaceWaitsHere()
+        if (owed) deferredWordSpace = false
+        val lead = pickLeadingSpace(ic, word, owed)
         val after = ic.getTextAfterCursor(1, 0)
         // A lone sign, or a word finished in the middle of another, is a piece
         // of that word: no space after it, as on the strip (#986).
@@ -37291,7 +37597,7 @@ open class WMKeyboardService : InputMethodService() {
         val rest = if (autoSpace) pickedWordRest(ic, state, word, after) else null
         val next = if (rest == null) after else rest.next
         val spaced = autoSpace && spaceToStepOver(next)
-        val deferSpace = autoSpace && !spaced && pickSpaceWaits(state, rest, next)
+        val deferSpace = autoSpace && !spaced && (pickSpaceWaits(state, rest, next) || state.pickSpaceWaitsHere())
         val tail = if (autoSpace && rest == null && !spaced && !deferSpace) " " else ""
         val committed = state.chipCase(word)
         ic.commitText(lead + committed + tail, pickCaretOffset(spaced) + (rest?.text?.length ?: 0))
@@ -40266,9 +40572,9 @@ open class WMKeyboardService : InputMethodService() {
         if (keysTouched || barsTouched > 0) return
         val state = _uiState.value
         if (!glideAllowed(state)) return
-        // A Double Pinyin reading has no end the pause could know: it goes on
-        // until a candidate or a space takes it.
-        if (doublePinyinPlan(state) != null) return
+        // A Pinyin reading has no end the pause could know: it goes on until
+        // a candidate or a space takes it, unless the user lets the pause end it.
+        if (pinyinHoldsPause(state.composer, state.captureTarget(), state.settings.gesture.twoThumbPausePinyin)) return
         val gesture = state.settings.gesture
         if (gesture.twoThumbGlide && gesture.twoThumbWordEnd == TwoThumbWordEnd.LIFT) {
             endWordAtLift()
@@ -40640,6 +40946,7 @@ open class WMKeyboardService : InputMethodService() {
             autocorrect = !unspaced && state.settings.correction.enabledFor(state.language.id),
             fixApostrophes = state.settings.autoText.apostrophe,
             expandPatterns = true,
+            listCapitals = !unspaced,
         )
         if (swallowTerminatorAfterCommit) {
             // An expansion left the caret at its {cursor} marker, inside the
@@ -41850,8 +42157,13 @@ open class WMKeyboardService : InputMethodService() {
         // the field keeps its one gap, and where that "space" is the start of
         // a suggestion the page draws after the caret (Gmail's Smart Compose)
         // and not text, the next letter still gets its space, and the next
-        // glided word its leading one.
-        if (markHugsCaretWord(next) || spacedAfterCaret(next)) {
+        // glided word its leading one. And everywhere, when the user asked
+        // every word's space to wait for the next key (#1682). And in front
+        // of the mark that closes a `**` pair the word was glided into, which
+        // a space would leave unclosed (Telegram 14937).
+        if (markHugsCaretWord(next) || spacedAfterCaret(next) || _uiState.value.spaceWaitsHere() ||
+            emphasisClosesAtCaret(next) { ic.getTextBeforeCursor(QUOTE_CONTEXT_CHARS, 0)?.toString().orEmpty() }
+        ) {
             deferredWordSpace = true
             armRevertGuard()
             return
@@ -41873,9 +42185,9 @@ open class WMKeyboardService : InputMethodService() {
      * it.
      *
      * Its own gate, not [GestureSettings.autoSpaceAfterGlide]'s: that switch
-     * names the space that follows a glide and only that one. This one is off
-     * only under a keyboard mode whose auto-space override says every space in
-     * the field is the user's (#184).
+     * names the space that follows a glide and only that one. This one is
+     * "Space before a glided word" (Telegram 14937), which a keyboard mode's
+     * auto-space override also sets (#184).
      */
     private fun commitGestureLeadingSpace(ic: InputConnection, state: KeyboardUiState, word: String = "") {
         // A space owed to the next letter after a closing mark (#974) is owed
@@ -42265,6 +42577,8 @@ open class WMKeyboardService : InputMethodService() {
             ToolbarTool.SYSTEM_BACK -> pressBackFromTool()
             ToolbarTool.SYSTEM_HOME -> pressSystemButton(com.wasimaster.wmkeyboard.core.settings.SystemButton.HOME)
             ToolbarTool.SYSTEM_RECENTS -> pressSystemButton(com.wasimaster.wmkeyboard.core.settings.SystemButton.RECENTS)
+            ToolbarTool.SYSTEM_NOTIFICATIONS -> pressSystemButton(com.wasimaster.wmkeyboard.core.settings.SystemButton.NOTIFICATIONS)
+            ToolbarTool.SYSTEM_QUICK_SETTINGS -> pressSystemButton(com.wasimaster.wmkeyboard.core.settings.SystemButton.QUICK_SETTINGS)
             ToolbarTool.DEBUG_INFO -> showDebugInfo()
             ToolbarTool.HOMOPHONES -> showHomophones()
             ToolbarTool.TYPE_CLIPBOARD -> onTextEdit(TextEditAction.TYPE_CLIPBOARD)
@@ -47920,17 +48234,33 @@ open class WMKeyboardService : InputMethodService() {
      * the Incognito switch.
      */
     /**
-     * A character picked from a key's popup (#1096). The repository decides
-     * whether it is a punctuation key's pick to keep; the key changes once the
-     * setting comes back.
+     * A character picked from a key's popup (#1096). A punctuation key's pick
+     * to keep goes into the state at once, so the key types it from the next
+     * frame. Waiting for the setting to come back meant a disk write and a
+     * pass of the whole settings pipeline first, and a quick pick then tap
+     * still typed the old mark (Telegram 15440). A pick that changes nothing,
+     * which is every accent of a letter, writes nothing.
      */
     private fun onAlternatePicked(shown: String, picked: String) {
         val popup = _uiState.value.settings.popup
         // Counted for the order by use (#1408), only while that is on.
         if (popup.alternatesByUse) serviceScope.launch { settingsRepository.countAlternatePick(picked) }
         if (!popup.rememberPunctuationPick) return
+        val next = com.wasimaster.wmkeyboard.core.settings.rememberedPicksAfter(popup.punctuationPicks, shown, picked)
+            ?: return
+        _uiState.update { withPunctuationPicks(it, next) }
         serviceScope.launch { settingsRepository.rememberPunctuationPick(shown, picked) }
     }
+
+    // The copies kept out of onAlternatePicked, whose frame they took past the
+    // nterp limit; one wide copy per function, or each still is.
+    private fun withPunctuationPicks(state: KeyboardUiState, picks: Map<String, String>): KeyboardUiState =
+        state.copy(settings = settingsWithPopup(state.settings, state.settings.popup.copy(punctuationPicks = picks)))
+
+    private fun settingsWithPopup(
+        settings: KeyboardSettings,
+        popup: com.wasimaster.wmkeyboard.core.settings.KeyPopupSettings,
+    ): KeyboardSettings = settings.copy(popup = popup)
 
     private fun onIncognitoBadge() {
         if (_uiState.value.fieldIncognito) {
@@ -54187,6 +54517,8 @@ open class WMKeyboardService : InputMethodService() {
         onPluginSettings = { id -> openRoute("plugin/$id") },
         onSecondRowChange = ::onSecondToolbarToolsChange,
         onToolboxSettings = { openRoute("appearance/toolbox") },
+        // The grid's "+" (#1475): the page that puts left-out tools back.
+        onArrange = { openRoute("appearance/toolbox/arrange") },
     )
 
     // ---- plugins as tools ----
@@ -54997,6 +55329,12 @@ open class WMKeyboardService : InputMethodService() {
                 mediaSearchActive = true,
                 mediaAction = null,
                 panelFocus = null,
+                // A category's chip goes out with its search.
+                mediaCategory = if (panel == PanelMode.GIF || panel == PanelMode.STICKER) {
+                    MediaLanding.litAfterClear(it.mediaCategory)
+                } else {
+                    it.mediaCategory
+                },
                 webSearch = if (panel == PanelMode.WEB_SEARCH && idle) WebSearchUi.Idle else it.webSearch,
                 imageSearch = if (panel == PanelMode.WEB_SEARCH && idle) ImageSearchUi.Idle else it.imageSearch,
             )
@@ -55194,14 +55532,14 @@ open class WMKeyboardService : InputMethodService() {
                         mediaError(errors.firstOrNull { it is GiphySharedKeyLimited } ?: errors.firstOrNull(), sticker)
                     }
                 } else {
-                    val merged = GifSources.interleave(successes)
                     // The limit is per fetch: in mixed mode each provider
                     // returns up to the limit, so cap the merged grid back
-                    // down to it. The user's own packs are never truncated.
+                    // down to it, each provider's results together in rows
+                    // of their own. The user's own packs are never truncated.
                     val limited = if (targets.all { it.onDevice }) {
-                        merged
+                        GifSources.interleave(successes)
                     } else {
-                        merged.take(settings.gif.resultLimit)
+                        GifSources.sections(successes, settings.gif.resultLimit)
                     }
                     MediaUi.Ready(limited, query)
                 },
@@ -55562,9 +55900,22 @@ open class WMKeyboardService : InputMethodService() {
                     return@launch
                 }
             }
-            _uiState.update { it.copy(gif = MediaUi.Ready(items, "")) }
+            val shown = withContext(Dispatchers.IO) { liveGifs(items) }
+            if (_uiState.value.panel != panel || _uiState.value.mediaCategory != term) return@launch
+            _uiState.update { it.copy(gif = MediaUi.Ready(shown, "")) }
             if (term == MediaCategories.FAVOURITES) saveFavouriteCopies()
         }
+    }
+
+    /**
+     * A favourites or recent list as the grid shows it ([LiveGifCollections]):
+     * GIPHY's GIFs asked for by id through the user's GIPHY row, and each
+     * provider's GIFs together. Blocking; call on an IO dispatcher.
+     */
+    private fun liveGifs(stored: List<GifItem>): List<GifItem> {
+        val giphy = MediaProviders.targets(_uiState.value.settings, sticker = false).firstOrNull { it.source == GifSource.GIPHY }
+        val key = giphy?.apiKey?.ifBlank { ProviderTypes.GIPHY.builtInKey }?.takeIf { InternetPermission.granted }
+        return LiveGifCollections.forGrid(stored, key, GiphyClient::byIds)
     }
 
     /** The one run of [saveFavouriteCopies] at a time. */
@@ -55594,8 +55945,8 @@ open class WMKeyboardService : InputMethodService() {
             // Point the grid at the copies, unless it has moved on.
             val state = _uiState.value
             if (saved && state.panel == PanelMode.GIF && state.mediaCategory == MediaCategories.FAVOURITES) {
-                val items = withContext(Dispatchers.IO) { gifCollections.favourites() }
-                _uiState.update { it.copy(gif = MediaUi.Ready(items, "")) }
+                val items = withContext(Dispatchers.IO) { liveGifs(gifCollections.favourites()) }
+                showGifItems(MediaCategories.FAVOURITES, items)
             }
         }
     }
@@ -55645,7 +55996,7 @@ open class WMKeyboardService : InputMethodService() {
             publishSavedGifs()
             val state = _uiState.value
             if (state.panel == PanelMode.GIF && state.mediaCategory == MediaCategories.FAVOURITES) {
-                val items = withContext(Dispatchers.IO) { gifCollections.favourites() }
+                val items = withContext(Dispatchers.IO) { liveGifs(gifCollections.favourites()) }
                 showGifItems(MediaCategories.FAVOURITES, items)
             }
         }
@@ -56068,7 +56419,7 @@ open class WMKeyboardService : InputMethodService() {
                 } else {
                     startMediaDownload(item.id)
                     val file = withContext(Dispatchers.IO) {
-                        downloadMediaFile(item.fullUrl, item.mime, trackProgress = true)
+                        downloadMediaFile(item.fullUrl, item.mime, trackProgress = true, keep = GifSaving.mayKeepCopy(item.source))
                     }
                     endMediaDownload()
                     if (file == null) {
@@ -56191,7 +56542,7 @@ open class WMKeyboardService : InputMethodService() {
         startMediaDownload(item.id)
         mediaInsertJob = serviceScope.launch {
             val file = withContext(Dispatchers.IO) {
-                downloadMediaFile(item.fullUrl, item.mime, trackProgress = true)
+                downloadMediaFile(item.fullUrl, item.mime, trackProgress = true, keep = GifSaving.mayKeepCopy(item.source))
             }
             endMediaDownload()
             if (file == null) {
@@ -56282,6 +56633,11 @@ open class WMKeyboardService : InputMethodService() {
         if (_uiState.value.mediaDownloadingId != null) return
         vibrate()
         _uiState.update { it.copy(mediaAction = null) }
+        // The menu has no row for these; this is for any other way in.
+        if (!GifSaving.mayKeepCopy(item.source)) {
+            toast(R.string.ime_service_sticker_save_not_allowed_toast)
+            return
+        }
         startMediaDownload(item.id)
         mediaInsertJob = serviceScope.launch {
             val result = withContext(Dispatchers.IO) {
@@ -56428,11 +56784,16 @@ open class WMKeyboardService : InputMethodService() {
      * [trackProgress] publishes how far the transfer has got for the cell the
      * user tapped; it belongs to whoever also published [KeyboardUiState.mediaDownloadingId],
      * so the preview fetches that spin on their own flags leave it off.
+     *
+     * Without [keep] (a KLIPY or GIPHY GIF) the file is one of its own, never
+     * used again, and deleted once it is an hour old ([ProviderMediaCleanup]);
+     * a sticker's square or GIF made from it shares its name, and goes with it.
      */
     private fun downloadMediaFile(
         url: String,
         mime: String,
         trackProgress: Boolean = false,
+        keep: Boolean = true,
     ): File? = runCatching {
         // An imported GIF pack's file is already on the device.
         if (url.startsWith("file://")) {
@@ -56442,8 +56803,12 @@ open class WMKeyboardService : InputMethodService() {
         val extension = MediaMime.extension(mime)
         val dir = File(cacheDir, "media").apply { mkdirs() }
         pruneMediaCache(dir)
-        val target = File(dir, "media_${url.hashCode().toUInt()}.$extension")
-        if (!target.exists() || target.length() == 0L) {
+        val target = if (keep) {
+            File(dir, "media_${url.hashCode().toUInt()}.$extension")
+        } else {
+            File.createTempFile(ProviderMediaCleanup.ONCE_PREFIX, ".$extension", dir)
+        }
+        if (!keep || !target.exists() || target.length() == 0L) {
             ToolHttp.download(
                 url,
                 target,
@@ -56491,8 +56856,9 @@ open class WMKeyboardService : InputMethodService() {
         _uiState.update { it.copy(mediaDownload = it.mediaDownload.copy(mediaDownloadingId = null, mediaDownloadProgress = null)) }
     }
 
-    /** Keeps the media cache bounded (newest ~30 files). */
+    /** Keeps the media cache bounded (newest ~30 files), and a KLIPY or GIPHY file no longer than its hour. */
     private fun pruneMediaCache(dir: File) {
+        ProviderMediaCleanup.sweep(dir)
         val files = dir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
         files.drop(30).forEach { it.delete() }
     }
@@ -60176,6 +60542,12 @@ open class WMKeyboardService : InputMethodService() {
      */
     fun onNoteEditStart(id: Long, line: Int?) {
         val note = noteStore.item(id) ?: return
+        // Sealed under a key this phone doesn't have (#560): its body reads
+        // empty here, and typing into it would write over the sealed text.
+        if (note.unreadable) {
+            toast(R.string.ime_notes_unreadable_toast)
+            return
+        }
         if (note.locked) {
             toast(R.string.ime_notes_locked_toast)
             return
@@ -61379,8 +61751,11 @@ open class WMKeyboardService : InputMethodService() {
         // selection, and the actions it carries out itself still work on it;
         // where it has reported nothing either, there is no selection to be
         // sure of.
+        // The field is asked once more before the bar comes up for a range it
+        // will not hand over: FUTO Notes reports one with nothing selected,
+        // and Copy, Cut and Paste came up for a bare caret (#679).
         if (text.isEmpty()) {
-            return if (rangeReported) {
+            return if (rangeReported && fieldHasSelection(ic) != false) {
                 publishUnread(selStart, selEnd, settings) { publish(it) }
             } else {
                 publishCaret(settings, ::clear) { publish(it) }
@@ -61614,6 +61989,42 @@ open class WMKeyboardService : InputMethodService() {
     }
 
     /**
+     * Puts the caret in view once the keyboard has come up for a field (#679).
+     *
+     * [noteBoardGrowth] leaves the first showing to the app, and many apps do
+     * not manage it: a web page drew no caret at all until a letter was typed
+     * or an arrow key pressed, and a tall note left its line under the
+     * toolbar or the strip, which come in after the app has scrolled for the
+     * keys. So once the keyboard has settled, the caret takes [revealCaret]'s
+     * step aside and back, the one move every editor scrolls for. Not in an
+     * address bar, where an arrow key takes the inline completion, nor in a
+     * password field or a window with no editor.
+     */
+    private fun revealCaretOnShow() {
+        val info = currentInputEditorInfo ?: return
+        showRevealJob?.cancel()
+        if (isNullField() || isSecretField(info) || _uiState.value.fieldKind == FieldKind.URI) return
+        val shownAt = SystemClock.uptimeMillis()
+        showRevealJob = serviceScope.launch {
+            delay(SHOW_REVEAL_DELAY_MS)
+            if (currentInputEditorInfo !== info || !keyboardVisible || !isInputViewShown) return@launch
+            // Typing already started: the editor is following the caret by now.
+            if (lastTypedKeyAt >= shownAt || caretInMotion() || composingIsTyped()) return@launch
+            if (lastRevertible != null || lastGestureWord != null || pendingAutoSpace || pendingWordSpace) return@launch
+            val state = _uiState.value
+            if (state.clipWriteInOwnRow || state.captureTarget() != null) return@launch
+            if (state.panel != PanelMode.NONE && state.panel != PanelMode.FIND_REPLACE) return@launch
+            val start = expectedSelStart
+            if (start < 0 || start != expectedSelEnd || start == lastRevealedCaret) return@launch
+            lastRevealedCaret = start
+            revealCaret()
+        }
+    }
+
+    /** [revealCaretOnShow]'s wait; apart from [caretRevealJob], which every caret update cancels. */
+    private var showRevealJob: Job? = null
+
+    /**
      * [revealCaret] once the board has finished growing and the app has laid
      * itself out again, if the selection is still [start]..[end] by then.
      */
@@ -61760,6 +62171,23 @@ open class WMKeyboardService : InputMethodService() {
         }
         // An app that sorts the two has now lost which end moves (#665).
         if (anchor == end) backwardSelection.set(anchor, focus, standing = true)
+    }
+
+    /**
+     * Whether the field holds a selection now, asked of it rather than of the
+     * offsets it last reported; null when it cannot say. A field that will
+     * not hand over the selected text still gives its offsets from Android 12
+     * ([InputConnection.getSurroundingText]).
+     */
+    private fun fieldHasSelection(ic: InputConnection): Boolean? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val around = runCatching { ic.getSurroundingText(0, 0, 0) }.getOrNull()
+            if (around != null && around.selectionStart >= 0 && around.selectionEnd >= 0) {
+                return around.selectionStart != around.selectionEnd
+            }
+        }
+        val selected = runCatching { ic.getSelectedText(0) }.getOrNull()
+        return if (selected.isNullOrEmpty()) null else true
     }
 
     /**
@@ -62055,6 +62483,17 @@ open class WMKeyboardService : InputMethodService() {
      */
     fun onSelectionMacro(macro: SelectionMacro) {
         val offer = _uiState.value.selectionMacros ?: return
+        // Copy and Cut take the whole field when nothing is selected, as the
+        // keys do. From this bar that is never meant: it is up for a
+        // selection, and one the field no longer has (FUTO Notes reports a
+        // range it does not hold, #679) would have Cut take the whole note.
+        if (macro in SELECTION_ONLY_MACROS && _uiState.value.captureTarget() == null) {
+            val ic = currentInputConnection ?: return
+            if (fieldHasSelection(ic) == false) {
+                refreshSelectionMacros(expectedSelStart, expectedSelStart)
+                return
+            }
+        }
         vibrate()
         val settings = _uiState.value.settings
         val masks = settings.clipboard.phoneFormats.toList()
@@ -64044,6 +64483,39 @@ open class WMKeyboardService : InputMethodService() {
             sendEditorKey(KeyEvent.KEYCODE_A, shift = false, ctrl = true)
         } else {
             ic.performContextMenuAction(android.R.id.selectAll)
+            confirmSelectAll()
+        }
+    }
+
+    /** The check [confirmSelectAll] has waiting, cancelled by the next Select all. */
+    private var selectAllCheckJob: Job? = null
+
+    /**
+     * Ctrl+A for an editor that ignored the context-menu Select all (#679).
+     *
+     * MiXplorer's code editor is a view with an input connection of its own:
+     * it takes a selection set by offsets, which is why Select word and a
+     * Copy of the whole field worked there, and Ctrl+A from another keyboard,
+     * but the platform's Select all reaches nothing in it. So a moment later
+     * the field is asked whether anything is left before or after the
+     * selection, and if so Ctrl+A goes in. A field that already selected
+     * everything says nothing is left and is not sent anything. Never in a
+     * window with no editor behind it, where Ctrl+A is a terminal's start of
+     * line.
+     */
+    private fun confirmSelectAll() {
+        if (isNullField()) return
+        val field = currentInputEditorInfo
+        selectAllCheckJob?.cancel()
+        selectAllCheckJob = serviceScope.launch {
+            delay(SELECT_ALL_CHECK_MS)
+            if (currentInputEditorInfo !== field) return@launch
+            val live = currentInputConnection ?: return@launch
+            val before = runCatching { live.getTextBeforeCursor(1, 0) }.getOrNull() ?: return@launch
+            val after = runCatching { live.getTextAfterCursor(1, 0) }.getOrNull() ?: return@launch
+            if (before.isEmpty() && after.isEmpty()) return@launch
+            DebugLog.i("ime", "Select all left text unselected; sending Ctrl+A")
+            sendEditorKey(KeyEvent.KEYCODE_A, shift = false, ctrl = true)
         }
     }
 
@@ -64095,7 +64567,9 @@ open class WMKeyboardService : InputMethodService() {
     /**
      * Selects the word straddling the cursor: walks out to the word boundaries
      * on either side of the caret and sets the selection to span them. A caret
-     * on whitespace or punctuation (no word to grab) is left untouched. The
+     * against marks with no word in reach takes the run between the spaces
+     * around it ([SelectWordPresses.first]); one between two spaces is left
+     * untouched. The
      * offsets from [getExtractedText] are used directly as document positions,
      * matching how the rest of this service treats them.
      *
@@ -64126,7 +64600,11 @@ open class WMKeyboardService : InputMethodService() {
         }
         // Anchor at the caret (selection end); clamp defensively.
         val caret = et.selectionEnd.let { if (it in 0..n) it else et.selectionStart }
-        val picked = selectWordPresses.first(text, caret, breaks, origin) ?: return
+        val picked = selectWordPresses.first(text, caret, breaks, origin)
+        // Offsets only, never the text: for the App log when a press seems to
+        // do nothing (#679).
+        DebugLog.i("ime", "Select word: caret ${origin + caret} of $n, took ${picked?.let { "${it.first}..${it.last + 1}" }}")
+        if (picked == null) return
         setWordSelection(ic, picked.first, picked.last + 1)
     }
 
@@ -65942,6 +66420,7 @@ open class WMKeyboardService : InputMethodService() {
             }
             if (removed) reloadSystemDictionary()
         }
+        dropWordShortcuts(trimmed)
         val lower = trimmed.lowercase()
         val key = WordKey.of(trimmed)
         val listLangs = stripListLanguages().filter { lang ->
@@ -65966,6 +66445,22 @@ open class WMKeyboardService : InputMethodService() {
             blacklistIfStillListed(trimmed)
             refreshSuggestions()
             onDone()
+        }
+    }
+
+    /**
+     * The shortcuts given to [word] in the personal dictionary go with it
+     * (Telegram 15231): they are snippets in their own folder, and left there
+     * they went on offering the deleted word. Saved through to the shared
+     * file, with [snippetsStamp] caught up, as a folder toggle is.
+     */
+    private fun dropWordShortcuts(word: String) {
+        if (!::snippetStore.isInitialized) return
+        if (com.wasimaster.wmkeyboard.core.snippets.DictionaryShortcuts.removeFor(snippetStore, listOf(word)) == 0) return
+        _uiState.update { it.copy(snippets = snippetStore.items()) }
+        serviceScope.launch {
+            withContext(Dispatchers.IO) { snippetStore.save() }
+            snippetsStamp = snippetsFile?.lastModified() ?: snippetsStamp
         }
     }
 
@@ -69804,7 +70299,9 @@ open class WMKeyboardService : InputMethodService() {
                 ({ onPanelChange(state.panel) })
             // ?123 back to the letters, with that switch on (#1352).
             backLeavesLayer(state) -> ({
-                _uiState.update { it.copy(layoutMode = LayoutMode.LETTERS, fnLocked = false, fnReturn = null) }
+                _uiState.update {
+                    restoreCapsLockOverSymbols(it).copy(layoutMode = LayoutMode.LETTERS, fnLocked = false, fnReturn = null)
+                }
             })
             else -> null
         }
@@ -72996,6 +73493,7 @@ open class WMKeyboardService : InputMethodService() {
         private val FloatingToolsWithoutKeyboard = setOf(
             ToolbarTool.SETTINGS, ToolbarTool.LEAVE_FIELD, ToolbarTool.SCREENSHOT, ToolbarTool.FLASHLIGHT,
             ToolbarTool.SYSTEM_BACK, ToolbarTool.SYSTEM_HOME, ToolbarTool.SYSTEM_RECENTS,
+            ToolbarTool.SYSTEM_NOTIFICATIONS, ToolbarTool.SYSTEM_QUICK_SETTINGS,
         )
 
         /**
@@ -74191,6 +74689,27 @@ private const val MYANMAR_ORDER_CONTEXT = 12
  * caret was before the keyboard grew, which is the thing being fixed.
  */
 private const val MACRO_ROW_REVEAL_DELAY_MS = 200L
+
+/** How long [WMKeyboardService.confirmSelectAll] gives an editor to answer Select all. */
+private const val SELECT_ALL_CHECK_MS = 150L
+
+/** How long after the keyboard shows for a field [WMKeyboardService.revealCaretOnShow] waits: the window's rise and the app's new layout. */
+private const val SHOW_REVEAL_DELAY_MS = 450L
+
+/** How soon after the caret lands an app's hide is read as its spelling suggestions opening. */
+private const val SPELLING_HIDE_WINDOW_MS = 700L
+
+/** How far each way [WMKeyboardService.caretSettledInMisspelling] reads for the word. */
+private const val SPELLING_WORD_REACH = 48
+
+/** How long after a spelling hide the keyboard comes back, from Android 16. */
+private const val SPELLING_RESHOW_DELAY_MS = 80L
+
+/** [SuggestionSpan.FLAG_GRAMMAR_ERROR], which only Android 12 names. */
+private const val SUGGESTION_FLAG_GRAMMAR_ERROR = 0x0008
+
+/** The selection bar's actions that take the whole field when nothing is selected. */
+private val SELECTION_ONLY_MACROS = setOf(SelectionMacro.COPY, SelectionMacro.CUT, SelectionMacro.DELETE)
 
 /** How many characters found by Unicode name the emoji search appends (#385). */
 private const val UNICODE_SEARCH_RESULTS = 24

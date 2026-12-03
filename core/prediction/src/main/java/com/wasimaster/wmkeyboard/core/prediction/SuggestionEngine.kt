@@ -696,7 +696,7 @@ class SuggestionEngine(
                 call.seeds?.first, call.seeds?.second, call.seeds?.third,
                 call.lm?.sessionHandle ?: 0L, if (call.lm != null) WHOLE_READING_MODEL_WEIGHT else 0.0,
                 register.ordinal, contextField.ordinal, call.lm?.let(::contextSlot) ?: 0,
-                RECHECK_MARGIN * call.scale, RECHECK_KNOWN_MARGIN * call.scale,
+                RECHECK_MARGIN * call.held, RECHECK_KNOWN_MARGIN * call.held,
                 // The fixed margins: the fitted re-check gate
                 // (`decoder::RecheckGate`, the harness's `RECHECK_GATE`) cut
                 // re-reads that trade one wrong word for another but did not
@@ -764,7 +764,7 @@ class SuggestionEngine(
                 call.seeds?.first, call.seeds?.second, call.seeds?.third,
                 call.lm?.sessionHandle ?: 0L, if (call.lm != null) WHOLE_READING_MODEL_WEIGHT else 0.0,
                 register.ordinal, contextField.ordinal, call.lm?.let(::contextSlot) ?: 0,
-                REJOIN_MARGIN * call.scale,
+                REJOIN_MARGIN * call.held,
             )
         } catch (_: UnsatisfiedLinkError) {
             return null
@@ -814,7 +814,7 @@ class SuggestionEngine(
                 call.seeds?.first, call.seeds?.second, call.seeds?.third,
                 call.lm?.sessionHandle ?: 0L, if (call.lm != null) WHOLE_READING_MODEL_WEIGHT else 0.0,
                 register.ordinal, contextField.ordinal, call.lm?.let(::contextSlot) ?: 0,
-                WHOLE_READING_MARGIN * call.scale, WHOLE_READING_KNOWN_MARGIN * call.scale,
+                WHOLE_READING_MARGIN * call.held, WHOLE_READING_KNOWN_MARGIN * call.held,
                 gateConfidence(call), DoubleArray(5),
             )
         } catch (_: UnsatisfiedLinkError) {
@@ -3841,6 +3841,9 @@ class SuggestionEngine(
         /** Language id of bundled English, the only special-cased secondary. */
         private const val EN = "en"
 
+        /** German, whose word-making endings join like English's (#679). */
+        private const val DE = "de"
+
         /** How many suffixed forms of a whole Klingon word the strip is offered. */
         private const val KLINGON_SUFFIX_OFFERS = 3
 
@@ -4456,6 +4459,14 @@ class SuggestionEngine(
         /** Recency edge for words typed recently in the same app. */
         private val APP_RECENCY_BOOST = ln(1.3)
 
+        /**
+         * Handicap on a word of the Vietnamese list that is not spelled as
+         * Vietnamese is ([foreignShapeDamp]): ten thousandfold, so every
+         * Vietnamese reading leads it and it only fills a strip nothing
+         * Vietnamese would.
+         */
+        private val FOREIGN_SHAPE_DAMP = ln(10_000.0)
+
         /** Handicap on a learned-only word tagged with another language: a
          * 3x frequency disadvantage, enough to stop cross-language crowding
          * without ever hiding a genuinely strong habit. */
@@ -4857,7 +4868,7 @@ class SuggestionEngine(
         for (c in walked) {
             if (c.edits > 0 && spelled) continue
             if (contractionStub(c.word, lower)) continue
-            merged.merge(c.word, c.score, ::maxOf)
+            merged.merge(c.word, c.score - foreignShapeDamp(c, lower), ::maxOf)
         }
         if (tails.isNotEmpty()) mergeCompoundTails(lower, tails, foundedCompounds, walked, merged)
         if (accented != null) merged.merge(accented.first, accented.second, ::maxOf)
@@ -5778,8 +5789,8 @@ class SuggestionEngine(
      * the joined word must be reasonably common and beat the rarer part by a
      * clear margin, so "a" + "nd" doesn't offer "and" on every stumble.
      * An ending left off before the space has rules of its own: `s` below,
-     * and `d`, `ed`, `es`, `ing` and `ly` in [endingLeftOff] once nothing
-     * else joins.
+     * and the rest of English's in [endingLeftOff] once nothing else joins,
+     * or German's when German is being typed.
      */
     fun joinCandidate(previousWord: String?, composing: String): String? {
         val prev = previousWord?.lowered() ?: return null
@@ -5810,9 +5821,11 @@ class SuggestionEngine(
     /**
      * [prev] with [composing] back on it, when that is an English ending left
      * off before the space: the `d` of *loved*, the `ed` of *walked*, the
-     * `es` of *boxes*, the `ing` of *running*, the `ly` of *happily*
-     * ([Inflections.withEnding], #679). The last two can change the end of
-     * [prev]. Null for anything else.
+     * `es` of *boxes*, the `ing` of *running*, the `ly` of *happily*, the
+     * `ness` of *happiness* ([Inflections.withEnding], #679). Most of them can
+     * change the end of [prev]. With German the one language being typed, a
+     * German one instead: the `heit` of *Freiheit*, the `ung` of *Zeitung*
+     * ([GermanEndings]). Null for anything else.
      *
      * Only where English is the one language being typed. `es` is among the
      * commonest words of Spanish and German, `ed` is Italian for *and*, and
@@ -5823,10 +5836,19 @@ class SuggestionEngine(
      * scale leave most of a full list at 1.
      */
     private fun endingLeftOff(prev: String, composing: String): String? {
-        if (composing !in Inflections.JOINED_ENDINGS || !englishEndingsJoin(composing)) return null
-        val joined = Inflections.withEnding(prev, composing, activeDictionary::frequencyOf)
-            ?: Inflections.withEnding(prev, composing, customDictionary::frequencyOf)
-        return joined?.takeUnless { it.length > JOIN_MAX_LENGTH || suppressed(it) }
+        val joined = when {
+            composing in Inflections.JOINED_ENDINGS && englishEndingsJoin(composing) ->
+                Inflections.withEnding(prev, composing, activeDictionary::frequencyOf)
+                    ?: Inflections.withEnding(prev, composing, customDictionary::frequencyOf)
+            // German keeps its nouns' capitals, which the lists key in small letters.
+            composing in GermanEndings.ENDINGS && germanEndingsJoin(composing) ->
+                (
+                    GermanEndings.withEnding(prev, composing, activeDictionary::frequencyOf)
+                        ?: GermanEndings.withEnding(prev, composing, customDictionary::frequencyOf)
+                    )?.let(::displayOf)
+            else -> null
+        }
+        return joined?.takeUnless { it.length > JOIN_MAX_LENGTH || suppressed(it.lowercase()) }
     }
 
     /**
@@ -5843,7 +5865,8 @@ class SuggestionEngine(
     fun finishesWord(pick: String, rest: String): Boolean {
         val head = pick.lowered()
         val ending = rest.lowered()
-        if (ending !in Inflections.WRITTEN_ENDINGS || !englishEndingsJoin(ending)) return false
+        val english = ending in Inflections.WRITTEN_ENDINGS && englishEndingsJoin(ending)
+        if (!english && !(ending in GermanEndings.ENDINGS && germanEndingsJoin(ending))) return false
         val word = head + ending
         if (head.length < 2 || word.length > JOIN_MAX_LENGTH || !head.all(WordContext::isWordChar)) return false
         if (suppressed(word)) return false
@@ -5856,10 +5879,17 @@ class SuggestionEngine(
      * Whether [ending] can be read as an English ending here: English is the
      * one language being typed, and [ending] is no word or name of the user's.
      */
-    private fun englishEndingsJoin(ending: String): Boolean =
-        baseLanguage(primaryLanguageId) == EN && phoneticSecondaries.isEmpty() &&
-            secondaryDictionaries.all { baseLanguage(it.langId) == EN } &&
-            !userLexicon.isAddedByHand(ending) && !systemDictionary.contains(ending) && !contacts.contains(ending)
+    private fun englishEndingsJoin(ending: String): Boolean = onlyLanguageIs(EN) && endingIsNoWordOfTheUser(ending)
+
+    /** [englishEndingsJoin] for German's endings ([GermanEndings]). */
+    private fun germanEndingsJoin(ending: String): Boolean = onlyLanguageIs(DE) && endingIsNoWordOfTheUser(ending)
+
+    private fun onlyLanguageIs(language: String): Boolean =
+        baseLanguage(primaryLanguageId) == language && phoneticSecondaries.isEmpty() &&
+            secondaryDictionaries.all { baseLanguage(it.langId) == language }
+
+    private fun endingIsNoWordOfTheUser(ending: String): Boolean =
+        !userLexicon.isAddedByHand(ending) && !systemDictionary.contains(ending) && !contacts.contains(ending)
 
     /**
      * [joinCandidate] across a space that took the place of a letter (#1107):
@@ -7422,10 +7452,24 @@ class SuggestionEngine(
         // model on sentences neither had seen.
         val model = LinkedHashSet<String>()
         if (large) largeNextWords?.let { model.addAll(it.after(sentence, prev)) }
-        contextModel?.let { for ((word, _) in it.topWords(limit)) model.add(word) }
+        var modelSure = false
+        contextModel?.let {
+            for ((word, logprob) in it.topWords(limit)) {
+                model.add(word)
+                if (logprob >= CommonEndings.SURE) modelSure = true
+            }
+        }
         // The two take turns ([NextWordOrder]). A sentence's first word has
         // nothing for a model to read, so there the habits stay in front.
-        val ordered = if (opening) habits else NextWordOrder.blend(lead, habits, model)
+        val blended = if (opening) habits else NextWordOrder.blend(lead, habits, model)
+        // An English phrase nearly everyone ends one way ("I love you" ->
+        // "too") goes first while the context model is unsure, behind the
+        // user's own strong habit ([CommonEndings]).
+        val ordered = if (opening || personal || modelSure || !englishSources) {
+            blended
+        } else {
+            CommonEndings.ahead(blended, lead, CommonEndings.after(previousWord3?.lowered(), previousWord2?.lowered(), prev))
+        }
         // The user's own gappy habits (#195): what has followed the word two
         // back one word later, then the word three back two words later —
         // "how can someone" still offers "help". Personal, so above the
@@ -8880,6 +8924,28 @@ class SuggestionEngine(
     }
 
     /**
+     * How far [candidate], a word the walk found for [lower], falls behind on
+     * a Vietnamese strip for not being spelled as Vietnamese is
+     * ([VietnameseForms.spellsVietnamese]): `vau` completed to *Vault*,
+     * *Vaughan* and *Vauban* ahead of every Vietnamese reading, because the
+     * downloaded list, counted from web text, holds the names and words that
+     * text quotes (#1685). They stay, behind, for the word nothing Vietnamese
+     * starts with.
+     *
+     * Not the word as typed, not one the user's own words hold, and not one
+     * another language of the mix lists: that language's words are offered at
+     * their own strength, which is how English words come back in full.
+     */
+    private fun foreignShapeDamp(candidate: FuzzyBeamSearch.ScoredCandidate, lower: String): Double {
+        if (primaryLanguageId != VietnameseForms.LANGUAGE) return 0.0
+        if (candidate.dictScore == Double.NEGATIVE_INFINITY || candidate.userScore != Double.NEGATIVE_INFINITY) return 0.0
+        val word = candidate.word.lowercase()
+        if (word == lower || VietnameseForms.spellsVietnamese(word)) return 0.0
+        if (mixLanguageIds().size > 1 && languagesOwning(word).any { it != VietnameseForms.LANGUAGE }) return 0.0
+        return FOREIGN_SHAPE_DAMP
+    }
+
+    /**
      * [lower] read as a word whose apostrophe was left out, whichever way
      * this language forms one: an English contraction from [Apostrophes]'
      * table, an elision from the word lists and [Elisions]' grammar (#215).
@@ -9306,8 +9372,12 @@ class SuggestionEngine(
         // [languageSources].
         val own = languageSources(langId)
         if (own.isEmpty()) return null
-        val typed = dictionaryScore(lower)
-        val typedRank = rankedDictionaryScore(lower)
+        // The fused spelling counts as the word it is with its accents back:
+        // `meme` is *même* with the accents left off, not an unknown spelling
+        // for *m'ème*, and `tete` is *tête* before it is *t'été* (#1520). The
+        // lookup finds the typed spelling itself too, whichever scores higher.
+        val typed = accentedLookup(lower)?.second ?: Double.NEGATIVE_INFINITY
+        val typedRank = accentedLookup(lower, ranked = true)?.second ?: Double.NEGATIVE_INFINITY
         val price = ln(ELISION_SHADOW_RATIO)
         var best: ElisionReading? = null
         // A list a person put together holds the fused spelling because it is
@@ -9899,7 +9969,7 @@ class SuggestionEngine(
             seeds?.first, seeds?.second, seeds?.third,
             lm?.sessionHandle ?: 0L, if (lm != null) WHOLE_READING_MODEL_WEIGHT else 0.0,
             register.ordinal, contextField.ordinal, lm?.let(::contextSlot) ?: 0,
-            WHOLE_READING_MARGIN * scale, WHOLE_READING_KNOWN_MARGIN * scale,
+            WHOLE_READING_MARGIN * scale, WHOLE_READING_KNOWN_MARGIN * call.held,
             gateConfidence(call), out,
         ) } catch (_: UnsatisfiedLinkError) {
             return null
@@ -9996,7 +10066,19 @@ class SuggestionEngine(
         val confidence: Double,
         val seeds: Triple<Array<String>, Array<String>, IntArray>?,
         val lm: ContextModel?,
-    )
+    ) {
+        /**
+         * [scale] never below the default slider's, for the bars a lower
+         * slider must not lower (Telegram 14840): a word a list holds,
+         * replaced at the space, and a word already committed, rewritten
+         * behind the caret. Scaled straight, a slider at its lowest end made
+         * those bars 0, so any reading a hair ahead rewrote a correctly typed
+         * word, and the previous one with it. The one-word rules never
+         * touched a listed word at any setting, and the slider's text says
+         * so; the slider still raises these bars.
+         */
+        val held: Double get() = maxOf(scale, 1.0)
+    }
 
     /**
      * The walk's sources and the bundled AOSP list as decoder handles, with

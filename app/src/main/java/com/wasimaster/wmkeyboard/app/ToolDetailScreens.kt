@@ -3212,6 +3212,7 @@ internal fun ToolDetailSettings(
                         }
                     }
                     favouritesToOfflineGifsRow(context, repository, settings, scope)
+                    videoGifShareRow(context, repository, scope)
                 }
             }
             // Resolved out here: the group builder lambda is not composable.
@@ -4234,7 +4235,9 @@ internal fun ToolDetailSettings(
         ToolbarTool.LOCATION -> LocationToolSettings(repository, settings)
         // Its one setting is Android's: the service that presses the button
         // (#1148), and the same for Back, Home and Recent apps (#1521).
-        ToolbarTool.SCREENSHOT, ToolbarTool.SYSTEM_BACK, ToolbarTool.SYSTEM_HOME, ToolbarTool.SYSTEM_RECENTS -> {
+        ToolbarTool.SCREENSHOT, ToolbarTool.SYSTEM_BACK, ToolbarTool.SYSTEM_HOME, ToolbarTool.SYSTEM_RECENTS,
+        ToolbarTool.SYSTEM_NOTIFICATIONS, ToolbarTool.SYSTEM_QUICK_SETTINGS,
+        -> {
             val on = rememberGrantState { SystemButtonsService.isEnabled(it) }
             val ask = rememberDisclosedSpecialAccess(SpecialAccess.SYSTEM_BUTTONS)
             SettingsGroup {
@@ -4824,6 +4827,7 @@ private fun TypingTestToolSettings(repository: SettingsRepository, settings: Liv
             val completed = settings.watch { it.typingTest.completed }
             WmRow(
                 title = stringResource(R.string.toolai_typing_tests_completed_title),
+                icon = SettingsRowIcons[R.string.toolai_typing_tests_completed_title],
                 trailing = { Text("$completed") },
             )
         }
@@ -4831,6 +4835,7 @@ private fun TypingTestToolSettings(repository: SettingsRepository, settings: Liv
             item {
                 WmRow(
                     title = stringResource(R.string.toolai_typing_recent_average_title),
+                    icon = SettingsRowIcons[R.string.toolai_typing_recent_average_title],
                     subtitle = pluralStringResource(
                         R.plurals.toolai_typing_recent_average_subtitle,
                         history.size,

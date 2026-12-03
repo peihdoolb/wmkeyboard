@@ -1239,6 +1239,8 @@ internal fun BackupSettings(
                                 includeSecrets = includeSecrets,
                                 appVersion = BuildConfig.VERSION_CODE,
                                 appVersionName = BuildConfig.VERSION_NAME,
+                                // Locked notes ride only in an encrypted file (#560).
+                                encrypted = sealed,
                             )
                             if (sealed) {
                                 // The cipher finishes at the close, after the bundle is written.
@@ -2307,6 +2309,9 @@ internal fun BackupSyncSettings(repository: SettingsRepository, settings: LiveSe
             ) { on -> scope.launch { repository.setSyncWifiOnly(on) } }
         }
     }
+
+    // Straight to another phone over KDE Connect, with what waits for it (#308).
+    PhonesOverKdeConnectGroup(repository, settings)
 
     SettingsGroup(
         stringResource(R.string.backup_sync_contents_title),

@@ -286,6 +286,7 @@ private fun EditorAlternatesBoard(
                     border = if (tiles != null) null else kb.popupSurfaceBorder(),
                     shadowElevation = if (tiles != null) 0.dp else kb.popupSurfaceElevation(elevationFor(kb.popupShapeKind, 8.dp)),
                 ) {
+                    val highlightShape = LocalPopupHighlight.current
                     AlternatesGrid(
                         columns = key.alternateColumns.takeIf { it > 0 } ?: popup.alternatesColumns,
                         balanced = popup.alternatesBalanced,
@@ -312,7 +313,7 @@ private fun EditorAlternatesBoard(
                                 }
                                 val lead = rects.value.firstOrNull()
                                 if (lead != null && tiles == null) {
-                                    translate(lead.left, lead.top) { drawOutline(outline(lead.size), kb.popupSelected) }
+                                    drawPopupHighlight(highlightShape, kb.popupShape(), lead, kb.popupSelected)
                                 }
                                 drawContent()
                                 rects.value.getOrNull(target.value)?.let { at ->
@@ -442,12 +443,11 @@ private fun EditorAlternate(
     onClick: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    val mirrorBrackets = LocalMirrorBrackets.current
     val fade = if (faded) Modifier.alpha(EditorAlternateFade) else Modifier
     when (entry) {
         is AlternateEntry.Character -> AlternateCharacter(
             text = key.labelOf(entry.text)
-                ?: rtlMirrored(visibleAlternate(shiftCased(entry.text, shifted)), mirrorBrackets),
+                ?: visibleAlternate(shiftCased(entry.text, shifted)),
             index = index,
             hold = lit,
             fontSize = (18 * popup.alternatesFontScale).sp,

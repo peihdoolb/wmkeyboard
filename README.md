@@ -3,7 +3,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/media/banner-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset=".github/media/banner-light.svg">
-  <img alt="WM Keyboard. Type anything. Share nothing." src=".github/media/banner-dark.svg" width="1000">
+  <img alt="WM Keyboard" src=".github/media/banner-dark.svg" width="1000">
 </picture>
 
 ### Private. Offline. Yours.
@@ -22,6 +22,15 @@ emoji search and an 89-tool toolbox that all run on the phone and never phone ho
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1f6feb?style=flat-square&logo=spdx&logoColor=white" alt="MIT license"></a>
 
 <a href="#install">Install</a> · <a href="#the-tour">Tour</a> · <a href="#languages">Languages</a> · <a href="#privacy">Privacy</a> · <a href="#builds">Builds</a> · <a href="#faq">FAQ</a> · <a href="#build-it-yourself">Build</a> · <a href="https://wmkeyboard.pages.dev"><b>Read the docs</b></a>
+
+<br>
+
+<a href="https://play.google.com/store/apps/details?id=com.wasimaster.wmkeyboard"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/available/google-play/cozy.svg" alt="Get it on Google Play" height="55"></a>
+<a href="https://f-droid.org/packages/com.wasimaster.wmkeyboard/"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/available/f-droid/cozy.svg" alt="Get it on F-Droid" height="55"></a>
+<a href="https://github.com/wasi-master/wmkeyboard/releases/latest"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/available/github/cozy.svg" alt="Get it on GitHub" height="55"></a>
+
+<a href="https://fmhy.net/mobile#keyboard-tools"><img src="https://cdn.jsdelivr.net/gh/JMcrafter26/badges@main/src/assets/available/fmhy/cozy.svg" alt="Featured on FMHY" height="55"></a>
+<a href="https://trendshift.io/repositories/241479?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-241479"><img src="https://trendshift.io/api/badge/repositories/241479" alt="wasi-master%2Fwmkeyboard | Trendshift" width="250" height="55"></a>
 
 <br>
 
@@ -107,7 +116,7 @@ The features the keyboard has
 
 ### Languages
 
-- **1,555 languages, 3,856 layouts** from one data-driven registry: native scripts, InScript
+- **1,555 languages, 4,175 layouts** from one data-driven registry: native scripts, InScript
   variants, romanised entries, CJK, minority Cyrillic alphabets, and a dozen constructed ones. A
   fresh install starts in whatever your phone is already set to.
 - **Bangla, done properly.** Avro phonetic, Probhat with aspirates on shift, Jatiya, Khipro Classic and Dark,

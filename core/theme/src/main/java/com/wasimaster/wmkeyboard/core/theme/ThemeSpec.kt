@@ -1382,7 +1382,60 @@ fun ThemeSpec.withEmbeddedImages(): ThemeSpec {
         // Each variant embeds its own images; the nested-variant strip keeps
         // the one-level contract even for hand-edited files.
         variants = variants.map { it.withEmbeddedImages().copy(variants = emptyList()) },
-    )
+    ).withKeyPictureAt(null)
+}
+
+/**
+ * The key overrides [withExtractedImages] points at the files it writes.
+ * Split out, with [extractedKeyIcons], to keep that method inside its dex
+ * budget.
+ */
+private fun ThemeSpec.extractedKeyOverrides(write: (String, String?) -> String?): Map<String, KeyOverride> =
+    keyOverrides.mapValues { (key, override) ->
+        // The map key is a letter or an action name, so it is safe in a
+        // filename once the non-word characters are out of it — the only
+        // ids that carry any are hand-written ones.
+        val tag = key.filter { it.isLetterOrDigit() }.ifEmpty { "k" }
+        override.copy(
+            texture = write(
+                "${id}_keytex_$tag.img",
+                assets["$ASSET_KEY_OVERRIDE_TEXTURE_PREFIX$key"],
+            ) ?: override.texture,
+            pressedTexture = write(
+                "${id}_keypress_$tag.img",
+                assets["$ASSET_KEY_OVERRIDE_PRESSED_PREFIX$key"],
+            ) ?: override.pressedTexture,
+        )
+    }
+
+/**
+ * The key icons [withExtractedImages] writes out of [ThemeSpec.assets].
+ * Driven off the asset keys rather than off `keyIcons`, because on the way
+ * in that map is empty and the slots are only named in `assets`. The file
+ * name carries no extension: what the bytes are is settled by sniffing them,
+ * the same way a pack's own icon is.
+ */
+private fun ThemeSpec.extractedKeyIcons(write: (String, String?) -> String?): Map<String, String> {
+    val extracted = assets.keys
+        .filter { it.startsWith(ASSET_KEY_ICON_PREFIX) }
+        .mapNotNull { key ->
+            val slot = key.removePrefix(ASSET_KEY_ICON_PREFIX)
+            val tag = slot.filter { it.isLetterOrDigit() }.ifEmpty { "i" }
+            write("${id}_keyicon_$tag.img", assets[key])?.let { slot to it }
+        }
+    return if (extracted.isEmpty()) keyIcons else extracted.toMap()
+}
+
+/**
+ * This theme with the glass's own key picture ([FrostSpec.keyPicture], #1675)
+ * set to [path]; unchanged without glass. A step of its own so the two image
+ * methods stay inside their dex budgets: a FrostSpec copy costs a register per
+ * field.
+ */
+private fun ThemeSpec.withKeyPictureAt(path: String?): ThemeSpec {
+    val glass = frost ?: return this
+    if (glass.keyPicture == path) return this
+    return copy(frost = glass.copy(keyPicture = path))
 }
 
 /**
@@ -1410,6 +1463,7 @@ private fun ThemeSpec.assetPaths(): List<Pair<String, String?>> = listOf(
     ASSET_KEY_TEXTURE_SPACE to keyTextureSpace,
     ASSET_KEY_TEXTURE_PRESSED to keyTexturePressed,
     ASSET_POPUP_TEXTURE to popupTexture,
+    ASSET_KEY_PICTURE to frost?.keyPicture,
 )
 
 const val ASSET_KEY_TEXTURE = "keyTexture"
@@ -1418,6 +1472,9 @@ const val ASSET_KEY_TEXTURE_ENTER = "keyTextureEnter"
 const val ASSET_KEY_TEXTURE_SPACE = "keyTextureSpace"
 const val ASSET_KEY_TEXTURE_PRESSED = "keyTexturePressed"
 const val ASSET_POPUP_TEXTURE = "popupTexture"
+
+/** The keys' own picture, [FrostSpec.keyPicture] (#1675). */
+const val ASSET_KEY_PICTURE = "keyPicture"
 
 /** Prefix of a decal image's transport slot; the decal's id follows it. */
 const val ASSET_DECAL_PREFIX = "decal:"
@@ -1488,41 +1545,13 @@ fun ThemeSpec.withExtractedImages(dir: File): ThemeSpec {
             }
             extracted.ifEmpty { keyEffectImages }
         },
-        keyOverrides = keyOverrides.mapValues { (key, override) ->
-            // The map key is a letter or an action name, so it is safe in a
-            // filename once the non-word characters are out of it — the only
-            // ids that carry any are hand-written ones.
-            val tag = key.filter { it.isLetterOrDigit() }.ifEmpty { "k" }
-            override.copy(
-                texture = write(
-                    "${id}_keytex_$tag.img",
-                    assets["$ASSET_KEY_OVERRIDE_TEXTURE_PREFIX$key"],
-                ) ?: override.texture,
-                pressedTexture = write(
-                    "${id}_keypress_$tag.img",
-                    assets["$ASSET_KEY_OVERRIDE_PRESSED_PREFIX$key"],
-                ) ?: override.pressedTexture,
-            )
-        },
-        // Driven off the asset keys rather than off `keyIcons`, because on the
-        // way in that map is empty and the slots are only named in `assets`.
-        // The file name carries no extension: what the bytes are is settled by
-        // sniffing them, the same way a pack's own icon is.
-        keyIcons = run {
-            val extracted = assets.keys
-                .filter { it.startsWith(ASSET_KEY_ICON_PREFIX) }
-                .mapNotNull { key ->
-                    val slot = key.removePrefix(ASSET_KEY_ICON_PREFIX)
-                    val tag = slot.filter { it.isLetterOrDigit() }.ifEmpty { "i" }
-                    write("${id}_keyicon_$tag.img", assets[key])?.let { slot to it }
-                }
-            if (extracted.isEmpty()) keyIcons else extracted.toMap()
-        },
+        keyOverrides = extractedKeyOverrides(::write),
+        keyIcons = extractedKeyIcons(::write),
         assets = emptyMap(),
         // Variant filenames key off each variant's own id, which is globally
         // unique, so a family extracts without collisions.
         variants = variants.map { it.withExtractedImages(dir) },
-    )
+    ).withKeyPictureAt(write("${id}_keypic.img", assets[ASSET_KEY_PICTURE]) ?: frost?.keyPicture)
     if (textureSlices.isEmpty()) return extracted
     // Each cut is tied to the file just written for its slot. A slot with no
     // bytes in this file keeps whatever tie it had.

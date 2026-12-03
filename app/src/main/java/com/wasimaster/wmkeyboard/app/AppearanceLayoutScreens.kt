@@ -728,6 +728,8 @@ internal fun AppearanceToolbarSettings(
                 }
             }
         }
+        // Where Fixed size packs the tools (#1654).
+        if (toolbarOn) item(level = SettingLevel.ADVANCED) { ToolbarToolsEndRow(repository, settings, scope) }
         // The two paddings replaced the height slider (#208): the height made the
         // tools float in the middle of a taller strip, and the complaint was
         // about the gap on one side of it. A height set before then still
@@ -2117,6 +2119,16 @@ internal fun LayoutSymbolsSettings(repository: SettingsRepository, settings: Liv
                 info = stringResource(R.string.layout_symbols_return_space_info),
                 default = SettingsDefaults.layoutBehavior.symbolsReturnOnSpace,
             ) { scope.launch { repository.setSymbolsReturnOnSpace(it) } }
+        }
+        item(level = SettingLevel.ADVANCED) {
+            // #1687: a message sent from ?123 starts the next one on the letters.
+            ToggleSetting(
+                R.string.layout_symbols_return_send_title,
+                stringResource(R.string.layout_symbols_return_send_subtitle),
+                settings.watch { it.layoutBehavior.symbolsReturnOnSend },
+                info = stringResource(R.string.layout_symbols_return_send_info),
+                default = SettingsDefaults.layoutBehavior.symbolsReturnOnSend,
+            ) { scope.launch { repository.setSymbolsReturnOnSend(it) } }
         }
         item(level = SettingLevel.ADVANCED) {
             ToggleSetting(
