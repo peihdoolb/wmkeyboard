@@ -533,11 +533,13 @@ fun mediaImageLoader(context: Context): ImageLoader =
                                 // outright by Wikimedia's image hosts, which
                                 // left every Commons preview blank. Same agent
                                 // the downloads send, so the preview and the
-                                // file it stands for are fetched alike.
+                                // file it stands for are fetched alike: the
+                                // app's own name for Wikimedia, a browser's
+                                // for the rest.
                                 .addInterceptor { chain ->
                                     chain.proceed(
                                         chain.request().newBuilder()
-                                            .header("User-Agent", ToolHttp.USER_AGENT)
+                                            .header("User-Agent", ToolHttp.userAgentFor(chain.request().url.toString()))
                                             .build(),
                                     )
                                 }
@@ -664,13 +666,20 @@ internal fun RowScope.MediaHeaderSearchBar(
         onClick = onQueryTap,
         endInset = if (clear != null) PanelMetrics.FieldButtonInset else PanelMetrics.FieldInset,
     ) {
-        if (attribution != null) {
+        // While typing the query needs the whole box. Otherwise the credit
+        // is capped, on one line: uncapped, it was measured before the text
+        // and the metasearch's four names took the lot, leaving nothing to
+        // show the query or the hint in.
+        if (attribution != null && !active) {
             Text(
                 attribution,
                 color = kb.secondaryText,
                 fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .padding(start = 6.dp)
+                    .widthIn(max = SEARCH_CREDIT_MAX_WIDTH)
                     .then(
                         if (attributionOpensCredits) {
                             Modifier.combinedClickable(onClick = onQueryTap, onLongClick = onCredits)
@@ -684,6 +693,9 @@ internal fun RowScope.MediaHeaderSearchBar(
         if (clear != null) FieldClearButton(clear)
     }
 }
+
+/** The most a search box's "via …" credit may take, so the query keeps the rest. */
+private val SEARCH_CREDIT_MAX_WIDTH = 112.dp
 
 /** The ✕ at the end of a search box, which empties it. */
 @Composable
@@ -744,11 +756,14 @@ private fun MediaSearchBar(
             end = clear?.let { { FieldClearButton(it) } },
         )
         if (attribution != null) {
+            // Capped, so a long credit never squeezes the box shut.
             Text(
                 attribution,
                 color = kb.secondaryText,
                 fontSize = 9.sp,
-                modifier = Modifier.padding(start = 8.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(start = 8.dp).widthIn(max = SEARCH_CREDIT_MAX_WIDTH),
             )
         }
         if (logo != null) ProviderLogo(logo, height = 9.dp, modifier = Modifier.padding(start = 8.dp))
