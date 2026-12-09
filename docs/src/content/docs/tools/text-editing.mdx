@@ -38,7 +38,7 @@ The panel's second column holds <KeyCap>Select all</KeyCap>, <KeyCap>Copy</KeyCa
 - **Copy** copies the current selection and turns selection mode back off. With nothing selected it copies the whole text, the same as holding C.
 - **Paste** inserts the clipboard content at the cursor (replacing any selection) and doesn't touch selection mode either way.
 
-All three also exist as their own toolbar tools, **Copy**, **Cut** and **Paste**, under the **Quick actions** group in <SettingsPath path="Tools" />. Pin any of them and the operation costs one tap with no panel to open first. They do exactly what the panel's keys do, including copy and cut ending selection mode. Like Copy, Cut takes the whole text when nothing is selected, the same as holding X. That goes for a layout's Cut key too, and for the keyboard's own boxes, such as a note or a search field. Copy and cut work [before you unlock the phone](/tools/overview/#which-tools-work-before-you-unlock-your-phone); paste doesn't, because the clipboard isn't readable yet.
+All three also exist as their own toolbar tools, **Copy**, **Cut** and **Paste**, under the **Quick actions** group in <SettingsPath path="Tools" />. Pin any of them and the operation costs one tap with no panel to open first. They do exactly what the panel's keys do, including copy and cut ending selection mode. Like Copy, Cut takes the whole text when nothing is selected, the same as holding X. That goes for a layout's Cut key too, and for the keyboard's own boxes, such as a note or a search field. If a stray tap on Cut could cost you a long message, turn off **Copy and Cut take everything with nothing selected** on the Copy or Cut tool's page in <SettingsPath path="Tools" /> (the Text editing tool's page has it too). Then Copy, Cut and the holds on C and X do nothing until you select something. With it on, **Undo** right after a Cut that took everything puts the text back, as long as the field is still empty. Copy and cut work [before you unlock the phone](/tools/overview/#which-tools-work-before-you-unlock-your-phone); paste doesn't, because the clipboard isn't readable yet.
 
 Copy and paste run through the target field's own handling, the same as if you'd triggered them from that app's text-selection menu. What exactly gets copied, and whether a "Copied" system toast appears, therefore follows the app you're typing into. WM Keyboard can add its own **"Copied"** confirmation on top, off by default, under <SettingsPath path="Clipboard / Panel" /> (see [Clipboard manager](/tools/clipboard/)). After a normal copy, it waits for the clipboard to change before saying so, up to three seconds.
 
@@ -151,20 +151,22 @@ This isn't a typing history WM Keyboard keeps of its own. It has no way to reach
 
 ## The numeric keypad
 
-**Numpad** opens a dedicated 4×4 number pad over whatever field you're in. Don't confuse it with the keyboard switching to a numeric layout on its own, which happens in a field already typed as a phone or number field. Numpad is a panel you open by hand, and it works over any field, numeric or not.
+**Numpad** opens a dedicated number pad over whatever field you're in. Don't confuse it with the keyboard switching to a numeric layout on its own, which happens in a field already typed as a phone or number field. Numpad is a panel you open by hand, and it works over any field, numeric or not.
 
 There are several ways to open it: the Numpad tool, a press and hold on <KeyCap>?123</KeyCap>, a spacebar swipe set to Numpad, a <KeyCap>1234</KeyCap> key on the symbol pages (**1234 key on the symbol pages** under <SettingsPath path="Layout & size / Bottom row keys" />, off by default), or a Numpad key you add to your own layout in the editor. A [keyboard mode](/typing/modes/) set to open on **Number pad** opens it by itself in every text box the mode covers.
 
-<PhoneFrame caption="The numpad panel: a 4×4 grid in phone or calculator digit order, with Backspace repeating on hold.">
-  <Shot id="tools/numpad-panel" alt="The numpad panel: a 4×4 grid in phone or calculator digit order, with Backspace repeating on hold." />
+<PhoneFrame caption="The numpad panel: the digits in phone or calculator order, operators either side, and ABC and !?# on the bottom row.">
+  <Shot id="tools/numpad-panel" alt="The numpad panel: the digits in phone or calculator order, operators either side, and ABC and !?# on the bottom row." />
 </PhoneFrame>
 
-It comes in two layouts, switched under [Options](#options):
+The pad follows Gboard's arrangement: the digits in the middle, `+ − *` down the left, `%`, space and backspace down the right, and a bottom row of `ABC !?# , 0 = . ⏎`. <KeyCap>ABC</KeyCap> closes the pad and goes to the letters, and <KeyCap>!?#</KeyCap> closes it and opens the first symbols page, wherever you opened the pad from. Press and hold <KeyCap>*</KeyCap> for `/` and `#`, <KeyCap>+</KeyCap> for brackets and <KeyCap>−</KeyCap> for `^`.
 
-- **Phone-style** (default): `1 2 3 ⌫` / `4 5 6 +` / `7 8 9 −` / `. 0 , ⏎`
-- **Calculator-style**: `7 8 9 ⌫` / `4 5 6 +` / `1 2 3 −` / `. 0 , ⏎`
+The digits come in two orders, switched under [Options](#options):
 
-Backspace repeats on hold like the rest of the keyboard, and Enter sends a normal Enter key.
+- **Phone-style** (default): `1 2 3` on top, then `4 5 6` and `7 8 9`
+- **Calculator-style**: `7 8 9` on top, then `4 5 6` and `1 2 3`
+
+Backspace repeats on hold like the rest of the keyboard, and Enter sends a normal Enter key. On a tablet, or a phone turned on its side, the shipped pad stays about as wide as on a phone held upright and sits in the middle, so its keys don't stretch across the whole screen. A pad you laid out yourself uses the full width.
 
 ## The quick alternative: spacebar cursor swipe
 
@@ -239,7 +241,7 @@ Dragging the tool to move it works with either switch on: once your finger trave
 One **Hold shortcuts** row with six chips, all on by default. Each one puts its command at the end of that letter key's press-and-hold popup, after the accents:
 
 - **Select all**
-- **Copy**: copies the current selection. If nothing is selected, it selects everything first.
+- **Copy**: copies the current selection. If nothing is selected, it selects everything first, unless **Copy and Cut take everything with nothing selected** is off.
 - **Cut**: the same rule as copy, but it cuts.
 - **Paste**: pastes the clipboard at the cursor, replacing any selection.
 - **Undo**: the same shortcut as the toolbar's Undo tool.
@@ -252,7 +254,7 @@ This is the only place cut lives: there's no Cut button in the text-editing pane
 ## Details & edge cases
 
 - **Shift on a live selection re-cases it, and the keys follow.** Lower case puts Shift down, Title case arms it, UPPER turns the lock on, so the case you just gave the selection is the case the next thing you type comes out in. There is no need to unselect, press Shift again and reselect. It re-cases rather than switching Shift off, with one exception: a Shift that's currently holding the selection open. There the first tap is read as putting the modifier down, so a selection you dragged out with Shift can always be ended with the same key; the tap after that re-cases. That's the "Tapping Shift with text selected cycles its case" toggle in the next bullet, on by default; turn it off and Shift goes back to being a plain Shift.
-- **Shift can change the case of a word with nothing selected.** Two switches sit under the selection one on the Typing screen, both off by default. With **Shift changes the case of the word before the cursor** on, Shift with the cursor right after a word steps that word through lowercase, Title Case and UPPERCASE, the way SwiftKey does: `cursor| touching`. **Shift changes the case of the word around the cursor** does the same with the cursor inside a word: `cur|sor`. A word that only starts at the cursor is left alone. The cursor stays where it was, and the Shift key follows the word's case, so UPPERCASE leaves caps lock on for what you type next. While you type a word, Shift is still for the next letter.
+- **Shift can change the case of a word with nothing selected.** Two switches sit under the selection one on the Typing screen, both off by default. With **Shift changes the case of the word before the cursor** on, Shift with the cursor right after a word steps that word through lowercase, Title Case and UPPERCASE, the way SwiftKey does: `cursor| touching`. **Shift changes the case of the word around the cursor** does the same with the cursor inside a word: `cur|sor`. A word that only starts at the cursor is left alone. The cursor stays where it was, and the Shift key follows the word's case, so UPPERCASE leaves caps lock on for what you type next. That lock lasts only while you stay on the word: move the cursor somewhere else without typing and Shift goes back to what the new spot calls for, the same as after a re-cased selection. A lock you set yourself with a double tap is never taken down this way. While you type a word, Shift is still for the next letter.
 - **Title Case keeps names and short words as you wrote them.** It raises the first letter of each word and lowers the rest, except for a word written in a mix of cases (`iPhone`, `YouTube`) or in capitals (`SMS`), which comes back exactly as it was, even after a trip through lowercase. The one exception is a selection that was all capitals to begin with, where an acronym can't be told from any other word. An apostrophe inside a word belongs to it, so `don't` becomes `Don't`, while a quote in front of a word doesn't stop it getting its capital: `'hello'` becomes `'Hello'`. A word that starts with a digit keeps its letters as they are, so `2nd` and `4G` stay put.
 - **Title Case can come first.** The usual cycle sends text in a mix of cases to lowercase on the first press and to Title Case on the second. Turn on **Title Case first**, under the selection switch on the Typing screen, and the first press gives Title Case whatever the text was; the presses after it go on through UPPERCASE and lowercase.
 - **A case change never changes the spelling.** UPPER CASE turns `ß` into the capital `ẞ`, not `SS`, so `Spaß` goes to `SPAẞ` and back down to `Spaß` again. The same holds for a word glided with caps lock on or shouted through the Shift key. A letter with no single capital form, such as the `ﬀ` ligature, stays as it is.

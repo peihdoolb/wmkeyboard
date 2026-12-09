@@ -30,7 +30,7 @@ The magnifier in the panel's header opens a search. The keys come back under a s
 
 ## Auto-expanding as you type
 
-Give a snippet a trigger and it expands on its own. Type the trigger by itself, then finish it with a space, punctuation or Enter. What you typed is replaced with the expanded snippet instead of being committed literally. Matching is case-insensitive and exact: `omw` matches `OMW` but not `omww`, with no partial or prefix matching. One backspace straight after that puts back what you typed, with its capitals and the space or mark you ended it with, and the trigger won't expand again until you type something else. That works for expansions of up to 256 characters that don't leave the cursor inside them. You can also glide a trigger: swipe `omw` and the snippet is typed as soon as you lift your finger, and one backspace puts the trigger back. While you swipe, the floating word, the suggestion strip and the words offered when you hold still all show the trigger with its expansion beside it, like `omw = on my way`. That works for a one-word trigger that doesn't [ask first](#ask-before-it-expands); a trigger with punctuation or a space in it still has to be typed. To match something that varies, like a name or a time or a phrase, use a [pattern trigger](#pattern-triggers) instead. To skip the space altogether, set the snippet to [expand immediately](#expanding-immediately).
+Give a snippet a trigger and it expands on its own. Type the trigger by itself, then finish it with a space, punctuation or Enter. What you typed is replaced with the expanded snippet instead of being committed literally. Matching is case-insensitive and exact: `omw` matches `OMW` but not `omww`, with no partial or prefix matching. One backspace straight after that puts back what you typed, with its capitals and the space or mark you ended it with, and the trigger won't expand again until you type something else. That works for expansions of up to 256 characters that don't leave the cursor inside them. You can also glide a trigger: swipe `omw` and the snippet is typed as soon as you lift your finger, and one backspace puts the trigger back. While you swipe, the floating word, the suggestion strip and the words offered when you hold still all show the trigger with its expansion beside it, like `omw = on my way`. That works for a one-word trigger that doesn't [ask first](#ask-before-it-expands); a trigger with punctuation or a space in it still has to be typed. The same triggers expand inside a phrase you dictate with [voice typing](/tools/voice/#your-own-spellings), which is how a word the model spells its own way becomes yours. To match something that varies, like a name or a time or a phrase, use a [pattern trigger](#pattern-triggers) instead. To skip the space altogether, set the snippet to [expand immediately](#expanding-immediately).
 
 ### Triggers with punctuation or spaces in them
 
@@ -165,6 +165,14 @@ Any one snippet can overrule that. Once it has more than one expansion, its edit
 Each expansion is a row of its own in the editor, under **Expansions**. Press the row, or its pencil, to open the text for editing; the arrows move it up and down the list, where the top one is the default, and the bin removes it (a snippet keeps at least one). **Add expansion** opens a fresh row.
 
 The bar scrolls sideways when there are more chips than fit. Nothing is hidden behind a "more" button, because reaching for one would mean leaving the bar and losing the text you were in the middle of.
+
+## Offering a snippet as you type its start
+
+A snippet can also come up without a trigger, from the first few characters of what it inserts. In its editor, under **Behaviour**, set **Offer it as you type its start** to how many characters you type before it shows: from 1 to 6, or **Off** (the default). It works beside the snippet's trigger, not instead of it.
+
+Give a snippet holding your phone number `9876 543 210` the value 3, and typing `987` puts the number on the suggestion bar. It stays there while you type `9876` and `98765`, and a tap puts the whole number in place of the digits you typed. In a number, spaces, dashes, dots and brackets don't count when matching, so `98765` still finds it. This works in number and phone fields too, where the chip replaces the other snippets offered there. A trigger like `987` works as well, in every field, but it can only expand once you've typed exactly that.
+
+The same works as one trigger with a list that narrows. Give one snippet the [expansions](#several-expansions) `#learning`, `#todo`, `#timely` and `#tomorrow` and the value 1: typing `#` offers all four, `#t` the last three, and `#to` only `#todo` and `#tomorrow`. Matching ignores capitals. An expansion you've already typed in full isn't offered, and neither are picture snippets or expansions with a [template variable](#template-variables) in them.
 
 ## Linked snippets
 
@@ -366,6 +374,7 @@ A line of exactly `---` starts another [expansion](#several-expansions) of the s
 | `@tag: post` | A [tag](#tags); one line each |
 | `@link: brb` | A [linked snippet](#linked-snippets), by its trigger; one line each |
 | `@picture: s_1a2b.png` | The picture of a [picture snippet](#picture-snippets) |
+| `@offer: 3` | [Offer it as you type its start](#offering-a-snippet-as-you-type-its-start), after this many characters |
 
 Lines that start with `#` above the first block are comments. Inside a snippet, a line of text that would read as markup gets a backslash in front: `\@john` for text that starts with `@`, `\===` and `\---` likewise, and a lone `\` for a blank line at the very start or end of a text. The editor writes these for you, so they only matter when you type one.
 

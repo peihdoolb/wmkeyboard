@@ -81,6 +81,25 @@ internal fun carriedRomanWord(word: String): String? {
 }
 
 /**
+ * How much of the text behind the caret is read to find the word it sits at
+ * or in. A run of word characters that fills all of it ([outrunsRead]) is
+ * longer than any word: a token, a code, a key held down.
+ */
+internal const val RESUME_LOOKBEHIND = 64
+
+/**
+ * Whether [run], read off the end of [before], may go on past the start of
+ * what was read: [before] came back as long as the [asked] read and [run]
+ * covers the whole of it. Such a run is a slice of something longer, not a
+ * word. Armed as the composing region, a slice of `sbsbsbsb…` held down with
+ * Backspace was rewritten whole on every repeat, and a web editor that let go
+ * of the region in between got the slice typed in again, so deleted text came
+ * back.
+ */
+internal fun outrunsRead(run: CharSequence, before: CharSequence, asked: Int = RESUME_LOOKBEHIND): Boolean =
+    before.length >= asked && run.length >= before.length
+
+/**
  * How long a word may be and still carry across a language switch. A run of
  * letters longer than this behind the caret is not a word someone is in the
  * middle of typing — it is a URL, a token, or an editor that handed back more
@@ -117,10 +136,24 @@ internal fun isComposingWordChar(c: Char): Boolean =
  * Letters and digits, as before, and now combining marks: a caret between the
  * ল and the া of বাংলা has a word char on both sides of it, and resuming বাংল
  * there would arm a region over four fifths of a word and leave its vowel sign
- * stranded outside. The apostrophe is deliberately *not* here, so "don|'t" keeps
- * resuming "don" exactly as it does today.
+ * stranded outside. The apostrophe is not here on its own: a quote or a
+ * possessive's trailing mark ahead of the caret does not make it mid-word. One
+ * with a letter after it does, see [wordContinuesAhead].
  */
 internal fun continuesWordAhead(c: Char): Boolean = c.isDigit() || WordContext.isWordChar(c)
+
+/**
+ * [continuesWordAhead] for the text [after] the caret, which also counts an
+ * apostrophe with a letter behind it: "don|'t" and "can|’t" are a caret inside
+ * one word. Resumed as "don", that word was the composing region, and a pick
+ * off the strip went in over "don" and in front of the "'t" still standing
+ * there, so "don't" came out "don't't".
+ */
+internal fun wordContinuesAhead(after: CharSequence): Boolean =
+    after.isNotEmpty() && (
+        continuesWordAhead(after[0]) ||
+            (WordContext.isApostrophe(after[0]) && after.length > 1 && WordContext.isWordChar(after[1]))
+        )
 
 /**
  * The word a caret sitting between [before] and [after] may re-arm as the
@@ -134,7 +167,7 @@ internal fun continuesWordAhead(c: Char): Boolean = c.isDigit() || WordContext.i
  */
 internal fun resumableWordAt(before: CharSequence?, after: CharSequence?, slipDigits: Boolean = false): String? {
     if (before.isNullOrEmpty() || !isComposingWordChar(before.last())) return null
-    if (!after.isNullOrEmpty() && continuesWordAhead(after[0])) return null
+    if (!after.isNullOrEmpty() && wordContinuesAhead(after)) return null
     var start = before.length
     while (start > 0) {
         val c = before[start - 1]
@@ -251,10 +284,10 @@ internal fun holdsModeWordChar(word: CharSequence, extra: String): Boolean =
  *
  * [tail] stops at the first character that is not part of a word, so
  * "lev|el 2" gives ("lev", "el") and not the digit behind it. The apostrophe is
- * a word character on both sides here, so "don|'t" would answer ("don", "'t")
- * — but the caller asks [resumableWordAt] first and that claims the caret,
- * resuming "don" exactly as it does today. This is the fallback for the caret
- * it turns down, or for an editor that refuses the composing region.
+ * a word character on both sides here, so "don|'t" answers ("don", "'t"), and
+ * a pick replaces the whole of "don't". The caller asks [resumableWordAt]
+ * first, which turns that caret down for the same reason; this is also the
+ * fallback for an editor that refuses the composing region.
  */
 internal fun caretWordAt(
     before: CharSequence?,

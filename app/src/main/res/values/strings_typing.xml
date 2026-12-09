@@ -112,7 +112,7 @@
     <string name="typing_large_next_words_library_installing">Downloading llama.cpp…</string>
     <string name="typing_large_next_words_library_failed">llama.cpp did not download.</string>
     <string name="typing_large_next_words_choice_title">Next-word model</string>
-    <string name="typing_large_next_words_choice_info">The first four models download from here. After them come the GGUF models that AI chat has on this phone, up to <xliff:g id="size" example="600 MB">%1$s</xliff:g> each, and any you import below. They are not copied, so a model deleted in AI chat is gone from here too. A chat model can be slower or less accurate than the first four, and some cannot predict words at all. The row below says if one cannot. A bigger model uses more memory and battery, and Android may close the keyboard if it needs too much.</string>
+    <string name="typing_large_next_words_choice_info">The first five models download from here. After them come the GGUF models that AI chat has on this phone, up to <xliff:g id="size" example="600 MB">%1$s</xliff:g> each, and any you import below. They are not copied, so a model deleted in AI chat is gone from here too. A chat model can be slower or less accurate than the first five, and some cannot predict words at all. The row below says if one cannot. A bigger model uses more memory and battery, and Android may close the keyboard if it needs too much.</string>
     <string name="typing_large_next_words_gemma3_270m_desc">Google\'s small model. In our test, the right word was in its first three guesses more often than in SmolLM2 135M\'s, but it needs over twice the memory. Under the Gemma Terms of Use.</string>
     <string name="typing_large_next_words_chat_desc">One of AI chat\'s models. Not tested for next words.</string>
     <string name="typing_large_next_words_chat_checking">Checking that this model can predict words…</string>
@@ -122,6 +122,7 @@
     <string name="typing_large_next_words_smollm2_135m_desc">The smallest model, and the one to start with. By Hugging Face.</string>
     <string name="typing_large_next_words_gpt2_desc">OpenAI\'s model from 2019. In our test its guesses were less accurate than SmolLM2 135M\'s.</string>
     <string name="typing_large_next_words_smollm2_360m_desc">A bigger model that needs more memory. On a mid-range phone its words came in time with battery saver off, but many came too late to show with it on. By Hugging Face.</string>
+    <string name="typing_large_next_words_qwen3_06b_desc">The biggest model here, by Alibaba, and the one that needs the most memory. Not measured for next words yet, so try a smaller one first on a phone with little memory. Under Apache 2.0.</string>
     <string name="typing_large_next_words_model_missing">Not downloaded, <xliff:g id="size" example="101 MB">%1$s</xliff:g></string>
     <string name="typing_large_next_words_model_downloading">Downloading: <xliff:g id="done" example="12 MB">%1$s</xliff:g> of <xliff:g id="total" example="101 MB">%2$s</xliff:g></string>
     <string name="typing_large_next_words_model_ready">Downloaded, <xliff:g id="size" example="101 MB">%1$s</xliff:g></string>
@@ -301,6 +302,10 @@
     <string name="typing_wrap_selection_info">When you select text and press a bracket, a brace or a quote key, the keyboard puts the pair around the selection. It does not replace the selection. Either half of the pair works. Example: select \"foo\", press ( or ) and you get \"(foo)\". The wrapped text stays selected, so you can wrap it again. Turn this off to make these keys always replace the selection, like any other character.</string>
 
     <string name="typing_continue_lists_title">Continue lists</string>
+    <string name="typing_continue_lists_apps_title">Apps that continue lists themselves</string>
+    <string name="typing_continue_lists_apps_info">Some apps carry a list on by themselves when you press Enter, and the keyboard\'s marker would be a second one, such as - - on every line. Continue lists stays out of the apps here, and their own lists work as usual. Google Keep is on the list to begin with. The keyboard also checks after every Enter: if the app has already started the new line with a marker, it does not type another.</string>
+    <string name="typing_continue_lists_apps_add">Add an app</string>
+    <string name="typing_continue_lists_apps_remove_desc">Remove</string>
     <string name="typing_continue_lists_subtitle">Enter after \"1. milk\" types \"2. \" on the next line, in any app</string>
     <string name="typing_smart_punctuation_title">Smart punctuation key</string>
     <string name="typing_smart_punctuation_subtitle">The period key shows the mark your sentence is heading for: ? after \"how are you\"</string>
@@ -394,18 +399,18 @@
     <string name="typing_contact_names_info">The words in your contact names complete in the same way as the words in the word list. Example: \"was\" gives Wasi. The names also chain: after Wasi, the keyboard offers the family name. The keyboard reads the names into memory only. It stores nothing and sends nothing, and autocorrect never changes a name that it knows. This setting needs the Contacts permission.</string>
 
     <string name="typing_contact_emails_title">Suggest contact emails</string>
-    <string name="typing_contact_emails_subtitle">Complete the email address of a contact as you type it</string>
-    <string name="typing_contact_emails_info">Type the start of the email address of a contact, for example \"john\". The keyboard offers the full address (john.doe@gmail.com) in the suggestion strip. The keyboard reads the addresses into memory only. It stores nothing and sends nothing, and autocorrect never changes them. This setting needs the Contacts permission.</string>
+    <string name="typing_contact_emails_subtitle">In ordinary text, offer a contact\'s address after the words</string>
+    <string name="typing_contact_emails_info">In ordinary text, type at least three letters of a contact\'s email address, for example \"john\". The keyboard offers the full address (john.doe@gmail.com) on the suggestion strip, after the two best words, so a name or a word you are typing always comes first and the space bar never writes an address. Email fields have their own switch below. The keyboard reads the addresses into memory only. It stores nothing and sends nothing, and autocorrect never changes them. This setting needs the Contacts permission.</string>
 
-    <string name="typing_contact_emails_in_email_fields_title">Contact emails in email fields too</string>
-    <string name="typing_contact_emails_in_email_fields_subtitle">Show them even where the app hides the suggestions</string>
+    <string name="typing_contact_emails_in_email_fields_title">Contact emails in email fields</string>
+    <string name="typing_contact_emails_in_email_fields_subtitle">Complete a contact\'s address in fields that ask for one</string>
     <string name="typing_typed_emails_title">Remember email addresses you type</string>
     <string name="typing_typed_emails_subtitle">Offer them in the next email field</string>
     <string name="typing_typed_numbers_title">Remember numbers you type</string>
     <string name="typing_typed_numbers_subtitle">Type the first digits of one again and the strip offers the rest</string>
     <string name="typing_typed_numbers_info">When you type a number of three digits or more on its own and then press space or enter, or leave the field, the keyboard keeps it. The next time you type its first digits, the numbers you typed most that start with them show on the suggestion strip, and one tap types the rest. Digits stuck to letters, like win10, and the parts of a number split by a comma, a colon or a dash, like 1,234 or 12:30, are left alone. Nothing is kept from password fields, in incognito, or while Learn from typing is off. Number and phone fields have no suggestion strip, so this works in ordinary text fields. The numbers stay on this phone. To delete them, use Storage in the settings.</string>
     <string name="typing_typed_emails_info">When you type an email address into a field that asks for an email address, the keyboard keeps it. The next time an email field opens, the addresses you used most show on the suggestion strip before you type, and typing the start of one narrows the list. It learns only from email fields, never from ordinary text. The addresses stay on this phone. To delete them, use Storage in the settings.</string>
-    <string name="typing_contact_emails_in_email_fields_info">Email fields usually tell the keyboard to hide the suggestion strip. This would hide these completions where they help most. With this setting on, contact email completions still show in email fields. Other suggestions stay hidden there. Turn it off to follow the field, and complete email addresses only in ordinary text.</string>
+    <string name="typing_contact_emails_in_email_fields_info">In a field that asks for an email address, type two letters of a contact\'s address and the strip offers the whole address. Email fields usually tell the keyboard to hide the suggestion strip; these completions show anyway, and other suggestions stay hidden there. This works whether or not Suggest contact emails is on, so you can have contact addresses in email fields only. This setting needs the Contacts permission.</string>
 
     <string name="typing_app_names_title">Suggest app names</string>
     <string name="typing_app_names_subtitle">Complete the names of installed apps as you type</string>
@@ -757,7 +762,7 @@
 
     <string name="typing_glide_picker_title">Ask when a glide is unclear</string>
     <string name="typing_glide_picker_subtitle">Hold your finger still to choose between the closest words</string>
-    <string name="typing_glide_picker_info">Some swipes have no single right answer. On a fixed Bengali layout the letters ক and খ share a key, so a word and its aspirated twin are drawn exactly the same way, and on any layout a hurried swipe can fit two words equally well. When that happens, keep your finger down and hold it still for a moment: the closest words appear just above your fingertip. Slide onto one and lift to type it. Lift without choosing and the keyboard types its best guess, as it always did, and the same words stay on the suggestion bar either way. Once the words appear the swipe is finished, so sliding to a word does not change it. Slide down away from the words and lift to type nothing at all. The settings below decide how sure the keyboard has to be, how long to hold, and how many words to offer.</string>
+    <string name="typing_glide_picker_info">Some swipes have no single right answer. On a fixed Bengali layout the letters ক and খ share a key, so a word and its aspirated twin are drawn exactly the same way, and on any layout a hurried swipe can fit two words equally well. When that happens, keep your finger down and hold it still for a moment: the closest words appear just above your fingertip. Slide onto one and lift to type it. Lift without choosing and the keyboard types its best guess, as it always did, and the same words stay on the suggestion bar either way. Once the words appear, sliding to a word does not change the swipe. Slide down away from the words and lift to type nothing at all. To keep gliding the same word instead, slide sideways more than a key without touching a word: the words go away, and they come back if you stop again. A word and the same word with a doubled letter, like to and too, always count as unclear. The settings below decide how sure the keyboard has to be, how long to hold, and how many words to offer.</string>
 
     <!-- Rows under "Ask when a glide is unclear"; shown only while it is on. -->
     <!-- One-of-four choice: how close a call a swipe must be before holding
@@ -1315,6 +1320,9 @@
     <string name="typing_forward_delete_swipe_title">Swipe on forward delete</string>
     <string name="typing_modifier_drag_title">Drag from Shift and Ctrl</string>
     <string name="typing_modifier_drag_subtitle">Drag from Shift onto a letter for its capital, or from Ctrl onto a key for the shortcut</string>
+    <string name="typing_layer_drag_title">Drag from ?123 and ABC</string>
+    <string name="typing_layer_drag_subtitle">Drag off ?123 to type one symbol, or off ABC for one letter</string>
+    <string name="typing_layer_drag_info">Drag off ?123 and the symbols show under your finger. Lift on one and it types, and the letters come back. ABC does the same the other way. Turn this off if the drag starts when you meant to tap: a drag from those keys then does nothing. A tap still switches layer, and holding ?123 for its chords or the number pad keeps working.</string>
     <string name="typing_modifier_drag_info">Drag from Shift onto a letter and lift, and it types the capital. From Ctrl, Alt or Meta onto a key, it sends that shortcut, such as Ctrl+C. Turn this off if those drags get in the way of your own gestures. Tapping Shift, double-tapping it for caps lock, and holding it to type capitals with another finger all keep working.</string>
     <string name="typing_forward_delete_swipe_subtitle">Swipe right on the forward delete key to clear the text ahead</string>
     <string name="typing_web_backspace_key_title">Backspace as a key press on web pages</string>

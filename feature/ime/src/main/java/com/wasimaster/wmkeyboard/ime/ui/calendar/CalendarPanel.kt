@@ -112,9 +112,11 @@ import com.wasimaster.wmkeyboard.core.tools.calendar.EditScope
 import com.wasimaster.wmkeyboard.core.tools.calendar.EventDate
 import com.wasimaster.wmkeyboard.core.tools.calendar.EventTimes
 import com.wasimaster.wmkeyboard.core.tools.calendar.RRule
+import com.wasimaster.wmkeyboard.core.tools.weekStartDay
 import com.wasimaster.wmkeyboard.ime.FocusRegion
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.PanelMode
+import com.wasimaster.wmkeyboard.ime.PermissionBars
 import com.wasimaster.wmkeyboard.ime.R
 import com.wasimaster.wmkeyboard.ime.calendar.CalendarAction
 import com.wasimaster.wmkeyboard.ime.calendar.CalendarCallbacks
@@ -143,8 +145,10 @@ import com.wasimaster.wmkeyboard.ime.ui.chipShape
 import com.wasimaster.wmkeyboard.ime.ui.clock.Banner
 import com.wasimaster.wmkeyboard.ime.ui.clock.EmptyState
 import com.wasimaster.wmkeyboard.ime.ui.clock.PillButton
+import com.wasimaster.wmkeyboard.ime.ui.clock.PermissionBanner
 import com.wasimaster.wmkeyboard.ime.ui.clock.RoundButton
 import com.wasimaster.wmkeyboard.ime.ui.clock.clockChip
+import com.wasimaster.wmkeyboard.ime.ui.clock.permissionBarQuiet
 import com.wasimaster.wmkeyboard.ime.ui.focusRing
 import com.wasimaster.wmkeyboard.ime.ui.frostGlass
 import com.wasimaster.wmkeyboard.ime.ui.kit.ActionBar
@@ -206,83 +210,94 @@ internal fun CalendarPanel(
         PanelFocusTarget(panel = PanelMode.CALENDAR, region = FocusRegion.ACTIONS, count = 0, columns = 3) {}
         PanelFocusTarget(panel = PanelMode.CALENDAR, region = FocusRegion.RESULTS, count = 0, columns = 7) {}
     }
-    FullBleedTool(
-        state = state,
-        title = "",
-        onClose = onClose,
-        // Grown a little, as the clock is: the month grid, the day's line and
-        // its cards do not fit the key rows' height at cells one can tap.
-        extraHeight = CalendarExtraHeight,
-        compact = typing != null,
-        compactHeight = 150.dp,
-        headerActions = {
-            when {
-                typing != null -> TypingHeader(typing, act)
-                face == Face.COMPOSE -> ComposeHeader(ui, act)
-                face == Face.DETAIL -> DetailHeader(ui, act)
-                face == Face.INVITE -> InviteHeader(act)
-                face == Face.ON_THIS_DAY -> OnThisDayHeader(ui.onThisDay, act)
-                else -> MonthHeader(state, ui, local, act)
-            }
-        },
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            if (typing != null) {
-                TypingBody(ui, typing, act)
-            } else {
-                // With the setting on (#1445) a sideways swipe across a face
-                // moves to the view beside it, in the header pill's order,
-                // and the header's arrows step the date instead.
-                val order = pickedFaces(state.settings.calendarTool.agendaInMiddle)
-                val viewSwipe: ((Int) -> Unit)? = if (state.settings.calendarTool.swipeChangesView) {
-                    { step ->
-                        val at = order.indexOf(local.face)
-                        val next = (at + step).coerceIn(0, order.lastIndex)
-                        if (at >= 0 && next != at) local.face = order[next]
-                    }
-                } else {
-                    null
+    val weekStartSetting = state.settings.calendarTool.weekStart
+    val weekStart = remember(weekStartSetting) { weekStartDay(weekStartSetting) }
+    CompositionLocalProvider(LocalCalendarWeekStart provides weekStart) {
+        FullBleedTool(
+            state = state,
+            title = "",
+            onClose = onClose,
+            // Grown a little, as the clock is: the month grid, the day's line and
+            // its cards do not fit the key rows' height at cells one can tap.
+            extraHeight = CalendarExtraHeight,
+            compact = typing != null,
+            compactHeight = 150.dp,
+            headerActions = {
+                when {
+                    typing != null -> TypingHeader(typing, act)
+                    face == Face.COMPOSE -> ComposeHeader(ui, act)
+                    face == Face.DETAIL -> DetailHeader(ui, act)
+                    face == Face.INVITE -> InviteHeader(act)
+                    face == Face.ON_THIS_DAY -> OnThisDayHeader(ui.onThisDay, act)
+                    else -> MonthHeader(state, ui, local, act)
                 }
-                CompositionLocalProvider(LocalCalendarViewSwipe provides viewSwipe) {
-                    MotionCrossfade(
-                        target = face,
-                        animate = kb.motion.panels && !reduce,
-                        modifier = Modifier.fillMaxSize(),
-                        label = "calendar-face",
-                    ) { shown ->
-                        Box(Modifier.fillMaxSize().blockTouches(shown != face)) {
-                            when (shown) {
-                                Face.MONTH -> MonthFace(state, ui, animate, act)
-                                Face.AGENDA -> AgendaFace(state, ui, animate, act)
-                                Face.DAY -> DayFace(state, ui, act)
-                                Face.DETAIL -> ui.detail?.let { EventSheet(it, ui, animate, act) }
-                                Face.COMPOSE -> ui.draft?.let { CalendarComposer(it, ui, act) }
-                                Face.INVITE -> ui.invite?.let { InviteFace(it, ui, animate, act) }
-                                Face.ON_THIS_DAY -> ui.onThisDay?.let { OnThisDayFace(state, it, act) }
+            },
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                if (typing != null) {
+                    TypingBody(ui, typing, act)
+                } else {
+                    // With the setting on (#1445) a sideways swipe across a face
+                    // moves to the view beside it, in the header pill's order,
+                    // and the header's arrows step the date instead.
+                    val order = pickedFaces(state.settings.calendarTool.agendaInMiddle)
+                    val viewSwipe: ((Int) -> Unit)? = if (state.settings.calendarTool.swipeChangesView) {
+                        { step ->
+                            val at = order.indexOf(local.face)
+                            val next = (at + step).coerceIn(0, order.lastIndex)
+                            if (at >= 0 && next != at) local.face = order[next]
+                        }
+                    } else {
+                        null
+                    }
+                    CompositionLocalProvider(LocalCalendarViewSwipe provides viewSwipe) {
+                        MotionCrossfade(
+                            target = face,
+                            animate = kb.motion.panels && !reduce,
+                            modifier = Modifier.fillMaxSize(),
+                            label = "calendar-face",
+                        ) { shown ->
+                            Box(Modifier.fillMaxSize().blockTouches(shown != face)) {
+                                when (shown) {
+                                    Face.MONTH -> MonthFace(state, ui, animate, act)
+                                    Face.AGENDA -> AgendaFace(state, ui, animate, act)
+                                    Face.DAY -> DayFace(state, ui, act)
+                                    Face.DETAIL -> ui.detail?.let { EventSheet(it, ui, animate, act) }
+                                    Face.COMPOSE -> ui.draft?.let { CalendarComposer(it, ui, act) }
+                                    Face.INVITE -> ui.invite?.let { InviteFace(it, ui, animate, act) }
+                                    Face.ON_THIS_DAY -> ui.onThisDay?.let { OnThisDayFace(state, it, act) }
+                                }
                             }
                         }
                     }
+                    if (local.monthPicker && (face == Face.MONTH || face == Face.AGENDA || face == Face.DAY)) {
+                        MonthPicker(ui, animate, onPick = { act(CalendarAction.Month(it)) }) { local.monthPicker = false }
+                    }
                 }
-                if (local.monthPicker && (face == Face.MONTH || face == Face.AGENDA || face == Face.DAY)) {
-                    MonthPicker(ui, animate, onPick = { act(CalendarAction.Month(it)) }) { local.monthPicker = false }
+                ui.scopePrompt?.let {
+                    ScopeSheet(it, animate, act, Modifier.align(Alignment.BottomCenter))
                 }
+                val undo = ui.undo
+                PanelUndoBar(
+                    text = undo?.let { undoText(it) }.orEmpty(),
+                    visible = undo != null && typing == null,
+                    key = undo,
+                    reduceMotion = reduce,
+                    onUndo = { act(CalendarAction.Undo) },
+                    onDismiss = { act(CalendarAction.UndoDismiss) },
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
-            ui.scopePrompt?.let {
-                ScopeSheet(it, animate, act, Modifier.align(Alignment.BottomCenter))
-            }
-            val undo = ui.undo
-            PanelUndoBar(
-                text = undo?.let { undoText(it) }.orEmpty(),
-                visible = undo != null && typing == null,
-                key = undo,
-                reduceMotion = reduce,
-                onUndo = { act(CalendarAction.Undo) },
-                onDismiss = { act(CalendarAction.UndoDismiss) },
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
         }
     }
 }
+
+/**
+ * The day every week in the tool starts on (#1717), 0 = Sunday to
+ * 6 = Saturday: the month grid's, the composer's small months' and the
+ * repeat editor's weekday row.
+ */
+internal val LocalCalendarWeekStart = compositionLocalOf { 0 }
 
 /** What the panel shows: the controller's view, split where the panel adds a face of its own. */
 private enum class Face { MONTH, DAY, AGENDA, DETAIL, COMPOSE, INVITE, ON_THIS_DAY }
@@ -655,9 +670,11 @@ private fun MonthFace(state: KeyboardUiState, ui: CalendarUi, animate: Boolean, 
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        WeekdayRow(tool.weekend.days)
+        val weekStart = LocalCalendarWeekStart.current
+        WeekdayRow(tool.weekend.days, weekStart)
         MonthGrid(
             ui = ui,
+            weekStart = weekStart,
             cellCalendar = cellCalendar,
             hijriAdjust = hijriAdjust,
             focusedDay = focusedDay,
@@ -668,21 +685,51 @@ private fun MonthFace(state: KeyboardUiState, ui: CalendarUi, animate: Boolean, 
                 .weight(1f)
                 .calendarSwipe { act(CalendarAction.Month(it)) },
         )
+        if (tool.monthHolidays) MonthHolidays(ui, act)
         DaySummary(ui, altCalendars, hijriAdjust, onThisDayAction(state, act))
         DayCards(ui, animate, act, Modifier.fillMaxWidth())
     }
 }
 
-/** The weekday initials, the weekend's in the accent. */
+/**
+ * The shown month's holidays as a row of chips under the grid (#1716), the
+ * selected day's lit; a press selects the day, so its card comes up below.
+ * Nothing at all in a month without one.
+ */
 @Composable
-private fun WeekdayRow(weekend: Set<Int>) {
+private fun MonthHolidays(ui: CalendarUi, act: (CalendarAction) -> Unit) {
+    val year = ui.shownYear
+    val month = ui.shownMonth
+    val days = remember(ui.holidays, year, month) {
+        ui.holidays.entries
+            .filter { it.key.year == year && it.key.month == month }
+            .sortedBy { it.key.day }
+            .map { it.key to it.value }
+    }
+    if (days.isEmpty()) return
+    LazyRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        items(days, key = { it.first.day }) { (day, marks) ->
+            MonthHolidayChip(day.day, marks, selected = day == ui.selected) { act(CalendarAction.SelectDay(day)) }
+        }
+    }
+}
+
+/** The weekday initials from [weekStart] on (#1717), the weekend's in the accent. */
+@Composable
+private fun WeekdayRow(weekend: Set<Int>, weekStart: Int) {
     val kb = LocalKbTheme.current
     val initials = stringArrayResource(R.array.ime_calendar_weekday_initials)
     Row(Modifier.fillMaxWidth()) {
-        initials.forEachIndexed { index, initial ->
+        for (column in 0 until 7) {
+            val day = (weekStart + column) % 7
             Text(
-                initial,
-                color = if (index in weekend) kb.accent else kb.toolbarIcon,
+                initials[day],
+                color = if (day in weekend) kb.accent else kb.toolbarIcon,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -700,6 +747,7 @@ private fun WeekdayRow(weekend: Set<Int>) {
 @Composable
 private fun MonthGrid(
     ui: CalendarUi,
+    weekStart: Int,
     cellCalendar: AltCalendar?,
     hijriAdjust: Int,
     focusedDay: Int?,
@@ -709,7 +757,7 @@ private fun MonthGrid(
 ) {
     val monthIndex = ui.shownYear * 12 + (ui.shownMonth - 1)
     if (!animate) {
-        Box(modifier) { MonthCells(ui.shownYear, ui.shownMonth, ui, cellCalendar, hijriAdjust, focusedDay, animate, act) }
+        Box(modifier) { MonthCells(ui.shownYear, ui.shownMonth, ui, weekStart, cellCalendar, hijriAdjust, focusedDay, animate, act) }
         return
     }
     AnimatedContent(
@@ -723,7 +771,7 @@ private fun MonthGrid(
         label = "calendar-month",
     ) { index ->
         // From the index, not the state: the month on its way out keeps its own days.
-        MonthCells(Math.floorDiv(index, 12), Math.floorMod(index, 12) + 1, ui, cellCalendar, hijriAdjust, focusedDay, animate, act)
+        MonthCells(Math.floorDiv(index, 12), Math.floorMod(index, 12) + 1, ui, weekStart, cellCalendar, hijriAdjust, focusedDay, animate, act)
     }
 }
 
@@ -732,6 +780,7 @@ private fun MonthCells(
     year: Int,
     month: Int,
     ui: CalendarUi,
+    weekStart: Int,
     cellCalendar: AltCalendar?,
     hijriAdjust: Int,
     focusedDay: Int?,
@@ -741,7 +790,8 @@ private fun MonthCells(
     val kb = LocalKbTheme.current
     val today = ui.today
     val selected = ui.selected
-    val firstDow = CalendarSystems.dayOfWeek(CalendarSystems.gregorianToJdn(year, month, 1))
+    // The column the 1st falls in, counted from the week's first day (#1717).
+    val firstDow = Math.floorMod(CalendarSystems.dayOfWeek(CalendarSystems.gregorianToJdn(year, month, 1)) - weekStart, 7)
     val daysInMonth = CalendarSystems.gregorianMonthLength(year, month)
     val weeks = (firstDow + daysInMonth + 6) / 7
     val current = year == ui.shownYear && month == ui.shownMonth
@@ -994,10 +1044,16 @@ private fun DayCards(ui: CalendarUi, animate: Boolean, act: (CalendarAction) -> 
     val holidays = ui.holidaysOn(ui.selected)
     Box(modifier.height(CARD_ROW_HEIGHT), contentAlignment = Alignment.CenterStart) {
         if (!ui.canRead) {
+            // "Don't ask again" (#1718) leaves the holidays and nothing else.
+            val quiet = permissionBarQuiet(PermissionBars.CALENDAR_READ)
             if (holidays.isEmpty()) {
-                Banner(stringResource(R.string.ime_calendar_permission_info), stringResource(R.string.ime_calendar_allow_action)) {
-                    act(CalendarAction.AskRead)
-                }
+                PermissionBanner(
+                    PermissionBars.CALENDAR_READ,
+                    stringResource(R.string.ime_calendar_permission_info),
+                    stringResource(R.string.ime_calendar_allow_action),
+                ) { act(CalendarAction.AskRead) }
+            } else if (quiet) {
+                HolidayCard(holidays, Modifier.width(CARD_WIDTH).height(CARD_HEIGHT))
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     HolidayCard(holidays, Modifier.weight(1f).height(CARD_HEIGHT))
@@ -1420,6 +1476,7 @@ private fun AgendaFace(state: KeyboardUiState, ui: CalendarUi, animate: Boolean,
             .fillMaxSize()
             .calendarSwipe { act(CalendarAction.Month(it)) },
     ) {
+        val readQuiet = permissionBarQuiet(PermissionBars.CALENDAR_READ)
         when {
             !ui.canRead && days.isEmpty() -> EmptyState(
                 Icons.Outlined.Event,
@@ -1443,9 +1500,10 @@ private fun AgendaFace(state: KeyboardUiState, ui: CalendarUi, animate: Boolean,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 4.dp, end = 10.dp, top = 2.dp, bottom = 44.dp),
             ) {
-                if (!ui.canRead) {
+                if (!ui.canRead && !readQuiet) {
                     item {
-                        Banner(
+                        PermissionBanner(
+                            PermissionBars.CALENDAR_READ,
                             stringResource(R.string.ime_calendar_permission_info),
                             stringResource(R.string.ime_calendar_allow_action),
                         ) { act(CalendarAction.AskRead) }

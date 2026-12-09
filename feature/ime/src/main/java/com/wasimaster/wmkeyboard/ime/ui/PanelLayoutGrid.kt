@@ -95,6 +95,12 @@ internal fun PanelLayoutGrid(
      * layer would be drawn into that row's height.
      */
     layerPeek: Boolean = true,
+    /**
+     * The grid's width in key units, for a grid cut out of a larger one: the
+     * emoji search's switch row (#1730), which is as wide as that panel's
+     * widest rows and not as its own. Null reads it from the rows.
+     */
+    gridWeight: Float? = null,
 ) {
     // The panel's own flick arms, over the setting (#588): the Numpad is a panel.
     val settings = remember(state.settings, spec.grid.flickHints, spec.grid.shiftCornerHintMode) {
@@ -104,8 +110,9 @@ internal fun PanelLayoutGrid(
 
     // One lambda for the grid's life, so every key sees the same value and a
     // recomposition of the grid does not restart every key's pointer input.
-    val onPanelKey = remember(callbacks, onClose) {
-        { key: Key -> routePanelKey(key, callbacks.onKey, onClose) }
+    val lettersSwitch = spec.panel == PanelKind.NUMPAD
+    val onPanelKey = remember(callbacks, onClose, lettersSwitch) {
+        { key: Key -> routePanelKey(key, callbacks.onKey, onClose, lettersSwitch) }
     }
 
     // Issue #210: a drag off a `?123` or `ABC` key on a panel looks through to
@@ -139,6 +146,8 @@ internal fun PanelLayoutGrid(
         if (motion) cover.animateTo(to, tween(PeekFadeMs, easing = LinearEasing)) else cover.snapTo(to)
     }
     val liveMode = rememberUpdatedState(state.layoutMode)
+    // The layer drag's off switch, read live (see KeyboardScreen's layerDragLive).
+    val layerDragLive = rememberUpdatedState(state.settings.layoutBehavior.layerDrag)
     val hapticOn = rememberUpdatedState(settings.haptics.enabled)
     val pickerHaptic = LocalHapticFeedback.current
     val gesture = settings.gesture
@@ -192,7 +201,9 @@ internal fun PanelLayoutGrid(
                     rects = { liveRects.value },
                     origin = { Offset.Zero },
                     window = { boxWindow },
-                    peekFor = { source -> panelLayerDragMode(source, liveMode.value) },
+                    peekFor = { source ->
+                        if (layerDragLive.value) panelLayerDragMode(source, liveMode.value) else null
+                    },
                     trail = trail,
                     trailMs = trailMs,
                     dwellMs = settings.longPressDelayMs.toLong(),
@@ -213,6 +224,7 @@ internal fun PanelLayoutGrid(
                 alpha = if (!motion) (if (peek.mode != null) 0f else 1f) else 1f - cover.value
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             },
+            weightOverride = gridWeight,
         )
         if (peekSpec != null) {
             // A typing layer, whatever panel it is drawn over.
@@ -262,13 +274,15 @@ private fun PanelKeyGrid(
     page: KeyPage,
     collapsedFields: Set<PanelFieldKind> = emptySet(),
     modifier: Modifier = Modifier,
+    /** [PanelLayoutGrid]'s `gridWeight`. */
+    weightOverride: Float? = null,
 ) {
     val settings = state.settings
     val kb = LocalKbTheme.current
     val palette = remember(kb) { kb.keyPalette() }
     val rows = spec.grid.rows
     if (rows.isEmpty()) return
-    val gridWeight = gridWeightOf(rows).takeIf { it > 0f } ?: 10f
+    val gridWeight = weightOverride?.takeIf { it > 0f } ?: gridWeightOf(rows).takeIf { it > 0f } ?: 10f
     // The grid's own label size, over the layout-wide one, exactly as a typing
     // layer's is resolved.
     val fontScale = LayoutAppearance(
@@ -537,10 +551,17 @@ private class PanelSlot(
  * layout" — leave the panel too and *then* reach the service, so the layer
  * they switch to is the one on screen rather than one hidden under a panel
  * that stayed up (issue #183). A component's cell never dispatches.
+ *
+ * [lettersSwitch] is for the Numpad, which has no search under it and can be
+ * opened from a symbols page (#1765): its ABC leaves the panel and then goes
+ * to the letters, rather than back to the symbols page it was opened over.
  */
-internal fun routePanelKey(key: Key, onKey: (Key) -> Unit, onClose: () -> Unit) {
+internal fun routePanelKey(key: Key, onKey: (Key) -> Unit, onClose: () -> Unit, lettersSwitch: Boolean = false) {
     when (key.action) {
-        KeyAction.Letters -> onClose()
+        KeyAction.Letters -> {
+            onClose()
+            if (lettersSwitch) onKey(key)
+        }
         KeyAction.Symbols, KeyAction.Fn, is KeyAction.Layout, is KeyAction.LayerSwitch -> {
             onClose()
             onKey(key)

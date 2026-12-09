@@ -68,6 +68,7 @@ import com.wasimaster.wmkeyboard.core.tools.ReplyLength
 import com.wasimaster.wmkeyboard.core.tools.CryptoCatalog
 import com.wasimaster.wmkeyboard.core.tools.TextRepeat
 import com.wasimaster.wmkeyboard.core.tools.CurrencyLabel
+import com.wasimaster.wmkeyboard.core.tools.weekStartDay
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.CheckCircle
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Download
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.OpenInNew
@@ -1420,6 +1421,22 @@ internal fun ToolDetailSettings(
                         scope.launch { repository.setCalendarWeekend(it) }
                     }
                 }
+                // #1717: the week's first day, the phone's region's out of the box.
+                item(level = SettingLevel.STANDARD) {
+                    val dayNames = remember { java.text.DateFormatSymbols.getInstance().weekdays }
+                    val likePhone = stringResource(
+                        R.string.tooldetail_calendar_week_start_phone,
+                        dayNames[weekStartDay(-1) + 1],
+                    )
+                    ChoiceSetting(
+                        R.string.tooldetail_calendar_week_start_title,
+                        subtitle = stringResource(R.string.tooldetail_calendar_week_start_subtitle),
+                        info = stringResource(R.string.tooldetail_calendar_week_start_info),
+                        options = listOf(-1 to likePhone) + (0..6).map { it to dayNames[it + 1] },
+                        selected = settings.watch { it.calendarTool.weekStart },
+                        default = SettingsDefaults.calendarTool.weekStart,
+                    ) { scope.launch { repository.setCalendarWeekStart(it) } }
+                }
                 // #1445: swipes between the views, arrows for the date.
                 item(level = SettingLevel.STANDARD) {
                     ToggleSetting(
@@ -1766,6 +1783,16 @@ internal fun ToolDetailSettings(
                     info = stringResource(R.string.tooldetail_text_edit_repeat_info),
                 ) { scope.launch { repository.setTextEditRepeatMs(it.toInt()) } }
             }
+            // The panel's Copy and Cut keys answer to the same switch as the tools (#1753).
+            item {
+                ToggleSetting(
+                    R.string.tooldetail_copy_cut_whole_title,
+                    stringResource(R.string.tooldetail_copy_cut_whole_subtitle),
+                    settings.watch { it.textEditing.copyCutWholeField },
+                    info = stringResource(R.string.tooldetail_copy_cut_whole_info),
+                    default = SettingsDefaults.textEditing.copyCutWholeField,
+                ) { scope.launch { repository.setCopyCutWholeField(it) } }
+            }
             // The panel's grid is a panel layout (issue #63), edited in the
             // layout editor's own controls: rows, widths, spans, alternates.
             item {
@@ -1898,6 +1925,21 @@ internal fun ToolDetailSettings(
                         info = stringResource(R.string.tooldetail_select_mode_taps_info),
                         default = SettingsDefaults.textEditing.selectionModeMultiTap,
                     ) { scope.launch { repository.setSelectionModeMultiTap(it) } }
+                }
+            }
+        }
+        // What Copy and Cut do with nothing selected (#1753), one switch for
+        // both tools, the panel's keys and the holds on C and X.
+        ToolbarTool.COPY, ToolbarTool.CUT -> {
+            SettingsGroup(stringResource(R.string.tooldetail_options_group), level = SettingLevel.STANDARD) {
+                item {
+                    ToggleSetting(
+                        R.string.tooldetail_copy_cut_whole_title,
+                        stringResource(R.string.tooldetail_copy_cut_whole_subtitle),
+                        settings.watch { it.textEditing.copyCutWholeField },
+                        info = stringResource(R.string.tooldetail_copy_cut_whole_info),
+                        default = SettingsDefaults.textEditing.copyCutWholeField,
+                    ) { scope.launch { repository.setCopyCutWholeField(it) } }
                 }
             }
         }

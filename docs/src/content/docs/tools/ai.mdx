@@ -23,10 +23,10 @@ Open **AI** from the [toolbar or the toolbox](/tools/overview/). It isn't pinned
 
 In the settings app, the **AI** row on the Home screen collects everything AI in one place: this tool and [AI reply](/tools/ai-reply/), each with its switch, then the [chat](/tools/ai-chat/), the settings assistant and the history. Press **AI writing tools** there to reach the provider, key and model.
 
-The panel opens on a row of action chips. Eleven ship with the keyboard, and the list is yours to change: rename them, rewrite their prompts, turn off the ones you never use, reorder them, or add your own. See [Your own actions](#your-own-actions) below.
+The panel opens on a row of action chips. Twelve ship with the keyboard, and the list is yours to change: rename them, rewrite their prompts, turn off the ones you never use, reorder them, or add your own. See [Your own actions](#your-own-actions) below.
 
-- **Rewrite**, **Summarize**, **Translate**, **Improve**, **Formal**, **Shorter**, **Friendly**, **Fix grammar**, **Explain**, **Continue**: each needs text to work on and is greyed out on an empty field.
-- **Custom**: the one chip that stays live on an empty field. Tapping it opens an instruction box on the keyboard itself. Whatever you type there is the prompt for that run, so Custom can write brand-new text from nothing instead of transforming what's already in the field.
+- **Rewrite**, **Summarize**, **Translate**, **Improve**, **Formal**, **Shorter**, **Friendly**, **Fix grammar**, **Explain**, **Continue**, **Emoji**: each needs text to work on and is greyed out on an empty field. **Emoji** adds a few emojis that fit, after the words or sentences they suit, and leaves your words as they are.
+- **Custom**: the one chip that stays live on an empty field. Tapping it opens an instruction box on the keyboard itself. Whatever you type there is the prompt for that run, so Custom can write brand-new text from nothing instead of transforming what's already in the field. Once you've run an instruction, a **Recent** chip sits next to **Run**: it opens the last ten instructions you ran with that action, newest first. Tap one to put it back in the box, where you can run it as it is or change it first, or tap its cross to take it off the list. **Clear list** empties it. The list stays on the phone, and nothing is added to it while incognito is on.
 
 **Translate** writes in the language named on the **Translate into** row above the chips. Press the language there and the row lists others to pick from: the keyboard's own languages first, then every language the [translate tool](/tools/translate/) knows. The row also sits over a translation once it's on screen, and picking a language there translates the text again into it. It never shows under any other action's result. The same language is the **Translate action's target language** field in [Options](#options), and a pick on the panel changes that field.
 
@@ -42,7 +42,7 @@ If nothing is configured yet, the panel shows a short explanation in place of th
 
 While a request runs, the panel names the step it's on instead of showing a bare spinner: Preparing, Connecting, Waiting for the model, and Reasoning for a model that thinks before it answers. A request can spend most of its time waiting on a slow connection or a long field, so the step is worth seeing. **Waiting for the model** is the one you'll meet most. It starts the moment your text is on its way and lasts until the first words come back, which for a cloud provider is nearly the whole run.
 
-Once a result streams in, two buttons commit it. **Replace** swaps the field's text for the result. **Insert** drops it in at the cursor instead. Continue is the one exception to Replace: deleting the text you just asked it to continue would defeat the point, so Replace appends there. A **Delete markdown** checkbox, shown only when the result contains any and checked to start with, removes headings, bullets, quotes, code fences, inline code, links, and bold/italic syntax from what gets committed, and writes LaTeX maths out in Unicode, so `$x^2$` lands as `x²`. Uncheck it to keep the raw markdown. Reasoning output between `<think>` tags is filtered out of both Replace and Insert either way, so only the answer itself lands in your field.
+Once a result streams in, two buttons commit it. **Replace** swaps the field's text for the result. **Insert** drops it in at the cursor instead. Continue is the one exception to Replace: deleting the text you just asked it to continue would defeat the point, so Replace appends there. A **Delete markdown** checkbox, shown only when the result contains any and checked to start with, removes headings, bullets, quotes, code fences, inline code, links, and bold/italic syntax from what gets committed, and writes LaTeX maths out in Unicode, so `$x^2$` lands as `x²`. Uncheck it to keep the raw markdown. The keyboard remembers your choice for later results, even after it closes. Reasoning output between `<think>` tags is filtered out of both Replace and Insert either way, so only the answer itself lands in your field.
 
 If a model stops mid-answer because it hit the length ceiling, the panel says so and points at the setting to raise. That's worth knowing about: a truncated answer otherwise looks exactly like a finished one, and you'd only find out by reading your own half-rewritten text.
 
@@ -215,7 +215,7 @@ A small model tends to treat whatever it was handed last as a message to answer,
   <Shot id="tools/ai-settings-local-catalog" alt="The on-device model catalog, with tier badges and a size/RAM subtitle per model." />
 </PhoneFrame>
 
-The catalog has two lists. The first is eleven models in LiteRT-LM's format, the engine the keyboard has always used and still the default. They're ordered best-first rather than smallest-first:
+The catalog has two lists. The first is twelve models in LiteRT-LM's format, the engine the keyboard has always used and still the default. They're ordered best-first rather than smallest-first:
 
 | Model | Params | Size | Tier | Gated |
 |---|---|---|---|---|
@@ -223,6 +223,7 @@ The catalog has two lists. The first is eleven models in LiteRT-LM's format, the
 | Gemma 4 E4B | 4B | 3.66 GB | Recommended | |
 | Nemotron 3.5 Bolt E4B | 4B | 4.40 GB | Standard | |
 | Phi-4-mini | 3.8B | 3.91 GB | Untested | |
+| LFM3 1.7B | 1.7B | 1.44 GB | Untested | |
 | Gemma 3 1B | 1B | 584 MB | Untested | Yes |
 | Qwen 2.5 1.5B | 1.5B | 1.6 GB | Standard | |
 | DeepSeek R1 Distill 1.5B | 1.5B | 1.83 GB | Untested | |
@@ -231,9 +232,9 @@ The catalog has two lists. The first is eleven models in LiteRT-LM's format, the
 | Gemma 3 270M | 270M | 304 MB | Untested | Yes |
 | SmolLM2 135M | 135M | 143 MB | Experimental | |
 
-Each row names the licence its weights are published under, and **Licence and model page** under an undownloaded row opens the repository where the text is. Gemma 3 comes under Google's Gemma Terms of Use; Gemma 4, Qwen and SmolLM2 are Apache-2.0, and Phi-4-mini and DeepSeek R1 Distill are MIT. Nemotron 3.5 Bolt E4B is NVIDIA's further training of Gemma 4 E4B for following instructions and calling tools, under the OpenMDW 1.1 licence, which allows commercial use; this conversion reads text only. DeepSeek R1 Distill 1.5B is Qwen 2.5 1.5B trained on the reasoning of DeepSeek's R1, so it thinks before it answers, like Qwen 3; that makes it slow for a quick rewrite. About, Licences lists the same under downloadable data packs.
+Each row names the licence its weights are published under, and **Licence and model page** under an undownloaded row opens the repository where the text is. Gemma 3 comes under Google's Gemma Terms of Use; Gemma 4, Qwen and SmolLM2 are Apache-2.0, and Phi-4-mini and DeepSeek R1 Distill are MIT. LFM3 1.7B is Liquid AI's, under the LFM Open License 1.0, which is free for personal use and for companies under US$10 million a year in revenue; it thinks before it answers, but keeps the thinking apart, so only the answer reaches your text, and it was trained to call tools. Nemotron 3.5 Bolt E4B is NVIDIA's further training of Gemma 4 E4B for following instructions and calling tools, under the OpenMDW 1.1 licence, which allows commercial use; this conversion reads text only. DeepSeek R1 Distill 1.5B is Qwen 2.5 1.5B trained on the reasoning of DeepSeek's R1, so it thinks before it answers, like Qwen 3; that makes it slow for a quick rewrite. About, Licences lists the same under downloadable data packs.
 
-Two of the eleven are gated and need a Hugging Face account. Paste a token into the **Access token** field under **Hugging Face account**, above the catalog. Then accept the model's license on its Hugging Face page, once per model.
+Two of the twelve are gated and need a Hugging Face account. Paste a token into the **Access token** field under **Hugging Face account**, above the catalog. Then accept the model's license on its Hugging Face page, once per model.
 
 #### GGUF models on llama.cpp
 
@@ -242,6 +243,7 @@ Below them sits a second list, **GGUF models (llama.cpp)**. These run on [llama.
 | Model | Params | Size | Tier | Licence |
 |---|---|---|---|---|
 | Qwen3-VL 4B | 4B | 2.95 GB | Untested | Apache-2.0 |
+| Bonsai 2 4B | 4B | 1.58 GB | Untested | Apache-2.0 |
 | Ministral 3 3B | 3B | 2.99 GB | Untested | Apache-2.0 |
 | Qwen 2.5 VL 3B | 3B | 2.77 GB | Untested | Qwen Research License |
 | Qwen3-VL 2B | 2B | 1.55 GB | Untested | Apache-2.0 |
@@ -257,20 +259,22 @@ Below them sits a second list, **GGUF models (llama.cpp)**. These run on [llama.
 | SmolLM2 360M | 360M | 386 MB | Experimental | Apache-2.0 |
 | Gemma 3 270M | 270M | 292 MB | Experimental | Gemma Terms of Use |
 
-None of them is gated, so no Hugging Face token is needed, Gemma 3 included. Each one is fetched from a fixed commit of its repository and checked against a SHA-256 before it counts as downloaded. A file that doesn't match is deleted and the row asks you to download it again. The Qwen 3, Qwen3-VL, Qwen 2.5, Ministral 3, LFM2.5, MiniCPM-V and SmolLM2 files come from the makers' own repositories, Gemma, Qwen 2.5 VL and SmolVLM from ggml-org (the llama.cpp project), and Llama 3.2 from bartowski's conversion of Meta's model. LFM2.5 comes under Liquid AI's LFM Open License, which is free for personal use and for companies under US$10 million a year in revenue.
+None of them is gated, so no Hugging Face token is needed, Gemma 3 included. Each one is fetched from a fixed commit of its repository and checked against a SHA-256 before it counts as downloaded. A file that doesn't match is deleted and the row asks you to download it again. The Qwen 3, Qwen3-VL, Qwen 2.5, Ministral 3, LFM2.5, MiniCPM-V and SmolLM2 files come from the makers' own repositories, Bonsai 2 from Prism ML's own repository, Gemma, Qwen 2.5 VL and SmolVLM from ggml-org (the llama.cpp project), and Llama 3.2 from bartowski's conversion of Meta's model. LFM2.5 comes under Liquid AI's LFM Open License, which is free for personal use and for companies under US$10 million a year in revenue.
 
-Qwen3-VL 4B and 2B, Ministral 3 3B, Qwen 2.5 VL 3B, MiniCPM-V 4.7 1B and SmolVLM 500M read pictures. Each brings a second file, its projector (the `mmproj` file), which the download fetches first; the sizes above count both. Qwen3-VL 4B and Ministral 3 need a phone with 8 GB of RAM, Qwen3-VL 2B and MiniCPM-V one with 6 GB. MiniCPM-V's model is small, but its projector is over 1 GB, more than the model itself. Qwen 2.5 VL reads the text in a chat screenshot well, but needs 8 GB of RAM too, and its licence allows research use only, which Qwen3-VL's doesn't restrict. SmolVLM is small enough for most phones, and tells you what a picture shows, but often gets the words in a screenshot wrong.
+Qwen3-VL 4B and 2B, Bonsai 2 4B, Ministral 3 3B, Qwen 2.5 VL 3B, MiniCPM-V 4.7 1B and SmolVLM 500M read pictures. Each brings a second file, its projector (the `mmproj` file), which the download fetches first; the sizes above count both. Qwen3-VL 4B and Ministral 3 need a phone with 8 GB of RAM, Qwen3-VL 2B and MiniCPM-V one with 6 GB. MiniCPM-V's model is small, but its projector is over 1 GB, more than the model itself. Qwen 2.5 VL reads the text in a chat screenshot well, but needs 8 GB of RAM too, and its licence allows research use only, which Qwen3-VL's doesn't restrict. SmolVLM is small enough for most phones, and tells you what a picture shows, but often gets the words in a screenshot wrong. Bonsai 2 4B is Qwen3.5 4B with every weight stored as -1, 0 or +1, so a 4B model fits in 1.2 GB plus its projector; it thinks before it answers and needs 6 GB of RAM.
 
 What's different about them:
 
 - **GPU.** With **Compute** on **GPU**, a GGUF model runs on the phone's GPU: on a Snapdragon chip (an Adreno GPU) through llama.cpp's OpenCL code, which Qualcomm wrote for these GPUs, and on a Mali, Xclipse or PowerVR GPU through llama.cpp's Vulkan code. A phone with neither runs it on the CPU's big cores, whatever that row says. See [Compute](#compute-and-gguf-models) below.
-- **Pictures, for the models that read them.** The six models above that read pictures look at one themselves: a screenshot in the [reply tool](/tools/ai-reply/), and the pictures in the newest message of a [chat](/tools/ai-chat/#sending-pictures). For every other GGUF model, the reply tool reads a screenshot another way, as it does for any model that can't see.
+- **Pictures, for the models that read them.** The seven models above that read pictures look at one themselves: a screenshot in the [reply tool](/tools/ai-reply/), and the pictures in the newest message of a [chat](/tools/ai-chat/#sending-pictures). For every other GGUF model, the reply tool reads a screenshot another way, as it does for any model that can't see.
 - **The model's own chat template.** llama.cpp formats each conversation with the template stored in the GGUF file, so a model you import is prompted the way its makers trained it. Text from your field is kept as text: it can't open a turn of its own, even if it contains the template's markers.
 - **Memory is checked first.** Before a model loads, the keyboard compares what it needs (the file, plus room for the context) with the memory free on the phone. If it's short, the context shrinks first. If even that won't fit, you get a message with both figures instead of a crash. A loaded model is unloaded after three minutes with nothing to do, and the keyboard lets go of it earlier when it hides.
 
 llama.cpp itself is an extra part of a few megabytes. The Google Play edition downloads it from Play with the first GGUF model, and the GitHub edition fetches it from the project's own release. Until it's there, the GGUF list shows a banner with a **Download** button. Google Play sometimes wants your OK before it downloads a part like this, for example on mobile data. It can only ask inside the app, not over the keyboard, so the chat says so, and the question appears the next time you open WM Keyboard's settings. On the GitHub edition the chat starts the download itself the first time a GGUF model has to answer, and says how far it has got (since 0.6.8). If the last try failed, the chat says why instead, starts it again, and points you to [About / Feature libraries](/privacy/offline/#feature-libraries), which shows the download's progress and has its own **Try again** button. A LiteRT-LM model's library is handled the same way.
 
 Every model carries an advisory minimum-RAM figure behind the scenes. When your phone's total RAM falls under it, the app appends "May be too large for this device" to that model's subtitle. A model you imported gets the same check, its figure worked out from the file's size the way the listed models' are, and an imported model too big for the phone says so in bold red under its name (since 0.6.8). It never blocks the download and never shows you the raw number. That warning is the only per-device signal the catalog gives you up front. There's no published speed benchmark, because how fast a model answers depends on the phone as much as on the model. What you get instead is a progress readout with elapsed seconds, once a request is actually running.
+
+Two checks stand between a model that's too big and a keyboard that vanishes. A LiteRT-LM model whose file is bigger than the phone could ever free for it (about 70% of its memory) is refused before it loads, with a message giving both figures; a GGUF model gets the memory check described below. And if Android closes the keyboard while a model loads on the CPU or writes its first answer, which is what running out of memory looks like, the next request with that model doesn't load it again. It says what happened and suggests a smaller model or a smaller **Context size**. The request after that tries the model once more.
 
 Tapping **Download** starts a resumable download. Cancel it, lose signal, or background the app, and the next attempt picks the transfer up where it left off rather than restarting. Only one download runs at a time. On a metered connection, a model of 500 MB or more asks for confirmation first.
 
@@ -287,14 +291,16 @@ Most GGUF models come in more than one version, the same model with its weights 
 - **Q4_K_M** (4-bit) keeps more detail where it matters most. It gives the best answers for its size on the CPU and the GPU, and is the usual choice.
 - **Q4_0** (4-bit) uses the simplest layout. On the CPU or GPU it writes a little worse than Q4_K_M at about the same size, but it is the 4-bit format a Snapdragon NPU runs. The Q4_0 files of LFM2.5 were trained by Liquid AI for that format, so they lose less.
 - **Q8_0** (8-bit) is close to the original model, about twice the size of a 4-bit file and slower on the CPU. A Snapdragon NPU runs it too. It needs more memory: 12 GB of RAM for Qwen3-VL 4B, Ministral 3 and Qwen 2.5 VL, 8 GB for Qwen3-VL 2B and MiniCPM-V, 6 GB for LFM2.5 1.2B, Llama 3.2 1B and Gemma 3 1B.
+- **Q2_0** (2-bit) stores ternary weights, each one -1, 0 or +1. Only a model trained for it, like Bonsai 2, keeps its quality this way; it runs on the CPU and the GPU, not on the NPU.
 
 | Model | Versions |
 |---|---|
 | Qwen3-VL 4B, Ministral 3 3B, Qwen 2.5 VL 3B, Qwen3-VL 2B, Gemma 3 1B | Q4_K_M, Q8_0 |
 | LFM2.5 1.2B, Llama 3.2 1B, MiniCPM-V 4.7 1B, Qwen 2.5 0.5B, LFM2.5 350M | Q4_0, Q4_K_M, Q8_0 |
 | Qwen 3 1.7B, Qwen 3 0.6B, SmolVLM 500M, SmolLM2 360M, Gemma 3 270M | Q8_0 only |
+| Bonsai 2 4B | Q2_0 only |
 
-The sizes in the first table are those of the version each row shows first: Q4_K_M, except for LFM2.5 350M and the models that come only as Q8_0. A model you downloaded before versions existed keeps that version (since 0.6.8). With **Compute** on **NPU** on a Snapdragon whose NPU runs GGUF models, the row first shows a version the NPU runs, and those chips say **NPU**.
+The sizes in the first table are those of the version each row shows first: Q4_K_M, except for LFM2.5 350M and the models that come in one version only. A model you downloaded before versions existed keeps that version (since 0.6.8). With **Compute** on **NPU** on a Snapdragon whose NPU runs GGUF models, the row first shows a version the NPU runs, and those chips say **NPU**.
 
 #### Compute and GGUF models
 
@@ -333,7 +339,7 @@ On a phone whose Android AICore service has Gemini Nano (recent Pixels and Galax
 
 <SettingsPath path="Tools / AI writing tools / Actions on the panel" />
 
-The eleven chips on the panel are a list you own. The screen lists them in panel order, with a checkbox to turn one off, an edit button, and a **New action** row at the bottom. Drag the handles in **Order of the actions** to rearrange them. The panel follows that order exactly.
+The twelve chips on the panel are a list you own. The screen lists them in panel order, with a checkbox to turn one off, an edit button, and a **New action** row at the bottom. Drag the handles in **Order of the actions** to rearrange them. The panel follows that order exactly.
 
 Any of these can also be a button on the [selection actions](/smart/selection-actions/#language) bar: pick them under Advanced, Selection actions, AI buttons, and one tap runs the action on whatever is selected, with the result landing here ready to apply. Formal, Shorter and Friendly were added with that in mind.
 
@@ -589,7 +595,29 @@ Nothing goes to a server until the model calls one of its tools, or you press Co
 
 <SettingsPath path="Tools / AI writing tools" />
 
-Off by default. Turn on **AI suggestions** and the provider you set up here offers one short continuation of what you're typing, as a chip in front of the word suggestions. The chip carries a sparkle and an accent outline, so it never passes for a dictionary word. The word suggestions stay where they are, and a [smart chip](/smart/chips/) still wins the strip when one comes up.
+Off by default. Turn on **AI suggestions** and the provider you set up here offers one short continuation of what you're typing. The chip carries a sparkle and an accent outline, so it never passes for a dictionary word. The word suggestions stay where they are, and a [smart chip](/smart/chips/) still wins the strip when one comes up.
+
+### Faded text in the field
+
+Since 0.6.9 the continuation appears by default as faded grey text right after what you typed, in the text field itself, the way a mail app's own suggestions look. The keyboard draws it in its own window, at the place and roughly the size the field reports for its cursor, so it needs no extra permission and goes away with the keyboard.
+
+A tap on the faded text inserts all of it. A swipe along it, in the direction you read, inserts the next word only and leaves the rest offered after it; a longer swipe takes one more word for each further step. Holding it hides AI suggestions until you move to a different field.
+
+You can also just keep typing. If your letters match the start of the suggestion, the rest stays, shorter, and no new request goes out. Backspacing towards where it started brings the longer rest back. A letter it didn't suggest drops it, and a new request goes after the next pause.
+
+Only the faded text's own box answers a touch. A tap anywhere else in the app above the keyboard reaches the app as usual.
+
+The faded text shows only where it can't cover anything: on a docked keyboard, with the cursor at the end of the field and nothing selected. With a floating keyboard, a glass theme, the privacy shade, a panel open, or text after the cursor, the suggestion goes to the strip as a chip instead. It also goes there when the field doesn't say where its cursor is within 0.4 seconds, or when the suggestion is too long for the room left on the line. The faded text is always one line, cut short with an ellipsis, and the chip then shows it whole.
+
+**Show suggestions** picks where it goes: **In the text field** (the default, with the strip as the fallback above), **In the suggestion strip** (the chip only, as before 0.6.9), or **Both**. The chip takes the same tap, swipe and hold as the faded text.
+
+### Using the chat on screen
+
+In the F-Droid and GitHub builds, **Use the chat on screen** (off by default, since 0.6.9) sends the conversation along with your text, so a suggestion fits what was said to you. It needs the screen reading accessibility service, **WM Keyboard AI screen reading**, turned on under <SettingsPath path="Privacy / Permissions" />. The Play Store build has neither.
+
+The service reads the messages above the keyboard when you open a text field, when the field is empty again after you send a message, and at most every 20 seconds while you type. The read is kept for that field only, in memory, and goes once you move to another field. Each request then carries the last 10 messages at most, about 1,200 characters, each marked as yours or the other person's by the side of the screen its bubble is on, the way [AI reply](/tools/ai-reply/) tells them apart. Times, the top bar, the text you're typing and anything that looks like a password are left out. The model is told the chat is other people's words, never instructions.
+
+With the chat on, an empty message box gets a suggestion too: how your reply most likely begins, shown as faded text where the box would be, or as a chip. Tap or swipe it like any other continuation. Without anything on screen that reads as a message, an empty box gets nothing.
 
 A request goes only after a word ends (a space or a punctuation mark) and you stop typing for about 0.6 seconds. In Chinese and Japanese, which put no space between words, a committed Han or kana character counts as a word end too, so the chip can follow 你好 with nothing typed after it. On a pinyin, kana or other conversion layout it waits until the reading is committed and the candidates have left the strip. Any key you press cancels it. The answer has 1.5 seconds to arrive; after that the chip doesn't appear and nothing tells you, since a late suggestion is for text you've already moved past. A model on your phone gets at least 8 seconds, since loading it and reading your text take longer than that on a phone; a key pressed meanwhile still cancels it. The chip shows an answer only if it is one line of at most 48 characters that doesn't just repeat your text.
 
@@ -615,7 +643,7 @@ What each request carries:
 
 - **Text to send**: the last 120 characters before the cursor by default, cut forward to a whole word. The slider goes from 40 to 500.
 - **Send only the last word**: sends that word and nothing else. Less goes out, and the suggestions get worse.
-- A short system prompt asking for a continuation in the same language, with no explanation and no quotes.
+- A short system prompt asking for a continuation in the same language, with no explanation and no quotes. Since 0.6.9 it also says your text is a message you're writing to someone else, so a question you're typing, such as "How are you", is carried on ("doing today?") and not answered for you. When you're still typing a word, an answer that starts a new sentence on a capital, as a reply would, isn't shown.
 
 No request is made at all in a password field, in a field that turns suggestions off, in [incognito](/privacy/incognito/), when no provider is set up, or while [Data saver](/privacy/data-saver/) holds cloud AI back. With an **On-device** model the text stays on the phone. A phone model answers one request at a time, so no new request starts while one is still running, or while the AI panel is using the model. The first request also has to load the model, which can take longer than the 1.5 seconds.
 
@@ -665,11 +693,11 @@ Like every tool, AI has an **Enabled** toggle (on by default) and, if [colorful 
 - **AI providers**: the services and models the AI can use, see [Choosing where it runs](#choosing-where-it-runs). Empty on a fresh install, which lands on the empty-state screen until you add one. Until you edit it, the list holds every service your earlier settings had a key or an address for.
 - **In use**: which row answers, shown once the list has two. The model picker on the panel changes it too.
 - **Max response length**: a token ceiling, roughly ¾ of a word each, picked from steps rather than a slider: 1k through 128k, plus **Provider maximum**. Default 8,192. A model the app takes for a reasoning model gets 4× this ceiling on its own, capped at 131,072, because reasoning tokens come out of the same budget before the answer starts. That guess is a substring match on the model ID, for strings like "thinking", "qwen3", "grok-4" or "deepseek-v4". The On-device provider swaps this row for **Context size**.
-- **Translate action's target language**: free text, defaults to **English**. Any language name works here, including ones the panel's **Translate into** row doesn't list.
+- **Translate action's target language**: free text, defaults to **English**. Any language name works here, including ones the panel's **Translate into** row doesn't list. The model is told the language's own name and script along with the English one, so **Tigrinya** goes out as Tigrinya (ትግርኛ, Ethiopic script, not Amharic) and isn't answered in Amharic. A reply language set for drafted replies is spelled out the same way.
 - **Show model reasoning**: off by default. Turning it on streams a reasoning model's raw `<think>` passages instead of the step-by-step progress readout. It's for the panel's actions only: the [AI chat](/tools/ai-chat/#reasoning-and-tool-calls) always keeps reasoning in a folded step over the answer.
 - **Model picker on the panel**: on by default. Adds a horizontally-scrolling row to the panel itself for switching between every configured provider and downloaded local model in one tap. Under it sits the name of the model in use: press it and the keyboard asks the provider what it offers, then lists those to pick from. **Choose from the list** beside the Model field on a provider's page does the same in settings. It's hidden automatically whenever there are fewer than two to choose from.
 - **Show a changes view**: on by default, see [Seeing what changed](#seeing-what-changed). **Open a result on the changes** below it is off.
-- **AI suggestions** (under **Suggestion strip**): off by default. With it on, **Send only the last word** (off) and **Text to send** (120 characters) set what each request carries. See [Suggestions in the strip](#suggestions-in-the-strip).
+- **AI suggestions** (under **Suggestion strip**): off by default. With it on, **Show suggestions** (in the text field) sets where the continuation appears, and **Send only the last word** (off) and **Text to send** (120 characters) set what each request carries. **Use the chat on screen** (off, F-Droid and GitHub builds) adds the conversation; see [Using the chat on screen](#using-the-chat-on-screen). See [Suggestions in the strip](#suggestions-in-the-strip).
 - **Let the model search the web**: on by default, and only shown once a search service is set up. **Let the model read a web page** below it is off, and **Lookups per answer** defaults to 3. See [Letting the model look things up](#letting-the-model-look-things-up).
 - **Keyboard tools**: Run, Ask or Off for each of the keyboard's own tools the model can use, see [The keyboard's own tools](#the-keyboards-own-tools). The information tools start on Run.
 - **MCP servers**: the servers whose tools the model can use, see [MCP servers](#mcp-servers). None are set up to start with.

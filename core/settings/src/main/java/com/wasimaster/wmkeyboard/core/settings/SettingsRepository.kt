@@ -667,6 +667,14 @@ data class KeyRepeatSettings(
      */
     val lettersFirstMs: Int = 0,
     /**
+     * How many times faster a held delete ends up going the longer it is held
+     * (#1756), letters and words both: it starts at [deleteMs] or
+     * [wordDeleteMs] and speeds up over the first seconds of the hold until
+     * it repeats this many times as often. 1, the default, keeps the pace
+     * steady, as it always was. See [DeleteSpeedUpRange].
+     */
+    val deleteSpeedUp: Int = 1,
+    /**
      * The spacebar, at half the cadence of backspace. A held space overshoots
      * in a way a held backspace does not: the extra spaces are invisible until
      * the word after them lands in the wrong place.
@@ -795,6 +803,15 @@ enum class FloatingHandlePosition { TOP, BOTTOM }
  * accident. Stored by name.
  */
 enum class FloatingDockPress { TAP, TAP_TWICE, HOLD }
+
+/**
+ * Where the AI continuation ([AiSettings.stripSuggest]) shows. [INLINE] draws
+ * it faded in the field after the caret and falls back to the strip's chip
+ * where it can't be drawn there (a floating keyboard, a field with text after
+ * the caret) or got cut short; [STRIP] is the chip only; [BOTH] always both.
+ * Stored by name.
+ */
+enum class AiSuggestDisplay { INLINE, STRIP, BOTH }
 
 /**
  * How a split keyboard's halves are set apart from each other (#1607). Both
@@ -932,6 +949,7 @@ enum class NextWordModelChoice(val label: String) {
     GPT2("GPT-2"),
     GEMMA3_270M("Gemma 3 270M"),
     SMOLLM2_360M("SmolLM2 360M"),
+    QWEN3_06B("Qwen3 0.6B"),
     ;
 
     companion object {
@@ -1310,7 +1328,10 @@ data class KeySoundSettings(
     val enabled: Boolean = false,
     /** Which sound a keypress plays; see [KeySoundStyle]. */
     val style: KeySoundStyle = KeySoundStyle.CLICK,
-    /** Sound-effect volume, 0..1 of whichever slider [stream] follows. */
+    /**
+     * Sound-effect volume as a part of whichever slider [stream] follows,
+     * 0.05..2: past 1 the sound plays louder than it was recorded (#1774).
+     */
     val volume: Float = 0.5f,
     /** [com.wasimaster.wmkeyboard.core.feedback.SoundStore] id, blank if none. */
     val customId: String = "",
@@ -1337,6 +1358,11 @@ data class KeySoundSettings(
     val output: KeySoundOutput = KeySoundOutput.ANYWHERE,
     /** Which volume slider key sounds follow; see [KeySoundStream]. */
     val stream: KeySoundStream = KeySoundStream.SYSTEM,
+    /**
+     * How far each press's pitch may stray at random, as a fraction, 0..0.2
+     * (#1774). 0, the default, plays every press at its own pitch.
+     */
+    val pitchVariation: Float = 0f,
     /**
      * Sound pack per layout, keyed by layout id — the pack [KeySoundStyle.PACK]
      * plays while that layout is up, overriding [packId] (issue #520).
@@ -3720,6 +3746,13 @@ data class AutoTextSettings(
      */
     val continueLists: Boolean = false,
     /**
+     * Apps [continueLists] stays out of, by package (#1738): an editor that
+     * carries a list on by itself, where the keyboard's marker would be a
+     * second one. Google Keep is on it out of the box
+     * ([ContinueListsDefaultSkips]).
+     */
+    val continueListsSkipApps: Set<String> = ContinueListsDefaultSkips,
+    /**
      * The smart punctuation key: a small downloaded model reads the sentence
      * so far and the key beside the spacebar shows the mark it expects the
      * sentence to end with, "?" after "how are you", with the full stop a
@@ -3799,16 +3832,19 @@ data class SuggestionSourceSettings(
     /** Suggest names from the phone's contacts (needs the Contacts permission). */
     val contacts: Boolean = false,
     /**
-     * Complete a contact's email address as you type the start of it — "john"
-     * offers john.doe@gmail.com. Needs the Contacts permission.
+     * In ordinary text, complete a contact's email address as you type the
+     * start of it: "john" offers john.doe@gmail.com, behind the words. Needs
+     * the Contacts permission.
      */
     val contactEmails: Boolean = false,
     /**
-     * Show those email completions inside email fields too, even when the app
-     * has asked for no suggestion strip (which email fields normally do). Only
-     * matters while [contactEmails] is on.
+     * Complete contact addresses in email fields, even when the app has asked
+     * for no suggestion strip (which email fields normally do). Independent
+     * of [contactEmails], so addresses can be offered in email fields only.
+     * Needs the Contacts permission. Unset, it follows [contactEmails], which
+     * is what it did while it only worked under that switch.
      */
-    val contactEmailsInEmailFields: Boolean = true,
+    val contactEmailsInEmailFields: Boolean = false,
     /**
      * Remember the addresses typed into email fields and offer them in the
      * next one, before a letter is typed (issue #475). Learns only from fields
@@ -3996,6 +4032,12 @@ data class CalendarToolSettings(
      * the weekend is exactly the sort of thing that differs by where you are.
      */
     val weekend: Weekend = Weekend.SAT_SUN,
+    /**
+     * The day the month grid's weeks start on (#1717), 0 = Sunday to
+     * 6 = Saturday as [Weekend.days] counts them; -1, the default, is the
+     * phone's own, from its region or Android's first-day-of-week preference.
+     */
+    val weekStart: Int = -1,
     /** Day offset applied to the tabular Hijri date (moon-sighting drift). */
     val hijriAdjustDays: Int = 0,
     /** The calendar a new event goes in; -1 is the first writable one, primary first. */
@@ -4026,6 +4068,12 @@ data class CalendarToolSettings(
     val holidayCountry: String = "",
     /** Its religious and optional days as well as its public holidays. */
     val otherHolidays: Boolean = true,
+    /**
+     * The shown month's holidays in a row of chips under the month grid
+     * (#1716), each selecting its day. Off by default: the grid's diamonds
+     * and the selected day's card are all there was.
+     */
+    val monthHolidays: Boolean = false,
     /** A button on the selected day that fetches what happened on it in other years (#1589). Off by default. */
     val onThisDay: Boolean = false,
     /** The Wikipedia that is read from, as a language code; blank is the phone's language where it can be read. */
@@ -5988,6 +6036,13 @@ const val GLIDE_SANDBOX_FILE = "learning/glide_sandbox.json"
 const val GLIDE_CHECKUP_FILE = "learning/glide_checkup.json"
 
 /**
+ * The words still waiting to settle (`LearningBuffer` in :core:prediction,
+ * #1729), written while the keyboard is up so a process killed before it
+ * drains them does not lose them, and deleted as they settle. Words only.
+ */
+const val LEARNING_BUFFER_FILE = "learning/learning_buffer.json"
+
+/**
  * Everything the "learn my swipe style" switch governs and its Forget deletes:
  * the stores a kept swipe teaches, apart from the word itself.
  */
@@ -6005,6 +6060,7 @@ val LEARNED_DATA_FILES = listOf(
     *GLIDE_SHAPES_FILES.toTypedArray(),
     "learning/user_lexicon.json",
     "learning/pending_learn.json",
+    LEARNING_BUFFER_FILE,
     "learning/emoji_usage.json",
     "learning/context_adapter.json",
     "learning/correction_stats.json",
@@ -6338,6 +6394,11 @@ data class AiSettings(
      */
     val diffOpensFirst: Boolean = false,
     /**
+     * The AI panel's "Delete markdown" checkbox, remembered between results and
+     * between keyboard sessions. On by default, as the checkbox always started.
+     */
+    val stripMarkdown: Boolean = true,
+    /**
      * "Ask AI" in other apps' text selection menus (#897). An activity alias
      * the app switches with this and with the AI tool itself, so turning
      * either off takes the entry out of every menu.
@@ -6446,6 +6507,17 @@ data class AiSettings(
      * going for (#1087).
      */
     val stripSuggestAfterWords: Boolean = false,
+    /**
+     * Where [stripSuggest]'s continuation shows: faded in the field after the
+     * caret, in the strip's chip, or both. See [AiSuggestDisplay].
+     */
+    val stripSuggestDisplay: AiSuggestDisplay = AiSuggestDisplay.INLINE,
+    /**
+     * [stripSuggest] sends the conversation on screen with the draft, read
+     * through the screen-reading accessibility service. Off unless asked
+     * for, and only in builds that have that service.
+     */
+    val stripSuggestChat: Boolean = false,
     /** How long the typing rests after a word ends before a request goes, in ms. */
     val stripSuggestIdleMs: Long = 600L,
     /** The same while composing: a reading changes every 200 or 300 ms. */
@@ -7731,6 +7803,16 @@ data class VoiceBarSettings(
      */
     val silenceStopMs: Int = 0,
     /**
+     * How long a dictation may go without a word before it ends by itself
+     * (#1767), in seconds: one of [END_SILENCE_CHOICES], [END_SILENCE_NEVER]
+     * for never. Counted from the last phrase that landed, the microphone
+     * opening, or a key typed while it listens. Every engine: the system
+     * recognizer's quiet restarts stop once it is up, and the engines that
+     * record a clip, whose silent clip never ends by itself, are stopped
+     * there. [silenceStopMs] still ends each phrase; this ends the session.
+     */
+    val endAfterSilenceSeconds: Int = END_SILENCE_DEFAULT,
+    /**
      * The screen stays on while the microphone is open or a clip is being
      * transcribed (#1081). A screen that times out closes the keyboard, which
      * ends the dictation; off, whatever was still being said is lost that way.
@@ -7814,6 +7896,15 @@ data class VoiceBarSettings(
      */
     val mic: String = MIC_AUTO,
     /**
+     * Android's audio source the engines that record a clip themselves open
+     * the microphone with (#1722): [MIC_SOURCE_RECOGNITION], the default and
+     * what they always used, [MIC_SOURCE_COMMUNICATION], [MIC_SOURCE_UNPROCESSED]
+     * or [MIC_SOURCE_MIC]. The ids are `core.voice.MicCapture.Source`'s.
+     */
+    val micSource: String = MIC_SOURCE_RECOGNITION,
+    /** The keyboard's own gain on the captured audio, in dB, [MIC_GAIN_MIN_DB] to [MIC_GAIN_MAX_DB] (#1722). */
+    val micGainDb: Int = 0,
+    /**
      * The microphone switch on the voice surfaces, and the [mic] pick behind
      * it. Off, dictation listens through whatever Android picks: no headset
      * routing, no button, no "Using … mic" notice.
@@ -7896,6 +7987,17 @@ data class VoiceBarSettings(
         const val MIC_BLUETOOTH = "bluetooth"
         val MICS = listOf(MIC_AUTO, MIC_PHONE, MIC_WIRED, MIC_USB, MIC_BLUETOOTH)
 
+        /** [micSource]'s choices, as `core.voice.MicCapture.Source` names them. */
+        const val MIC_SOURCE_RECOGNITION = "recognition"
+        const val MIC_SOURCE_COMMUNICATION = "communication"
+        const val MIC_SOURCE_UNPROCESSED = "unprocessed"
+        const val MIC_SOURCE_MIC = "mic"
+        val MIC_SOURCES = listOf(MIC_SOURCE_RECOGNITION, MIC_SOURCE_COMMUNICATION, MIC_SOURCE_UNPROCESSED, MIC_SOURCE_MIC)
+
+        /** [micGainDb]'s range, as `core.voice.MicCapture` clamps it. */
+        const val MIC_GAIN_MIN_DB = -10
+        const val MIC_GAIN_MAX_DB = 20
+
         /** [modelKeepMinutes]: the same wait as every other model, two minutes on most phones. */
         const val MODEL_KEEP_DEFAULT = 2
 
@@ -7904,6 +8006,19 @@ data class VoiceBarSettings(
 
         /** What [modelKeepMinutes] can be, in the order the settings list them. */
         val MODEL_KEEP_CHOICES = listOf(MODEL_KEEP_DEFAULT, 10, 30, MODEL_KEEP_UNTIL_NEEDED)
+
+        /** [endAfterSilenceSeconds]: the dictation only ends when the user ends it. */
+        const val END_SILENCE_NEVER = 0
+
+        /**
+         * [endAfterSilenceSeconds] out of the box: about as long as the system
+         * recognizer's two quiet restarts used to last, so a microphone left
+         * open winds down on every engine (#1767).
+         */
+        const val END_SILENCE_DEFAULT = 15
+
+        /** What [endAfterSilenceSeconds] can be, in the order the settings list them. */
+        val END_SILENCE_CHOICES = listOf(5, 10, END_SILENCE_DEFAULT, 30, 60, 120, END_SILENCE_NEVER)
 
         /**
          * One block of speech at a time, the way voice typing has always
@@ -8316,6 +8431,14 @@ data class TextEditingSettings(
      * window, who would otherwise select a word they did not ask for.
      */
     val selectionModeMultiTap: Boolean = true,
+    /**
+     * Copy and Cut with nothing selected take the whole text (#970): the
+     * panel's keys, a layout's keys, the toolbar tools, the holds on C and X,
+     * and the keyboard's own boxes. Off, they do nothing without a selection
+     * (#1753), for someone whose Cut sits where a stray tap empties a long
+     * message. On by default, as it has been since #970.
+     */
+    val copyCutWholeField: Boolean = true,
     /**
      * Typing a bracket, brace or quote with text selected wraps the selection
      * in the pair (foo → (foo)) instead of replacing it.
@@ -10336,6 +10459,12 @@ data class EmojiSettings(
      */
     val suggestedTab: Boolean = false,
     /**
+     * The starred emoji in a Favourites tab of their own, before the history
+     * tab (#1723), instead of pinned to the front of it. The history tab then
+     * leaves them out. Off by default: favourites stay at the front of history.
+     */
+    val favouritesTab: Boolean = false,
+    /**
      * How much taller than the keyboard the emoji, GIF and sticker panels open,
      * in dp (#537); the letters stay as compact as they are. One value for the
      * three, so switching between them never changes the height. See
@@ -10471,8 +10600,12 @@ val EmojiGridEmojiSizeRange = 20..36
  */
 val GlidePickerChoicesRange = 2..5
 
-/** Bounds for [GestureSettings.pickerDwellMs]; the settings slider shares them. */
-val GlidePickerDwellMsRange = 150..1000
+/**
+ * Bounds for [GestureSettings.pickerDwellMs]; the settings slider shares them.
+ * Up to five seconds since #1724: a slow swiper on a new layout stops for
+ * longer than a second in the middle of a word without asking anything.
+ */
+val GlidePickerDwellMsRange = 150..5000
 
 /**
  * Bounds for the decoder's three tolerances — [GestureSettings.startRadius],
@@ -11547,6 +11680,14 @@ data class LayoutBehaviorSettings(
      * holding Shift to type capitals with other fingers still works.
      */
     val modifierDrag: Boolean = true,
+    /**
+     * A drag off `?123` or `ABC` shows that layer under the finger and types
+     * the key it lifts on (#108). Off, the drag does nothing, for someone who
+     * sets it off by accident: a press that drifts a little is still the tap
+     * that switches layer, and holding `?123` for its chords or the number
+     * pad still works.
+     */
+    val layerDrag: Boolean = true,
     /**
      * The keys at the ends of a row narrower than the board take the blank
      * space beside them (#530): a tap left of QWERTY's `a` or right of its `l`
@@ -13704,16 +13845,57 @@ class SettingsRepository(private val context: Context) {
     val history: SettingsHistory = SettingsHistory.get(context)
 
     /**
-     * Whether credential-encrypted storage is readable. Starts as whatever the
-     * platform says at construction and only ever goes true — via
-     * [onUserUnlocked], which the IME calls when the platform broadcasts the
-     * unlock. Every read and write below routes on it, so a single flip moves
-     * the whole repository from the mirror back to the real store.
+     * Whether credential-encrypted storage is readable. Every read and write
+     * below routes on it, so a single flip moves the whole repository from the
+     * mirror back to the real store.
+     *
+     * One flag for the whole process, not one per repository. Dozens of these
+     * are alive at once, and the IME's [onUserUnlocked] used to reach only its
+     * own: the one [android.app.Application.onCreate] makes at a locked boot,
+     * which WM Translate, WM Calendar and the Files tool's server places read,
+     * stayed on the key-less lock screen copy until the process died. A
+     * repository made while locked also listens for the unlock broadcast
+     * itself, so the flip no longer depends on the keyboard being the one
+     * running.
      */
-    private val unlocked = MutableStateFlow(DirectBoot.isUserUnlocked(context))
+    private val unlocked: MutableStateFlow<Boolean> = processUnlocked.also {
+        if (!it.value) {
+            if (DirectBoot.isUserUnlocked(context)) it.value = true else watchUnlock(context)
+        }
+    }
 
     companion object {
         private val Context.dataStore by preferencesDataStore(name = "keyboard_settings")
+
+        /** [unlocked] for every repository in the process. Only ever goes true. */
+        private val processUnlocked = MutableStateFlow(false)
+
+        private val unlockWatched = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        /**
+         * Listens once per process for [android.content.Intent.ACTION_USER_UNLOCKED],
+         * then asks the platform again in case the unlock landed before the
+         * receiver was in place (a phone with no screen lock unlocks on its own
+         * while the process starts).
+         */
+        private fun watchUnlock(context: Context) {
+            if (!unlockWatched.compareAndSet(false, true)) return
+            val app = context.applicationContext ?: context
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context?, intent: android.content.Intent?) {
+                    if (intent?.action != android.content.Intent.ACTION_USER_UNLOCKED) return
+                    processUnlocked.value = true
+                    runCatching { app.unregisterReceiver(this) }
+                }
+            }
+            runCatching {
+                androidx.core.content.ContextCompat.registerReceiver(
+                    app, receiver, android.content.IntentFilter(android.content.Intent.ACTION_USER_UNLOCKED),
+                    androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
+            }.onFailure { com.wasimaster.wmkeyboard.core.debug.DebugLog.e("settings", "unlock receiver not registered", it) }
+            if (DirectBoot.isUserUnlocked(app)) processUnlocked.value = true
+        }
 
         // input_mode and enabled_modes are kept as the compatibility mirror of
         // the two keys below: they are written alongside, never read except by
@@ -14288,6 +14470,7 @@ class SettingsRepository(private val context: Context) {
         private val HIDE_SYSTEM_KEYBOARD_BAR = booleanPreferencesKey("hide_system_keyboard_bar")
         private val FULL_HEIGHT_IME_WINDOW = booleanPreferencesKey("full_height_ime_window")
         private val MODIFIER_DRAG = booleanPreferencesKey("modifier_drag")
+        private val LAYER_DRAG = booleanPreferencesKey("layer_drag")
         private val EXTEND_EDGE_KEYS = booleanPreferencesKey("extend_edge_keys")
         private val GLOBE_IN_ONE_PLACE = booleanPreferencesKey("globe_in_one_place")
         private val GLOBE_TOOL = stringPreferencesKey("globe_tool")
@@ -14918,6 +15101,8 @@ class SettingsRepository(private val context: Context) {
         private val EMOJI_LONG_PRESS_NAME = booleanPreferencesKey("emoji_long_press_name")
         private val EMOJI_PREDICTION = booleanPreferencesKey("emoji_prediction")
         private val EMOJI_BAR_MODE = stringPreferencesKey("emoji_bar_mode")
+        // What the emoji row was before a custom button switch made it its own row.
+        private val EMOJI_BAR_MODE_BEFORE_SWITCH = stringPreferencesKey("emoji_bar_mode_before_switch")
         private val EMOJI_BAR_CONTENT = stringPreferencesKey("emoji_bar_content")
         private val EMOJI_INSERT_MODE = stringPreferencesKey("emoji_insert_mode")
         private val EMOJI_DEFAULT_SKIN_TONE = stringPreferencesKey("emoji_default_skin_tone")
@@ -14980,6 +15165,7 @@ class SettingsRepository(private val context: Context) {
         private val EMOJI_REMEMBER_MEDIA_TAB = booleanPreferencesKey("emoji_remember_media_tab")
         private val EMOJI_CONTINUOUS_SCROLL = booleanPreferencesKey("emoji_continuous_scroll")
         private val EMOJI_SUGGESTED_TAB = booleanPreferencesKey("emoji_suggested_tab")
+        private val EMOJI_FAVOURITES_TAB = booleanPreferencesKey("emoji_favourites_tab")
         private val EMOJI_PANEL_EXTRA_HEIGHT_DP = intPreferencesKey("emoji_panel_extra_height_dp")
         private val EMOJI_AUTO_DOWNLOAD_KEYWORDS =
             booleanPreferencesKey("emoji_auto_download_keywords")
@@ -14998,6 +15184,7 @@ class SettingsRepository(private val context: Context) {
         private val KEY_SOUND_RELEASE = booleanPreferencesKey("key_sound_release")
         private val KEY_SOUND_OUTPUT = stringPreferencesKey("key_sound_output")
         private val KEY_SOUND_STREAM = stringPreferencesKey("key_sound_stream")
+        private val KEY_SOUND_PITCH_VARIATION = floatPreferencesKey("key_sound_pitch_variation")
         private val KEY_SOUND_PACK_BY_LAYOUT = stringPreferencesKey("key_sound_pack_by_layout")
         private val LEVEL_SHOW_ANGLES = booleanPreferencesKey("level_show_angles")
         private val REDO_USES_CTRL_Y = booleanPreferencesKey("redo_uses_ctrl_y")
@@ -15048,6 +15235,7 @@ class SettingsRepository(private val context: Context) {
         private val CALENDAR_ALT_ONE = stringPreferencesKey("calendar_alt_one")
         private val CALENDAR_ALT_TWO = stringPreferencesKey("calendar_alt_two")
         private val CALENDAR_WEEKEND = stringPreferencesKey("calendar_weekend")
+        private val CALENDAR_WEEK_START = intPreferencesKey("calendar_week_start")
         private val HIJRI_ADJUST_DAYS = intPreferencesKey("hijri_adjust_days")
         private val CALENDAR_DEFAULT_CALENDAR = longPreferencesKey("calendar_default_calendar")
         private val CALENDAR_DEFAULT_DURATION = intPreferencesKey("calendar_default_duration")
@@ -15059,6 +15247,7 @@ class SettingsRepository(private val context: Context) {
         private val CALENDAR_HOLIDAYS = booleanPreferencesKey("calendar_holidays")
         private val CALENDAR_HOLIDAY_COUNTRY = stringPreferencesKey("calendar_holiday_country")
         private val CALENDAR_OTHER_HOLIDAYS = booleanPreferencesKey("calendar_other_holidays")
+        private val CALENDAR_MONTH_HOLIDAYS = booleanPreferencesKey("calendar_month_holidays")
         private val CALENDAR_ON_THIS_DAY = booleanPreferencesKey("calendar_on_this_day")
         private val CALENDAR_ON_THIS_DAY_LANGUAGE = stringPreferencesKey("calendar_on_this_day_lang")
         private val HANDWRITING_STYLUS_ONLY = booleanPreferencesKey("handwriting_stylus_only")
@@ -15085,6 +15274,7 @@ class SettingsRepository(private val context: Context) {
         private val VOICE_SILENCE_STOP_MS = intPreferencesKey("voice_silence_stop_ms")
         private val VOICE_KEEP_SCREEN_ON = booleanPreferencesKey("voice_keep_screen_on")
         private val VOICE_MODEL_KEEP_MINUTES = intPreferencesKey("voice_model_keep_minutes")
+        private val VOICE_END_AFTER_SILENCE_S = intPreferencesKey("voice_end_after_silence_s")
         private val VOICE_HOLD_TO_TALK_MS = intPreferencesKey("voice_hold_to_talk_ms")
         private val VOICE_HOLD_PICKS_MODE = booleanPreferencesKey("voice_hold_picks_mode")
         private val VOICE_SYSTEM_INPUT = booleanPreferencesKey("voice_system_input")
@@ -15095,6 +15285,8 @@ class SettingsRepository(private val context: Context) {
         private val VOICE_STRIP_LANGUAGE_CHIP = booleanPreferencesKey("voice_strip_language_chip")
         private val VOICE_STRIP_MIC_RIGHT = booleanPreferencesKey("voice_strip_mic_right")
         private val VOICE_MIC = stringPreferencesKey("voice_mic")
+        private val VOICE_MIC_SOURCE = stringPreferencesKey("voice_mic_source")
+        private val VOICE_MIC_GAIN_DB = intPreferencesKey("voice_mic_gain_db")
         private val VOICE_MIC_SWITCH = booleanPreferencesKey("voice_mic_switch")
         private val VOICE_ENGINE_PICKER = booleanPreferencesKey("voice_engine_picker")
         private val VOICE_HIDDEN_ENGINES = stringPreferencesKey("voice_hidden_engines")
@@ -15734,6 +15926,8 @@ class SettingsRepository(private val context: Context) {
         private val AI_STRIP_SUGGEST_COMPOSING = booleanPreferencesKey("ai_strip_suggest_composing")
         private val AI_STRIP_SUGGEST_AFTER_WORD = booleanPreferencesKey("ai_strip_suggest_after_word")
         private val AI_STRIP_SUGGEST_AFTER_WORDS = booleanPreferencesKey("ai_strip_suggest_after_words")
+        private val AI_STRIP_SUGGEST_DISPLAY = stringPreferencesKey("ai_strip_suggest_display")
+        private val AI_STRIP_SUGGEST_CHAT = booleanPreferencesKey("ai_strip_suggest_chat")
         private val AI_STRIP_SUGGEST_IDLE = longPreferencesKey("ai_strip_suggest_idle")
         private val AI_STRIP_SUGGEST_COMPOSING_DELAY = longPreferencesKey("ai_strip_suggest_composing_delay")
         private val AI_STRIP_SUGGEST_TIMEOUT = longPreferencesKey("ai_strip_suggest_timeout")
@@ -15757,6 +15951,7 @@ class SettingsRepository(private val context: Context) {
         private val AI_MCP_AUTH = stringPreferencesKey("ai_mcp_auth")
         private val AI_PROVIDER_HEADERS = stringPreferencesKey("ai_provider_headers")
         private val AI_DIFF_OPENS_FIRST = booleanPreferencesKey("ai_diff_opens_first")
+        private val AI_STRIP_MARKDOWN = booleanPreferencesKey("ai_strip_markdown")
         private val AI_SELECTION_MENU = booleanPreferencesKey("ai_selection_menu")
         private val AI_ASSISTANT = booleanPreferencesKey("ai_assistant")
         private val AI_CUSTOM_ACTIONS = stringPreferencesKey("ai_custom_actions")
@@ -15912,7 +16107,8 @@ class SettingsRepository(private val context: Context) {
      * Called when the platform broadcasts that credential-encrypted storage has
      * become readable ([android.content.Intent.ACTION_USER_UNLOCKED]). Flips
      * every read and write back to the real store and re-emits [settings] from
-     * it, discarding whatever the locked session wrote to the mirror.
+     * it, discarding whatever the locked session wrote to the mirror. Flips
+     * every other repository in the process too.
      */
     fun onUserUnlocked() {
         unlocked.value = true
@@ -16583,6 +16779,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.sound.output,
             stream = p[KEY_SOUND_STREAM]?.let { runCatching { KeySoundStream.valueOf(it) }.getOrNull() }
                 ?: defaults.sound.stream,
+            pitchVariation = p[KEY_SOUND_PITCH_VARIATION] ?: defaults.sound.pitchVariation,
             packByLayout = p[KEY_SOUND_PACK_BY_LAYOUT]
                 ?.let { decodeKeySoundPacksByLayout(it) }
                 ?: defaults.sound.packByLayout,
@@ -16665,6 +16862,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.autoText.languagePunctuationSpacing,
             spaceMixedScripts = MixedScriptPrefs.space(p) ?: defaults.autoText.spaceMixedScripts,
             continueLists = p[CONTINUE_LISTS] ?: defaults.autoText.continueLists,
+            continueListsSkipApps = ContinueListsPrefs.skipApps(p) ?: defaults.autoText.continueListsSkipApps,
             smartPunctuation = p[SMART_PUNCTUATION] ?: defaults.autoText.smartPunctuation,
             smartPunctuationComma = p[SMART_PUNCTUATION_COMMA] ?: defaults.autoText.smartPunctuationComma,
             smartPunctuationOffLangs = p[SMART_PUNCTUATION_OFF_LANGS] ?: defaults.autoText.smartPunctuationOffLangs,
@@ -16678,6 +16876,7 @@ class SettingsRepository(private val context: Context) {
             contactEmails = p[CONTACT_EMAIL_SUGGESTIONS]
                 ?: defaults.suggestionSources.contactEmails,
             contactEmailsInEmailFields = p[CONTACT_EMAIL_SUGGESTIONS_IN_EMAIL_FIELDS]
+                ?: p[CONTACT_EMAIL_SUGGESTIONS]
                 ?: defaults.suggestionSources.contactEmailsInEmailFields,
             typedEmails = p[TYPED_EMAIL_SUGGESTIONS] ?: defaults.suggestionSources.typedEmails,
             typedNumbers = p[TYPED_NUMBER_SUGGESTIONS] ?: defaults.suggestionSources.typedNumbers,
@@ -17540,6 +17739,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.keyRepeat.deleteMs,
             wordDeleteMs = p[KEY_REPEAT_WORD_DELETE] ?: defaults.keyRepeat.wordDeleteMs,
             lettersFirstMs = KeyRepeatPrefs.lettersFirst(p) ?: defaults.keyRepeat.lettersFirstMs,
+            deleteSpeedUp = KeyRepeatPrefs.deleteSpeedUp(p) ?: defaults.keyRepeat.deleteSpeedUp,
             spaceMs = p[KEY_REPEAT_SPACE] ?: p[KEY_REPEAT_INTERVAL]
                 ?: defaults.keyRepeat.spaceMs,
             customKeyMs = p[KEY_REPEAT_CUSTOM] ?: defaults.keyRepeat.customKeyMs,
@@ -17608,6 +17808,7 @@ class SettingsRepository(private val context: Context) {
                 p[HIDE_SYSTEM_KEYBOARD_BAR] ?: defaults.layoutBehavior.hideSystemKeyboardBar,
             fullHeightWindow = p[FULL_HEIGHT_IME_WINDOW] ?: defaults.layoutBehavior.fullHeightWindow,
             modifierDrag = p[MODIFIER_DRAG] ?: defaults.layoutBehavior.modifierDrag,
+            layerDrag = p[LAYER_DRAG] ?: defaults.layoutBehavior.layerDrag,
             extendEdgeKeys = p[EXTEND_EDGE_KEYS] ?: defaults.layoutBehavior.extendEdgeKeys,
             globeInOnePlace = p[GLOBE_IN_ONE_PLACE] ?: defaults.layoutBehavior.globeInOnePlace,
             globeTool = p[GLOBE_TOOL]?.let { name -> ToolbarTool.entries.firstOrNull { it.name == name } }
@@ -17957,6 +18158,7 @@ class SettingsRepository(private val context: Context) {
             rememberMediaTab = p[EMOJI_REMEMBER_MEDIA_TAB] ?: defaults.emoji.rememberMediaTab,
             continuousScroll = p[EMOJI_CONTINUOUS_SCROLL] ?: defaults.emoji.continuousScroll,
             suggestedTab = p[EMOJI_SUGGESTED_TAB] ?: defaults.emoji.suggestedTab,
+            favouritesTab = p[EMOJI_FAVOURITES_TAB] ?: defaults.emoji.favouritesTab,
             panelExtraHeightDp = p[EMOJI_PANEL_EXTRA_HEIGHT_DP]?.coerceIn(MediaPanelExtraHeightRange)
                 ?: defaults.emoji.panelExtraHeightDp,
             kaomoji = readKaomoji(p, defaults.emoji.kaomoji),
@@ -18081,6 +18283,7 @@ class SettingsRepository(private val context: Context) {
             altTwo = calendarAltFromPrefs(p, first = false),
             weekend = p[CALENDAR_WEEKEND]?.let { Weekend.fromId(it) }
                 ?: Weekend.forRegion(deviceRegion),
+            weekStart = p[CALENDAR_WEEK_START]?.takeIf { it in -1..6 } ?: defaults.calendarTool.weekStart,
             hijriAdjustDays = p[HIJRI_ADJUST_DAYS] ?: defaults.calendarTool.hijriAdjustDays,
             defaultCalendarId = p[CALENDAR_DEFAULT_CALENDAR] ?: defaults.calendarTool.defaultCalendarId,
             defaultDurationMinutes = p[CALENDAR_DEFAULT_DURATION]?.coerceIn(CalendarDurationRange)
@@ -18094,6 +18297,7 @@ class SettingsRepository(private val context: Context) {
             holidays = p[CALENDAR_HOLIDAYS] ?: defaults.calendarTool.holidays,
             holidayCountry = p[CALENDAR_HOLIDAY_COUNTRY] ?: defaults.calendarTool.holidayCountry,
             otherHolidays = p[CALENDAR_OTHER_HOLIDAYS] ?: defaults.calendarTool.otherHolidays,
+            monthHolidays = p[CALENDAR_MONTH_HOLIDAYS] ?: defaults.calendarTool.monthHolidays,
             onThisDay = p[CALENDAR_ON_THIS_DAY] ?: defaults.calendarTool.onThisDay,
             onThisDayLanguage = p[CALENDAR_ON_THIS_DAY_LANGUAGE] ?: defaults.calendarTool.onThisDayLanguage,
             invites = InvitePrefs.read(p, defaults.calendarTool.invites),
@@ -18116,6 +18320,8 @@ class SettingsRepository(private val context: Context) {
             dockBias = p[VOICE_BAR_DOCK_BIAS] ?: defaults.voiceBar.dockBias,
             holdToTalkMs = p[VOICE_HOLD_TO_TALK_MS] ?: defaults.voiceBar.holdToTalkMs,
             silenceStopMs = p[VOICE_SILENCE_STOP_MS] ?: defaults.voiceBar.silenceStopMs,
+            endAfterSilenceSeconds = p[VOICE_END_AFTER_SILENCE_S]?.takeIf { it in VoiceBarSettings.END_SILENCE_CHOICES }
+                ?: defaults.voiceBar.endAfterSilenceSeconds,
             keepScreenOn = p[VOICE_KEEP_SCREEN_ON] ?: defaults.voiceBar.keepScreenOn,
             modelKeepMinutes = p[VOICE_MODEL_KEEP_MINUTES]?.takeIf { it in VoiceBarSettings.MODEL_KEEP_CHOICES }
                 ?: defaults.voiceBar.modelKeepMinutes,
@@ -18128,6 +18334,10 @@ class SettingsRepository(private val context: Context) {
             stripLanguageChip = p[VOICE_STRIP_LANGUAGE_CHIP] ?: defaults.voiceBar.stripLanguageChip,
             stripMicRight = p[VOICE_STRIP_MIC_RIGHT] ?: defaults.voiceBar.stripMicRight,
             mic = p[VOICE_MIC]?.takeIf { it in VoiceBarSettings.MICS } ?: defaults.voiceBar.mic,
+            micSource = p[VOICE_MIC_SOURCE]?.takeIf { it in VoiceBarSettings.MIC_SOURCES } ?: defaults.voiceBar.micSource,
+            micGainDb = p[VOICE_MIC_GAIN_DB]
+                ?.coerceIn(VoiceBarSettings.MIC_GAIN_MIN_DB, VoiceBarSettings.MIC_GAIN_MAX_DB)
+                ?: defaults.voiceBar.micGainDb,
             micSwitch = p[VOICE_MIC_SWITCH] ?: defaults.voiceBar.micSwitch,
             enginePicker = p[VOICE_ENGINE_PICKER] ?: defaults.voiceBar.enginePicker,
             hiddenEngines = p[VOICE_HIDDEN_ENGINES]?.split(',')?.filter { it.isNotBlank() }?.toSet()
@@ -18311,6 +18521,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.textEditing.selectionModeHold,
             selectionModeMultiTap = p[SELECTION_MODE_MULTI_TAP]
                 ?: defaults.textEditing.selectionModeMultiTap,
+            copyCutWholeField = CopyCutWholePrefs.read(p) ?: defaults.textEditing.copyCutWholeField,
             wrapSelectionWithPair =
                 p[WRAP_SELECTION_WITH_PAIR] ?: defaults.textEditing.wrapSelectionWithPair,
             autoCloseBrackets =
@@ -18819,6 +19030,7 @@ class SettingsRepository(private val context: Context) {
             panelModelPicker = p[AI_PANEL_MODEL_PICKER] ?: defaults.ai.panelModelPicker,
             diffView = p[AI_DIFF_VIEW] ?: defaults.ai.diffView,
             diffOpensFirst = p[AI_DIFF_OPENS_FIRST] ?: defaults.ai.diffOpensFirst,
+            stripMarkdown = p[AI_STRIP_MARKDOWN] ?: defaults.ai.stripMarkdown,
             selectionMenu = p[AI_SELECTION_MENU] ?: defaults.ai.selectionMenu,
             assistant = p[AI_ASSISTANT] ?: defaults.ai.assistant,
             historyEnabled = p[AI_HISTORY_ENABLED] ?: defaults.ai.historyEnabled,
@@ -18838,6 +19050,10 @@ class SettingsRepository(private val context: Context) {
             stripSuggestComposing = p[AI_STRIP_SUGGEST_COMPOSING] ?: defaults.ai.stripSuggestComposing,
             stripSuggestAfterWord = p[AI_STRIP_SUGGEST_AFTER_WORD] ?: defaults.ai.stripSuggestAfterWord,
             stripSuggestAfterWords = p[AI_STRIP_SUGGEST_AFTER_WORDS] ?: defaults.ai.stripSuggestAfterWords,
+            stripSuggestDisplay = p[AI_STRIP_SUGGEST_DISPLAY]
+                ?.let { runCatching { AiSuggestDisplay.valueOf(it) }.getOrNull() }
+                ?: defaults.ai.stripSuggestDisplay,
+            stripSuggestChat = p[AI_STRIP_SUGGEST_CHAT] ?: defaults.ai.stripSuggestChat,
             stripSuggestIdleMs = p[AI_STRIP_SUGGEST_IDLE]?.coerceIn(AiStripIdleRange)
                 ?: defaults.ai.stripSuggestIdleMs,
             stripSuggestComposingDelayMs = p[AI_STRIP_SUGGEST_COMPOSING_DELAY]?.coerceIn(AiStripComposingDelayRange)
@@ -19815,7 +20031,7 @@ class SettingsRepository(private val context: Context) {
         editPrefs { it[KEY_SOUND_STYLE] = value.name }
 
     suspend fun setKeySoundVolume(value: Float) =
-        editPrefs { it[KEY_SOUND_VOLUME] = value.coerceIn(0.05f, 1f) }
+        editPrefs { it[KEY_SOUND_VOLUME] = value.coerceIn(0.05f, 2f) }
 
     /**
      * Picks an installed sound and switches the style to
@@ -19847,6 +20063,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setKeySoundStream(value: KeySoundStream) =
         editPrefs { it[KEY_SOUND_STREAM] = value.name }
+
+    suspend fun setKeySoundPitchVariation(value: Float) =
+        editPrefs { it[KEY_SOUND_PITCH_VARIATION] = value.coerceIn(0f, 0.2f) }
 
     /**
      * Points one layout at its own sound pack, or clears the override with a
@@ -20030,6 +20249,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setCalendarWeekend(value: Weekend) =
         editPrefs { it[CALENDAR_WEEKEND] = value.id }
 
+    /** 0 = Sunday to 6 = Saturday, or -1 for the phone's own first day of the week (#1717). */
+    suspend fun setCalendarWeekStart(value: Int) =
+        editPrefs { it[CALENDAR_WEEK_START] = value.coerceIn(-1, 6) }
+
     suspend fun setCalendarDefaultCalendar(value: Long) =
         editPrefs { it[CALENDAR_DEFAULT_CALENDAR] = value }
 
@@ -20059,6 +20282,9 @@ class SettingsRepository(private val context: Context) {
         editPrefs { it[CALENDAR_HOLIDAY_COUNTRY] = code.trim().uppercase(java.util.Locale.ROOT) }
 
     suspend fun setCalendarOtherHolidays(value: Boolean) = editPrefs { it[CALENDAR_OTHER_HOLIDAYS] = value }
+
+    /** See [CalendarToolSettings.monthHolidays]. */
+    suspend fun setCalendarMonthHolidays(value: Boolean) = editPrefs { it[CALENDAR_MONTH_HOLIDAYS] = value }
 
     suspend fun setCalendarOnThisDay(value: Boolean) = editPrefs { it[CALENDAR_ON_THIS_DAY] = value }
 
@@ -20176,6 +20402,16 @@ class SettingsRepository(private val context: Context) {
     /** [VoiceBarSettings.stripMicRight]. */
     suspend fun setVoiceStripMicRight(value: Boolean) =
         editPrefs { it[VOICE_STRIP_MIC_RIGHT] = value }
+
+    /** [VoiceBarSettings.micSource]; a value not on offer is not stored (#1722). */
+    suspend fun setVoiceMicSource(value: String) {
+        if (value !in VoiceBarSettings.MIC_SOURCES) return
+        editPrefs { it[VOICE_MIC_SOURCE] = value }
+    }
+
+    suspend fun setVoiceMicGainDb(value: Int) = editPrefs {
+        it[VOICE_MIC_GAIN_DB] = value.coerceIn(VoiceBarSettings.MIC_GAIN_MIN_DB, VoiceBarSettings.MIC_GAIN_MAX_DB)
+    }
 
     suspend fun setVoiceMic(value: String) {
         if (value !in VoiceBarSettings.MICS) return
@@ -20474,6 +20710,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSelectionModeMultiTap(value: Boolean) =
         editPrefs { it[SELECTION_MODE_MULTI_TAP] = value }
+
+    suspend fun setCopyCutWholeField(value: Boolean) =
+        editPrefs { CopyCutWholePrefs.set(it, value) }
 
     suspend fun setDoubleSpaceWindowMs(value: Int) =
         editPrefs { it[DOUBLE_SPACE_WINDOW_MS] = value.coerceIn(50, 800) }
@@ -25117,6 +25356,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setEmojiSuggestedTab(value: Boolean) =
         editPrefs { it[EMOJI_SUGGESTED_TAB] = value }
 
+    /** See [EmojiSettings.favouritesTab]. */
+    suspend fun setEmojiFavouritesTab(value: Boolean) =
+        editPrefs { it[EMOJI_FAVOURITES_TAB] = value }
+
     /** See [EmojiSettings.panelExtraHeightDp]. */
     suspend fun setMediaPanelExtraHeightDp(value: Int) =
         editPrefs { it[EMOJI_PANEL_EXTRA_HEIGHT_DP] = value.coerceIn(MediaPanelExtraHeightRange) }
@@ -25691,6 +25934,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setContinueLists(value: Boolean) =
         editPrefs { it[CONTINUE_LISTS] = value }
 
+    /** Puts [pkg] on [AutoTextSettings.continueListsSkipApps] or takes it off (#1738). */
+    suspend fun setContinueListsSkipped(pkg: String, skipped: Boolean) =
+        editPrefs { ContinueListsPrefs.setSkipped(it, pkg, skipped) }
+
     suspend fun setSmartPunctuation(value: Boolean) =
         editPrefs { it[SMART_PUNCTUATION] = value }
 
@@ -26172,6 +26419,12 @@ class SettingsRepository(private val context: Context) {
         editPrefs { it[VOICE_MODEL_KEEP_MINUTES] = value }
     }
 
+    /** [VoiceBarSettings.endAfterSilenceSeconds]; a value not on offer is not stored. */
+    suspend fun setVoiceEndAfterSilence(seconds: Int) {
+        if (seconds !in VoiceBarSettings.END_SILENCE_CHOICES) return
+        editPrefs { it[VOICE_END_AFTER_SILENCE_S] = seconds }
+    }
+
     /** 0 turns the pause off; anything else is held to [VoiceSilenceStopRange]. */
     suspend fun setVoiceSilenceStopMs(value: Int) = editPrefs {
         it[VOICE_SILENCE_STOP_MS] =
@@ -26214,6 +26467,12 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAiStripSuggestAfterWords(value: Boolean) =
         editPrefs { it[AI_STRIP_SUGGEST_AFTER_WORDS] = value }
+
+    suspend fun setAiStripSuggestDisplay(value: AiSuggestDisplay) =
+        editPrefs { it[AI_STRIP_SUGGEST_DISPLAY] = value.name }
+
+    suspend fun setAiStripSuggestChat(value: Boolean) =
+        editPrefs { it[AI_STRIP_SUGGEST_CHAT] = value }
 
     suspend fun setAiStripSuggestIdle(value: Long) =
         editPrefs { it[AI_STRIP_SUGGEST_IDLE] = value.coerceIn(AiStripIdleRange) }
@@ -27248,6 +27507,10 @@ class SettingsRepository(private val context: Context) {
     /** See [LayoutBehaviorSettings.modifierDrag]. */
     suspend fun setModifierDrag(value: Boolean) =
         editPrefs { it[MODIFIER_DRAG] = value }
+
+    /** See [LayoutBehaviorSettings.layerDrag]. */
+    suspend fun setLayerDrag(value: Boolean) =
+        editPrefs { it[LAYER_DRAG] = value }
 
     suspend fun setExtendEdgeKeys(value: Boolean) =
         editPrefs { it[EXTEND_EDGE_KEYS] = value }
@@ -29042,6 +29305,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDeleteLettersFirstMs(value: Int) =
         editPrefs { KeyRepeatPrefs.setLettersFirst(it, value) }
 
+    suspend fun setDeleteSpeedUp(value: Int) =
+        editPrefs { KeyRepeatPrefs.setDeleteSpeedUp(it, value) }
+
     suspend fun setSpaceRepeatIntervalMs(value: Int) =
         editPrefs { it[KEY_REPEAT_SPACE] = value.coerceIn(20, 200) }
 
@@ -29267,6 +29533,27 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setEmojiBarMode(value: EmojiBarMode) =
         editPrefs { it[EMOJI_BAR_MODE] = value.name }
+
+    /**
+     * The Emoji row custom button switch (#1772). On makes the row its own
+     * row; off puts back what it was before the switch turned it on, so a row
+     * that was behind the toolbar button goes back there, and anything else
+     * goes to Off.
+     */
+    suspend fun setEmojiRowSwitch(on: Boolean) = editPrefs { prefs ->
+        fun mode(name: String?): EmojiBarMode? = name?.let { runCatching { EmojiBarMode.valueOf(it) }.getOrNull() }
+        val current = mode(prefs[EMOJI_BAR_MODE]) ?: SettingsDefaults.emojiBarMode
+        if (on) {
+            if (current != EmojiBarMode.ALWAYS) {
+                prefs[EMOJI_BAR_MODE_BEFORE_SWITCH] = current.name
+                prefs[EMOJI_BAR_MODE] = EmojiBarMode.ALWAYS.name
+            }
+        } else if (current == EmojiBarMode.ALWAYS) {
+            val before = mode(prefs[EMOJI_BAR_MODE_BEFORE_SWITCH])?.takeIf { it != EmojiBarMode.ALWAYS }
+            prefs[EMOJI_BAR_MODE] = (before ?: EmojiBarMode.OFF).name
+            prefs.remove(EMOJI_BAR_MODE_BEFORE_SWITCH)
+        }
+    }
 
     suspend fun setEmojiBarContent(value: EmojiBarContent) =
         editPrefs { it[EMOJI_BAR_CONTENT] = value.name }
@@ -30617,6 +30904,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAiDiffOpensFirst(value: Boolean) =
         editPrefs { it[AI_DIFF_OPENS_FIRST] = value }
+
+    suspend fun setAiStripMarkdown(value: Boolean) =
+        editPrefs { it[AI_STRIP_MARKDOWN] = value }
 
     suspend fun setAiSelectionMenu(value: Boolean) =
         editPrefs { it[AI_SELECTION_MENU] = value }

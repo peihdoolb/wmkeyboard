@@ -13,6 +13,7 @@ import com.wasimaster.wmkeyboard.core.gesture.GlideToken
 import com.wasimaster.wmkeyboard.core.gesture.GlideCoverage
 import com.wasimaster.wmkeyboard.core.gesture.GlideKeyMap
 import com.wasimaster.wmkeyboard.core.gesture.GlideOverhang
+import com.wasimaster.wmkeyboard.core.gesture.GlideEndLoop
 import com.wasimaster.wmkeyboard.core.gesture.GlideWorkspace
 import com.wasimaster.wmkeyboard.core.gesture.GlideDecoder
 import com.wasimaster.wmkeyboard.core.gesture.RomanizedIndex
@@ -2417,8 +2418,16 @@ class SuggestionEngine(
         tuning: GlideBeam.Tuning? = null,
     ): List<GlideBeam.Candidate> {
         // A stroke that overshot into the number row reads as the top row it
-        // was reaching for (#970), whichever engine decodes it.
-        val stroke = GlideOverhang.fold(path, keys, keyWidth)
+        // was reaching for (#970), whichever engine decodes it. And one that
+        // ends on a circle the lift cut short reads as a circle on its last
+        // letter (#1727); not one that ends in a walk to the spacebar.
+        val folded = GlideOverhang.fold(path, keys, keyWidth)
+        val loops = tuning ?: languageTuning
+        val stroke = if (openTail == 0) {
+            GlideEndLoop.settle(folded, keyWidth, loops.loopExtent, loops.loopMinArc)
+        } else {
+            folded
+        }
         val romanization = glideRomanization
         val sources = if (romanization.isEmpty) {
             (walkSources() + glideTriggerSources() + glideContractionSources() + glideApostropheSources())
@@ -2512,8 +2521,13 @@ class SuggestionEngine(
         return words.any { hiddenFromGlide(it.word) }
     }
 
-    /** [suppressed], or a spelling that is only drawn for a contraction that is ([standsForHidden]). */
-    private fun hiddenFromGlide(word: String): Boolean = suppressed(word) || standsForHidden(word)
+    /**
+     * [suppressed], or a spelling that is only drawn for a contraction that
+     * is ([standsForHidden]), or a learned word moved by hand to a language
+     * not in use ([filedElsewhere]).
+     */
+    private fun hiddenFromGlide(word: String): Boolean =
+        suppressed(word) || standsForHidden(word) || filedElsewhere(word)
 
     /**
      * Whether [word] is only read so that it can be written as a contraction
@@ -2750,6 +2764,13 @@ class SuggestionEngine(
      * its listed score plus a nudge that settles a near tie its way; a word
      * only the user has (a name, a snippet trigger) keeps its weight, or it
      * could not be glided at all. Look-ahead guesses are held the same way.
+     *
+     * The hold is never under what the user's own count earns
+     * ([learnedGlideStanding]): a word a big list holds in its tail,
+     * "lmao" 23 times in the 1.6M-word English list, read 0.02 nats there,
+     * so 51 uses of it were held to about one nat against "lamp"'s 7.6
+     * and the stroke could never type it (Telegram, 0.6.8). Written often
+     * enough, a word now stands like one of the lists' common words.
      */
     private fun capLearnedLift(
         decoded: List<GlideBeam.Candidate>,
@@ -2758,10 +2779,12 @@ class SuggestionEngine(
     ): List<GlideBeam.Candidate> {
         if (decoded.none { it.tier == FuzzyBeamSearch.Tier.USER }) return decoded
         var moved = false
+        val common by lazy(LazyThreadSafetyMode.NONE) { commonGlideTerm(sources, freqWeight) }
         val held = decoded.map { c ->
             if (c.tier != FuzzyBeamSearch.Tier.USER || c.score.isInfinite()) return@map c
             var learned = Double.NEGATIVE_INFINITY
             var listed = Double.NEGATIVE_INFINITY
+            var uses = 0
             for (src in sources) {
                 val frequency = wordFrequencyIn(src.walker, c.word)
                 if (frequency <= 0) continue
@@ -2769,11 +2792,13 @@ class SuggestionEngine(
                 val term = src.rankWeight + freqWeight * src.scale.ln1p(frequency)
                 if (src.tier == FuzzyBeamSearch.Tier.USER) {
                     learned = maxOf(learned, term)
+                    uses = maxOf(uses, frequency)
                 } else {
                     listed = maxOf(listed, term)
                 }
             }
-            val excess = learned - (listed + GLIDE_LEARNED_LIFT)
+            val ceiling = listed + GLIDE_LEARNED_LIFT
+            val excess = if (learned > ceiling) learned - maxOf(ceiling, learnedGlideStanding(uses, common)) else 0.0
             if (listed.isInfinite() || learned.isInfinite() || excess <= 0.0) {
                 c
             } else {
@@ -2782,6 +2807,38 @@ class SuggestionEngine(
             }
         }
         return if (moved) held.sortedByDescending { it.score } else decoded
+    }
+
+    /**
+     * The decoder's frequency term for a common word of the lists in
+     * [sources]: the best of each ranked list's word at
+     * [RankScale.ANCHOR_RANK], at the weight and scale the walk reads it.
+     * Negative infinity when no list ranks that deep (a short or imported
+     * list), and then a learned word is held as it always was.
+     */
+    private fun commonGlideTerm(sources: List<FuzzyBeamSearch.WalkSource>, freqWeight: Double): Double {
+        var best = Double.NEGATIVE_INFINITY
+        for (src in sources) {
+            if (src.tier != FuzzyBeamSearch.Tier.DICTIONARY) continue
+            val anchor = src.walker.countAtRank(RankScale.ANCHOR_RANK)
+            if (anchor > 0) best = maxOf(best, src.rankWeight + freqWeight * src.scale.ln1p(anchor))
+        }
+        return best
+    }
+
+    /**
+     * The least a learned word written [uses] times scores on a stroke
+     * ([capLearnedLift]): a share of [common], the term for a common word of
+     * the lists, that grows with the logarithm of the count and is whole at
+     * [GLIDE_COMMON_USES]. Nothing for a word written once, which may be the
+     * slip of a single stroke; each doubling after that moves the word the
+     * same distance up. A word the lists already rank higher keeps its own
+     * hold, so a common word written often gains nothing here (#1584).
+     */
+    private fun learnedGlideStanding(uses: Int, common: Double): Double {
+        if (uses < 2 || common.isInfinite() || common <= 0.0) return Double.NEGATIVE_INFINITY
+        val share = minOf(1.0, ln(uses.toDouble()) / ln(GLIDE_COMMON_USES.toDouble()))
+        return common * share
     }
 
     /** [word]'s stored frequency in [walker], 0 when it is not a word there. */
@@ -3318,6 +3375,11 @@ class SuggestionEngine(
      * — and only to tagged words: untagged (legacy, settings-app) words
      * belong to every language. The damp is a ranking handicap, not a ban;
      * a strong habit still surfaces when nothing else fits.
+     *
+     * A learned word the user filed under its language by hand is left out
+     * instead ([filedElsewhere]): moving "richtig" to German in the personal
+     * dictionary says it is not an English word, so the English strip stops
+     * offering it, not just offers it less.
      */
     private fun dampMismatchedLanguages(
         ranked: List<FuzzyBeamSearch.ScoredCandidate>,
@@ -3334,13 +3396,14 @@ class SuggestionEngine(
         }
         if (!anyNeedDamp) return ranked
         var changed = false
-        val damped = ranked.map { c ->
+        val damped = ranked.mapNotNull { c ->
             val pureUser = c.dictScore == Double.NEGATIVE_INFINITY &&
                 c.userScore != Double.NEGATIVE_INFINITY
-            if (!pureUser) return@map c
-            val tag = userLexicon.languageOf(c.word) ?: return@map c
-            if (tag == active) return@map c
+            if (!pureUser) return@mapNotNull c
+            val tag = userLexicon.languageOf(c.word) ?: return@mapNotNull c
+            if (tag == active) return@mapNotNull c
             changed = true
+            if (filedElsewhere(c.word)) return@mapNotNull null
             FuzzyBeamSearch.ScoredCandidate(
                 c.word, c.score - LANG_MISMATCH_DAMP, c.editCost, c.edits,
                 c.completedChars, c.tier, c.dictScore, c.userScore - LANG_MISMATCH_DAMP,
@@ -3909,6 +3972,13 @@ class SuggestionEngine(
         private const val GLIDE_LEARNED_LIFT = 1.0
 
         /**
+         * Uses after which a learned word glides like a common word of the
+         * lists, one at [RankScale.ANCHOR_RANK] ([learnedGlideStanding]),
+         * however deep in a list's tail it sits.
+         */
+        private const val GLIDE_COMMON_USES = 20
+
+        /**
          * Imported word lists usually carry no frequency column, so every
          * word lands at 1 and would rank below the bundled list's rarest
          * tail. This lifts them to roughly mid-dictionary — present and
@@ -3986,16 +4056,20 @@ class SuggestionEngine(
         private const val CONTACT_WEIGHT = 3000
 
         /**
-         * A matched contact email is an exact prefix of one of the user's own
-         * addresses, so it wins strongly over ordinary completions.
+         * A matched contact email is an exact prefix of one of the user's
+         * contacts' addresses. Its score only orders it among the other
+         * addresses: [emailsAfterWords] places it behind the words.
          */
         private const val CONTACT_EMAIL_WEIGHT = 4000
 
         /**
-         * Don't offer email completions for a single-letter prefix — that
-         * would list every address the moment a letter is typed.
+         * Don't offer email completions for a prefix shorter than this — two
+         * letters started half the address book and most names.
          */
-        private const val CONTACT_EMAIL_MIN_PREFIX = 2
+        private const val CONTACT_EMAIL_MIN_PREFIX = 3
+
+        /** The first strip place a contact email may take in ordinary text: after the two best words. */
+        private const val CONTACT_EMAIL_FIRST_PLACE = 2
 
         /**
          * App-label words rank below contacts: you type a friend's name far
@@ -4693,6 +4767,50 @@ class SuggestionEngine(
         ): Boolean = decoded.size >= 2 && decoded[0].score - decoded[1].score < margin
 
         /**
+         * Whether the leader has a twin among the first [reach] readings that
+         * differs from it only by a doubled letter, "to" and "too", "god" and
+         * "good", scoring within [DOUBLING_TWIN_MARGIN] of it (#1726). A glide
+         * draws both as the same line, so however far apart the lists and the
+         * sentence put them, nothing the finger did chose between them: that
+         * is a close call whatever the score gap says, and the one a pause is
+         * most often asking about. A loop on the key is how a stroke says the
+         * letter is double; without one the commoner word leads by a margin no
+         * sensitivity tier reached.
+         */
+        fun glideHasDoublingTwin(decoded: List<GlideBeam.Candidate>, reach: Int): Boolean {
+            val leader = decoded.firstOrNull()?.takeIf { it.ahead == 0 } ?: return false
+            val single = undoubled(leader.word)
+            for (i in 1 until minOf(decoded.size, reach)) {
+                val other = decoded[i]
+                if (other.ahead != 0 || leader.score - other.score >= DOUBLING_TWIN_MARGIN) continue
+                if (!other.word.equals(leader.word, ignoreCase = true) && undoubled(other.word) == single) return true
+            }
+            return false
+        }
+
+        /** [word] lowercased, every run of one letter cut to a single letter. */
+        private fun undoubled(word: String): String {
+            val out = StringBuilder(word.length)
+            var previous = -1
+            var i = 0
+            while (i < word.length) {
+                val cp = Character.toLowerCase(word.codePointAt(i))
+                if (cp != previous) out.appendCodePoint(cp)
+                previous = cp
+                i += Character.charCount(cp)
+            }
+            return out.toString()
+        }
+
+        /**
+         * How far behind the leader a doubling twin may score and still make
+         * the stroke a close call ([glideHasDoublingTwin]): about a factor of
+         * 150, which "too" behind "to" and "off" behind "of" stay within, and
+         * a spelling the lists barely hold does not.
+         */
+        const val DOUBLING_TWIN_MARGIN = 5.0
+
+        /**
          * How deep the fuzzy walk ranks for the suggest path. The post-walk
          * context boosts can only promote candidates the walk emitted, and
          * ContextMissRateTest measured that single-error targets land in the
@@ -4933,8 +5051,8 @@ class SuggestionEngine(
                 merged.merge(s.word, flatScore(s.frequency, CONTACT_WEIGHT), ::maxOf)
             }
             // Whole contact emails complete from their local part; short prefixes
-            // are ignored so a single letter doesn't dump the address book.
-            if (lower.length >= CONTACT_EMAIL_MIN_PREFIX) {
+            // are ignored so a couple of letters don't dump the address book.
+            if (lower.length >= CONTACT_EMAIL_MIN_PREFIX || '@' in lower) {
                 for (email in contactEmails.complete(lower, limit)) {
                     merged.merge(email, flatScore(1, CONTACT_EMAIL_WEIGHT), ::maxOf)
                 }
@@ -5117,7 +5235,7 @@ class SuggestionEngine(
         ).let { list ->
             // Again after the model's pass, which may have moved them.
             if (formsLead) list.partition(isForm).let { it.first + it.second } else list
-        }
+        }.let { emailsAfterWords(it, lower) }
         if (caseExact) {
             // Expanded before the slice: one key can be two words here, and a
             // key whose spellings all disagree with what was typed is none.
@@ -5543,6 +5661,23 @@ class SuggestionEngine(
             val shift = rankOffset(entry.key)
             if (shift != 0.0) entry.setValue(entry.value + shift)
         }
+    }
+
+    /**
+     * [order] with every contact email behind the best words (Telegram: a
+     * contact's address came first wherever a name was typed). A name or a
+     * word is far likelier than the address that starts with it, and the
+     * first place is what the space bar and autocorrect write, so an address
+     * never takes it while a word is there; it sits from the third place on,
+     * still in reach. Typing the `@` says it is an address, and then it keeps
+     * its own place.
+     */
+    private fun emailsAfterWords(order: List<String>, typed: String): List<String> {
+        if ('@' in typed) return order
+        val (emails, words) = order.partition { '@' in it && contactEmails.contains(it.lowercase()) }
+        if (emails.isEmpty() || words.isEmpty()) return order
+        val head = minOf(CONTACT_EMAIL_FIRST_PLACE, words.size)
+        return words.take(head) + emails + words.drop(head)
     }
 
     /** Log-space score for the flat (non-trie) sources, comparable with the
@@ -7350,6 +7485,23 @@ class SuggestionEngine(
         return !inDictionaries(word.lowercase())
     }
 
+    /**
+     * [word] is [learnedElsewhere], a word the keyboard learned from typing,
+     * under a language the user then chose for it by hand
+     * ([UserLexicon.setLanguage], the personal dictionary's Move to
+     * language). That is the user saying whose word it is, so the other
+     * languages do not offer it at all: where a word merely typed under
+     * another language is damped, this one is left out of the strip, the
+     * glide and the next-word guesses until its own language is in use.
+     *
+     * Not a word the user added: the keyboard's own Add files that under
+     * the language on screen without asking, and a name added on the
+     * English keyboard is still wanted on the German one. Those keep the
+     * damp.
+     */
+    private fun filedElsewhere(word: String): Boolean =
+        learnedElsewhere(word) && userLexicon.isLanguagePinned(word) && !userLexicon.isAddedByHand(word)
+
     private fun nextWords(
         previousWord: String?,
         previousWord2: String?,
@@ -7374,7 +7526,8 @@ class SuggestionEngine(
             // next, so the one on screen does: a sentence opener learned
             // while typing a language not in use now waits for that
             // language (#1337: "don't" and "Home" on an empty German field).
-            .filterNot { atStart && learnedElsewhere(it) }
+            // Anywhere else, only a word filed under its language by hand.
+            .filterNot { if (atStart) learnedElsewhere(it) else filedElsewhere(it) }
             .take(limit)
             .toList()
         // Formal fields: chat-speak yields its slot when anything else is

@@ -2,6 +2,8 @@ package com.wasimaster.wmkeyboard.app
 
 import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Check
 import com.wasimaster.wmkeyboard.core.addons.AddonType
 import com.wasimaster.wmkeyboard.core.settings.AlternateGroup
+import com.wasimaster.wmkeyboard.core.settings.DeleteSpeedUpRange
 import com.wasimaster.wmkeyboard.core.settings.KeyPreviewRadiusRange
 import com.wasimaster.wmkeyboard.core.settings.KeyPreviewWidthScaleRange
 import com.wasimaster.wmkeyboard.core.settings.PopTextCopiesRange
@@ -95,6 +98,7 @@ import com.wasimaster.wmkeyboard.core.feedback.InstalledSoundPack
 import com.wasimaster.wmkeyboard.core.feedback.SoundPackStore
 import com.wasimaster.wmkeyboard.core.feedback.SoundStore
 import kotlinx.coroutines.launch
+import java.io.InputStream
 
 // ---- key press ----
 
@@ -123,6 +127,8 @@ internal fun KeySoundGroup(
     // on whatever the keyboard last used.
     val soundStream = settings.watch { it.sound.stream }
     LaunchedEffect(soundStream) { KeySoundPlayer.useStream(soundStream) }
+    val pitchVariation = settings.watch { it.sound.pitchVariation }
+    LaunchedEffect(pitchVariation) { KeySoundPlayer.usePitchVariation(pitchVariation) }
     SettingsGroup(stringResource(R.string.hardware_sound_group_title)) {
         item {
             ToggleSetting(
@@ -311,7 +317,8 @@ internal fun KeySoundGroup(
                 R.string.hardware_sound_volume_title,
                 subtitle = stringResource(R.string.hardware_sound_volume_subtitle),
                 value = settings.watch { it.sound.volume },
-                range = 0.05f..1f,
+                // Up to twice the sound as recorded, for files made too quiet (#1774).
+                range = 0.05f..KeySoundPlayer.MAX_VOLUME,
                 display = { percentFormat.format((it * 100).roundToInt()) },
                 default = SettingsDefaults.sound.volume,
                 // Debounced inside the player, so dragging previews smoothly.
@@ -323,6 +330,29 @@ internal fun KeySoundGroup(
                 info = stringResource(R.string.hardware_sound_volume_info),
             ) {
                 scope.launch { repository.setKeySoundVolume(it) }
+            }
+        }
+        item(visible = soundOn) {
+            val offLabel = stringResource(CommonR.string.common_off)
+            val spreadFormat = stringResource(R.string.hardware_sound_pitch_value)
+            SliderSetting(
+                R.string.hardware_sound_pitch_title,
+                subtitle = stringResource(R.string.hardware_sound_pitch_subtitle),
+                value = settings.watch { it.sound.pitchVariation },
+                range = 0f..KeySoundPlayer.MAX_PITCH_VARIATION,
+                display = {
+                    val percent = (it * 100).roundToInt()
+                    if (percent == 0) offLabel else spreadFormat.format(percent)
+                },
+                default = SettingsDefaults.sound.pitchVariation,
+                preview = {
+                    KeySoundPlayer.usePitchVariation(it)
+                    val sound = settings.value.sound
+                    KeySoundPlayer.preview(context, sound.style, sound.volume, sound.previewId())
+                },
+                info = stringResource(R.string.hardware_sound_pitch_info),
+            ) {
+                scope.launch { repository.setKeySoundPitchVariation(it) }
             }
         }
     }
@@ -416,11 +446,18 @@ private fun InstalledSoundSection(
         }
         for (sound in sounds) key(sound.id) {
             val selected = selectedId == sound.id
+            // The file goes first and the style last (#1773). This section is
+            // only composed under Custom, so moving the style off Custom ends
+            // the scope these run in: with the style changed first, the
+            // delete after it was cancelled and the selected sound never went.
+            // Back to the default style, since the sound it played is gone.
             val deleteSound = {
                 scope.launch {
-                    if (selected) repository.setKeySoundStyle(KeySoundStyle.CLICK)
                     withContext(Dispatchers.IO) { store.delete(sound.id) }
+                    // The pool keeps its decoded copy independently of the
+                    // file, so it has to be told too.
                     KeySoundPlayer.forgetCustom(sound.id)
+                    if (selected) repository.setKeySoundStyle(SettingsDefaults.sound.style)
                 }
                 Unit
             }
@@ -445,15 +482,7 @@ private fun InstalledSoundSection(
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            IconButton(onClick = {
-                                scope.launch {
-                                    if (selected) repository.setKeySoundStyle(KeySoundStyle.CLICK)
-                                    withContext(Dispatchers.IO) { store.delete(sound.id) }
-                                    // The pool keeps its decoded copy independently
-                                    // of the file, so it has to be told too.
-                                    KeySoundPlayer.forgetCustom(sound.id)
-                                }
-                            }) {
+                            IconButton(onClick = deleteSound) {
                                 Icon(
                                     Icons.Outlined.Delete,
                                     contentDescription = stringResource(
@@ -541,6 +570,18 @@ private fun InstalledSoundPackSection(
     val packs = remember(revision) { store.packs() }
     var message by remember { mutableStateOf<String?>(null) }
 
+    val onImported: suspend (SoundPackImportResult) -> Unit = { result ->
+        if (result is SoundPackImportResult.Imported) {
+            repository.setKeySoundPackId(result.pack.id)
+            // Nothing is said on success here: the pack that was just
+            // selected plays itself, which says it better.
+            KeySoundPlayer.previewStroke(
+                context, KeySoundStyle.PACK, settings.value.sound.volume, result.pack.id,
+            )
+        } else {
+            message = describeSoundPackImport(context, result)
+        }
+    }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -553,16 +594,21 @@ private fun InstalledSoundPackSection(
                     }
                 }.getOrElse { SoundPackImportResult.Failed }
             }
-            if (result is SoundPackImportResult.Imported) {
-                repository.setKeySoundPackId(result.pack.id)
-                // Nothing is said on success here: the pack that was just
-                // selected plays itself, which says it better.
-                KeySoundPlayer.previewStroke(
-                    context, KeySoundStyle.PACK, settings.value.sound.volume, result.pack.id,
-                )
-            } else {
-                message = describeSoundPackImport(context, result)
+            onImported(result)
+        }
+    }
+    // A folder of sound files (#1774), such as Android's own KeypressStandard,
+    // KeypressDelete, KeypressReturn and KeypressSpacebar, read as one pack.
+    val folderLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { tree ->
+        if (tree == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { importSoundPackFolder(context, tree, store) }
+                    .getOrElse { SoundPackImportResult.Failed }
             }
+            onImported(result)
         }
     }
 
@@ -585,11 +631,15 @@ private fun InstalledSoundPackSection(
         }
         for (pack in packs) key(pack.id) {
             val selected = selectedId == pack.id
+            // Files first and the style last, as for a single sound (#1773):
+            // this section goes with the Pack style, and the scope with it.
             val deletePack = {
                 scope.launch {
-                    if (selected) repository.setKeySoundStyle(KeySoundStyle.CLICK)
                     withContext(Dispatchers.IO) { store.delete(pack.id) }
+                    // The pool keeps its decoded samples independently of
+                    // the files.
                     KeySoundPlayer.forgetPack(pack.id)
+                    if (selected) repository.setKeySoundStyle(SettingsDefaults.sound.style)
                 }
                 Unit
             }
@@ -658,15 +708,7 @@ private fun InstalledSoundPackSection(
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            IconButton(onClick = {
-                                scope.launch {
-                                    if (selected) repository.setKeySoundStyle(KeySoundStyle.CLICK)
-                                    withContext(Dispatchers.IO) { store.delete(pack.id) }
-                                    // The pool keeps its decoded samples
-                                    // independently of the files.
-                                    KeySoundPlayer.forgetPack(pack.id)
-                                }
-                            }) {
+                            IconButton(onClick = deletePack) {
                                 Icon(
                                     Icons.Outlined.Delete,
                                     contentDescription = stringResource(
@@ -693,9 +735,52 @@ private fun InstalledSoundPackSection(
         if (!OfflineBuild.isThisBuild) AddonStoreRow(AddonType.SoundPack, onNavigate)
         OutlinedButton(
             onClick = { importLauncher.launch(SoundPackFile.IMPORT_MIME_TYPES) },
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
         ) { Text(stringResource(R.string.hardware_sound_pack_import_action)) }
+        OutlinedButton(
+            onClick = { folderLauncher.launch(null) },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        ) { Text(stringResource(R.string.hardware_sound_pack_import_folder_action)) }
     }
+}
+
+/**
+ * The files directly inside a picked folder, imported as one sound pack
+ * (#1774). Read lazily, one at a time, by [SoundPackFile.importFolder], so a
+ * folder with a film in it costs the cap and not the film.
+ */
+private fun importSoundPackFolder(context: Context, tree: Uri, store: SoundPackStore): SoundPackImportResult {
+    val resolver = context.contentResolver
+    val treeId = DocumentsContract.getTreeDocumentId(tree)
+    val folderName = resolver.query(
+        DocumentsContract.buildDocumentUriUsingTree(tree, treeId),
+        arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+        null,
+        null,
+        null,
+    )?.use { rows -> if (rows.moveToFirst() && !rows.isNull(0)) rows.getString(0) else null }
+        ?: tree.lastPathSegment.orEmpty().substringAfterLast('/').substringAfterLast(':')
+    val files = ArrayList<Pair<String, () -> InputStream?>>()
+    val projection = arrayOf(
+        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+        DocumentsContract.Document.COLUMN_MIME_TYPE,
+    )
+    resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(tree, treeId), projection, null, null, null)
+        ?.use { rows ->
+            val id = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val name = rows.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mime = rows.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            if (id < 0 || name < 0) return@use
+            while (rows.moveToNext()) {
+                val type = if (mime >= 0 && !rows.isNull(mime)) rows.getString(mime) else ""
+                if (type == DocumentsContract.Document.MIME_TYPE_DIR || rows.isNull(name)) continue
+                val uri = DocumentsContract.buildDocumentUriUsingTree(tree, rows.getString(id))
+                val open: () -> InputStream? = { resolver.openInputStream(uri) }
+                files.add(rows.getString(name) to open)
+            }
+        }
+    return SoundPackFile.importFolder(files, store, fallbackName = folderName)
 }
 
 /**
@@ -1080,6 +1165,15 @@ internal fun KeyPressDeleteSettings(
         }
         item(level = SettingLevel.ADVANCED) {
             ToggleSetting(
+                R.string.typing_layer_drag_title,
+                stringResource(R.string.typing_layer_drag_subtitle),
+                settings.watch { it.layoutBehavior.layerDrag },
+                info = stringResource(R.string.typing_layer_drag_info),
+                default = SettingsDefaults.layoutBehavior.layerDrag,
+            ) { scope.launch { repository.setLayerDrag(it) } }
+        }
+        item(level = SettingLevel.ADVANCED) {
+            ToggleSetting(
                 R.string.typing_web_backspace_key_title,
                 stringResource(R.string.typing_web_backspace_key_subtitle),
                 settings.watch { it.textEditing.webBackspaceKeyEvents },
@@ -1371,6 +1465,21 @@ internal fun KeyPressTimingSettings(
                 info = stringResource(R.string.keypress_word_delete_repeat_info),
                 default = SettingsDefaults.keyRepeat.wordDeleteMs.toFloat(),
             ) { scope.launch { repository.setWordDeleteRepeatIntervalMs(it.toInt()) } }
+        }
+        // Letters and words both speed up, so the row shows whatever the hold takes (#1756).
+        item(level = SettingLevel.ADVANCED) {
+            val times = stringResource(R.string.keypress_delete_speed_up_value)
+            val off = stringResource(R.string.keypress_delete_speed_up_off)
+            SliderSetting(
+                R.string.keypress_delete_speed_up_title,
+                subtitle = stringResource(R.string.keypress_delete_speed_up_subtitle),
+                value = settings.watch { it.keyRepeat.deleteSpeedUp }.toFloat(),
+                range = DeleteSpeedUpRange.first.toFloat()..DeleteSpeedUpRange.last.toFloat(),
+                steps = DeleteSpeedUpRange.last - DeleteSpeedUpRange.first - 1,
+                display = { if (it.roundToInt() <= 1) off else times.format(it.roundToInt()) },
+                info = stringResource(R.string.keypress_delete_speed_up_info),
+                default = SettingsDefaults.keyRepeat.deleteSpeedUp.toFloat(),
+            ) { scope.launch { repository.setDeleteSpeedUp(it.roundToInt()) } }
         }
         item(level = SettingLevel.ADVANCED) {
             SliderSetting(

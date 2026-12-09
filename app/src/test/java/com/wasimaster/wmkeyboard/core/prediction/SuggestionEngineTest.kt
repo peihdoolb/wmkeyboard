@@ -115,6 +115,21 @@ class SuggestionEngineTest {
         assertEquals("wash", e.suggest("was", previousWord = null).first())
     }
 
+    @Test fun aWordFiledUnderAnotherLanguageByHandLeavesThisOne() {
+        // Learned while English was on, then moved to German in the personal
+        // dictionary (Telegram): English stops offering it at all, German
+        // offers it again.
+        val lexicon = UserLexicon(null)
+        lexicon.learnWord("richtig", count = 10, langId = "en")
+        val e = SuggestionEngine(Trie(), BengaliPhoneticIndex(emptyList()), lexicon)
+        e.primaryLanguageId = "en"
+        assertTrue("richtig" in e.suggest("rich", previousWord = null))
+        assertTrue(lexicon.setLanguage("richtig", "de"))
+        assertFalse("richtig" in e.suggest("rich", previousWord = null))
+        e.primaryLanguageId = "de"
+        assertTrue("richtig" in e.suggest("rich", previousWord = null))
+    }
+
     @Test fun registerPriorShiftsChatSpeak() {
         val dictionary = Trie().apply {
             insert("lol", 120)
@@ -419,8 +434,23 @@ class SuggestionEngineTest {
             contactEmails = ContactEmails.fromAddresses(listOf("john.doe@gmail.com"))
         }
         assertTrue("john.doe@gmail.com" in e.suggest("john", previousWord = null))
-        // A single letter must not list the whole address book.
+        // A letter or two must not list the whole address book.
         assertTrue("john.doe@gmail.com" !in e.suggest("j", previousWord = null))
+        assertTrue("john.doe@gmail.com" !in e.suggest("jo", previousWord = null))
+    }
+
+    /**
+     * Telegram: a contact's address came first wherever a word or a name was
+     * typed. It now sits behind the two best words, still on the strip.
+     */
+    @Test fun contactEmailsComeAfterTheWords() {
+        val e = engine().apply {
+            contactEmails = ContactEmails.fromAddresses(listOf("hello.team@mail.com", "help.desk@work.org"))
+        }
+        val offered = e.suggest("hel", previousWord = null)
+        assertFalse(offered.take(2).any { '@' in it })
+        assertTrue("hello.team@mail.com" in offered)
+        assertTrue("help.desk@work.org" in offered)
     }
 
     @Test fun capitalizationPreserved() {

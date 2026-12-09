@@ -532,6 +532,22 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
                 info = stringResource(R.string.voice_continuous_info),
             ) { scope.launch { repository.setVoiceContinuous(it) } }
         }
+        item(level = SettingLevel.STANDARD) {
+            ChoiceSetting(
+                R.string.voice_end_silence_title,
+                subtitle = stringResource(R.string.voice_end_silence_subtitle),
+                info = stringResource(R.string.voice_end_silence_info),
+                options = VoiceBarSettings.END_SILENCE_CHOICES.map { seconds ->
+                    seconds to if (seconds == VoiceBarSettings.END_SILENCE_NEVER) {
+                        stringResource(R.string.voice_end_silence_never)
+                    } else {
+                        pluralStringResource(R.plurals.voice_end_silence_seconds, seconds, seconds)
+                    }
+                },
+                selected = settings.watch { it.voiceBar.endAfterSilenceSeconds },
+                default = SettingsDefaults.voiceBar.endAfterSilenceSeconds,
+            ) { scope.launch { repository.setVoiceEndAfterSilence(it) } }
+        }
         item {
             ToggleSetting(
                 R.string.voice_keep_screen_on_title,
@@ -804,6 +820,40 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
         // can have it cleaned first.
         if (whisperListed || whistleListed || etListed.isNotEmpty()) item {
             VoiceDenoiseSetting(repository, settings, scope)
+        }
+        // How those engines open the microphone (#1722); the phone's
+        // recognizer opens its own and none of this reaches it.
+        val recordsItself = whisperListed || whistleListed || etListed.isNotEmpty()
+        item(level = SettingLevel.ADVANCED, visible = recordsItself) {
+            ChoiceSetting(
+                R.string.voice_mic_source_title,
+                subtitle = stringResource(R.string.voice_mic_source_subtitle),
+                info = stringResource(R.string.voice_mic_source_info),
+                options = listOf(
+                    com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MIC_SOURCE_RECOGNITION to stringResource(R.string.voice_mic_source_recognition),
+                    com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MIC_SOURCE_COMMUNICATION to stringResource(R.string.voice_mic_source_communication),
+                    com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MIC_SOURCE_UNPROCESSED to stringResource(R.string.voice_mic_source_unprocessed),
+                    com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MIC_SOURCE_MIC to stringResource(R.string.voice_mic_source_mic),
+                ),
+                selected = settings.watch { it.voiceBar.micSource },
+                default = SettingsDefaults.voiceBar.micSource,
+            ) { scope.launch { repository.setVoiceMicSource(it) } }
+        }
+        item(level = SettingLevel.ADVANCED, visible = recordsItself) {
+            val gainFormat = stringResource(R.string.voice_mic_gain_value)
+            SliderSetting(
+                R.string.voice_mic_gain_title,
+                subtitle = stringResource(R.string.voice_mic_gain_subtitle),
+                value = settings.watch { it.voiceBar.micGainDb }.toFloat(),
+                range = com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MIC_GAIN_MIN_DB.toFloat()..com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MIC_GAIN_MAX_DB.toFloat(),
+                display = { gainFormat.format(it.roundToInt()) },
+                info = stringResource(R.string.voice_mic_gain_info),
+                default = SettingsDefaults.voiceBar.micGainDb.toFloat(),
+                steps = com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MIC_GAIN_MAX_DB - com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MIC_GAIN_MIN_DB - 1,
+            ) { picked -> scope.launch { repository.setVoiceMicGainDb(picked.roundToInt()) } }
+        }
+        item(level = SettingLevel.ADVANCED, visible = recordsItself) {
+            VoiceMicTestRow(settings)
         }
     }
     // The group shows for the engines that read it (#305): Whistle takes it as

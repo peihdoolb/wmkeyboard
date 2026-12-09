@@ -47,6 +47,51 @@ class ClockLogicTest {
     }
 
     @Test
+    fun datedAlarmRingsOnItsDayOnly() {
+        // #1733: the 23rd at 5:00, set on the 5th, rings on the 23rd and nowhere before.
+        val now = at(utc, 2026, 12, 5, 9, 0)
+        val alarm = Alarm(id = 1, hour = 5, minute = 0, date = LocalDay(2026, 12, 23).epochDay)
+        assertEquals(at(utc, 2026, 12, 23, 5, 0), AlarmMath.nextFire(alarm, now, utc))
+        assertFalse(alarm.repeats)
+        assertTrue(AlarmMath.dueAt(listOf(alarm), at(utc, 2026, 12, 6, 5, 0), utc).isEmpty())
+        assertEquals(listOf(alarm), AlarmMath.dueAt(listOf(alarm), at(utc, 2026, 12, 23, 5, 0), utc))
+    }
+
+    @Test
+    fun datedAlarmPastItsDayNeverRings() {
+        val alarm = Alarm(id = 1, hour = 5, minute = 0, date = LocalDay(2026, 12, 23).epochDay)
+        assertNull(AlarmMath.nextFire(alarm, at(utc, 2026, 12, 23, 5, 1), utc))
+        assertTrue(AlarmMath.datePassed(alarm, at(utc, 2026, 12, 23, 5, 1), utc))
+    }
+
+    @Test
+    fun turningOnAPassedDatedAlarmDropsTheDate() {
+        val now = at(utc, 2026, 12, 24, 9, 0)
+        val alarm = Alarm(id = 1, hour = 5, minute = 0, enabled = false, date = LocalDay(2026, 12, 23).epochDay)
+        val data = ClockActions.setAlarmEnabled(ClockData(alarms = listOf(alarm)), 1, on = true, now = now, zone = utc)
+        assertNull(data.alarm(1)?.date)
+        assertEquals(at(utc, 2026, 12, 25, 5, 0), AlarmMath.nextFire(data.alarm(1)!!, now, utc))
+    }
+
+    @Test
+    fun alarmsSharingALabelSwitchTogether() {
+        // #1732: an hourly reminder made of several alarms, on and off as one.
+        val alarms = listOf(
+            Alarm(id = 1, hour = 9, minute = 0, label = "Water"),
+            Alarm(id = 2, hour = 10, minute = 0, label = "water ", enabled = false),
+            Alarm(id = 3, hour = 11, minute = 0, label = "Walk"),
+            Alarm(id = 4, hour = 12, minute = 0),
+        )
+        val groups = ClockActions.labelGroups(alarms)
+        assertEquals(listOf("Water"), groups.map { it.first })
+        assertEquals(listOf(1L, 2L), groups.single().second.map { it.id })
+        val off = ClockActions.setLabelEnabled(ClockData(alarms = alarms), "Water", on = false)
+        assertEquals(listOf(false, false, true, true), off.alarms.sortedBy { it.id }.map { it.enabled })
+        val on = ClockActions.setLabelEnabled(off, "WATER", on = true)
+        assertEquals(listOf(true, true, true, true), on.alarms.sortedBy { it.id }.map { it.enabled })
+    }
+
+    @Test
     fun disabledAlarmNeverRings() {
         assertNull(AlarmMath.nextFire(Alarm(id = 1, hour = 7, minute = 0, enabled = false), 0, utc))
     }

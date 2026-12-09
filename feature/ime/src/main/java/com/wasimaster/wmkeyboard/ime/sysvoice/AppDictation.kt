@@ -27,6 +27,7 @@ import com.wasimaster.wmkeyboard.core.voice.VoiceDenoise
 import com.wasimaster.wmkeyboard.core.voice.VoiceInputEngine
 import com.wasimaster.wmkeyboard.core.voice.VoiceMics
 import com.wasimaster.wmkeyboard.core.voice.VoicePunctuation
+import com.wasimaster.wmkeyboard.core.voice.MicCapture
 import com.wasimaster.wmkeyboard.core.voice.VoiceSymbols
 import com.wasimaster.wmkeyboard.core.voice.VoiceSwearing
 import com.wasimaster.wmkeyboard.core.voice.VoiceStream
@@ -59,7 +60,6 @@ import com.wasimaster.wmkeyboard.core.voice.whisper.WhisperModel
 import com.wasimaster.wmkeyboard.core.voice.whisper.WhisperScript
 import com.wasimaster.wmkeyboard.core.voice.whisper.WhisperStore
 import com.wasimaster.wmkeyboard.core.voice.whistle.WhistleEngine
-import com.wasimaster.wmkeyboard.core.voice.whistle.WhistleLanguages
 import com.wasimaster.wmkeyboard.core.voice.whistle.WhistleModelStore
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -276,7 +276,7 @@ class AppDictation(
                         )
                     )?.let { Local.Whisper(it) }
             }
-            "whistle" -> Local.Whistle.takeIf { whistleCovers() && WhistleModelStore.isDownloaded(filesDir) }
+            "whistle" -> Local.Whistle.takeIf { whistleCovers() && WhistleModelStore.isReady(filesDir) }
             else -> EtEngine.byId(choice.engine)
                 ?.takeIf(::etCovers)
                 ?.let { engine ->
@@ -298,7 +298,7 @@ class AppDictation(
      * engines, then Whisper, as the keyboard falls back offline.
      */
     private fun fallbackVoice(): Local? {
-        if (whistleCovers() && WhistleModelStore.isDownloaded(filesDir)) {
+        if (whistleCovers() && WhistleModelStore.isReady(filesDir)) {
             Local.Whistle.takeIf(::runtimeHere)?.let { return it }
         }
         for (engine in EtEngine.entries) {
@@ -330,7 +330,8 @@ class AppDictation(
         }
     }
 
-    private fun whistleCovers(): Boolean = WhistleEngine.shipped && languageIds.all(WhistleLanguages::supports)
+    private fun whistleCovers(): Boolean =
+        WhistleEngine.shipped && languageIds.all { WhistleModelStore.covers(filesDir, it) }
 
     private fun etCovers(engine: EtEngine): Boolean = engine.runtimeShipped && languageIds.all(engine::supports)
 
@@ -376,6 +377,8 @@ class AppDictation(
             preferredDevice = VoiceMics.deviceFor(app, settings.voiceBar.mic),
             maxSeconds = maxSeconds,
             denoise = denoise,
+            // The source and gain the keyboard's own dictation records with (#1722).
+            capture = settings.voiceBar.let { MicCapture.of(it.micSource, it.micGainDb) },
         )
         if (!rec.start()) {
             fail(Error.MIC)
@@ -425,7 +428,7 @@ class AppDictation(
                 }
             }
             Local.Whistle -> scope.launch(Dispatchers.Default) {
-                runCatching { WhistleEngine.warm(WhistleModelStore.modelFile(filesDir)) }
+                runCatching { WhistleEngine.warm(WhistleModelStore.activeFile(filesDir)) }
             }
             is Local.Et -> if (!liveEngine(voice.model.engine)) {
                 scope.launch(EtNative.dispatcher) {
@@ -540,7 +543,7 @@ class AppDictation(
         is Local.Whisper -> withContext(Dispatchers.Default) { transcribeWithWhisper(voice.model, pcm) }
         Local.Whistle -> withContext(Dispatchers.Default) {
             WhistleEngine.transcribe(
-                WhistleModelStore.modelFile(filesDir),
+                WhistleModelStore.activeFile(filesDir),
                 pcm,
                 language = languageIds.singleOrNull(),
                 keywords = biasWords(VoiceBias.RECOGNIZER_LIMIT),

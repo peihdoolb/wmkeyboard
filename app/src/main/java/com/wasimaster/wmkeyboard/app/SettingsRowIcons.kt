@@ -1511,6 +1511,7 @@ internal object SettingsRowIcons {
         put(R.string.tools_split_panels_title) { Icons.Outlined.ViewAgenda }
         put(R.string.tools_gradient_icons_title) { Icons.Outlined.Gradient }
         put(R.string.tools_box_close_outside_title) { Icons.Outlined.PictureInPictureAlt }
+        put(R.string.tools_permission_bars_title) { Icons.Outlined.Restore }
 
         // ---- Tool pages: shared ----
         put(CommonR.string.common_enable) { Icons.Outlined.PowerSettingsNew }
@@ -1612,9 +1613,11 @@ internal object SettingsRowIcons {
         put(R.string.tooldetail_calendar_holidays_title) { Icons.Outlined.Celebration }
         put(R.string.tooldetail_calendar_holiday_country_title) { Icons.Outlined.Flag }
         put(R.string.tooldetail_calendar_other_holidays_title) { Icons.Outlined.CalendarMonth }
+        put(R.string.tooldetail_calendar_month_holidays_title) { Icons.Outlined.Celebration }
         put(R.string.tooldetail_calendar_otd_title) { Icons.Outlined.History }
         put(R.string.tooldetail_calendar_otd_language_title) { Icons.Outlined.Language }
         put(R.string.toolai_weekend_title) { Icons.Outlined.Weekend }
+        put(R.string.tooldetail_calendar_week_start_title) { Icons.Outlined.Today }
         // Gallery (#708).
         put(R.string.gallery_access_title) { Icons.Outlined.PhotoLibrary }
         put(R.string.gallery_tap_title) { Icons.Outlined.TouchApp }
@@ -2018,6 +2021,8 @@ internal object SettingsRowIcons {
         put(R.string.toolai_strip_suggest_composing_title) { Icons.Outlined.AutoAwesome }
         put(R.string.toolai_strip_suggest_after_word_title) { Icons.Outlined.AutoAwesome }
         put(R.string.toolai_strip_suggest_after_words_title) { Icons.Outlined.AutoAwesome }
+        put(R.string.toolai_strip_suggest_display_title) { Icons.Outlined.AutoAwesome }
+        put(R.string.toolai_strip_suggest_chat_title) { Icons.Outlined.Forum }
         put(R.string.toolai_strip_suggest_idle_title) { Icons.Outlined.Timer }
         put(R.string.toolai_strip_suggest_timeout_title) { Icons.Outlined.Timer }
         put(R.string.toolai_strip_suggest_composing_delay_title) { Icons.Outlined.Timer }
@@ -2882,11 +2887,13 @@ internal object SettingsRowIcons {
         put(R.string.custombuttons_add_screen_title) { Icons.Outlined.Window }
         put(R.string.layout_editor_plugin_row_title) { Icons.Outlined.Extension }
         put(R.string.typing_modifier_drag_title) { Icons.Outlined.OpenWith }
+        put(R.string.typing_layer_drag_title) { Icons.Outlined.OpenWith }
         put(R.string.languages_legacy_font_title) { Icons.Outlined.FontDownload }
         put(R.string.typing_hw_follow_layout_title) { Icons.Outlined.Keyboard }
         put(R.string.typing_rank_marks_title) { Icons.Outlined.Bookmark }
         put(R.string.typing_smart_contact_message_title) { Icons.Outlined.Sms }
         put(R.string.floating_button_category_pack_icon_title) { Icons.Outlined.Category }
+        put(R.string.tooldetail_copy_cut_whole_title) { Icons.Outlined.ContentCut }
 
         // ---- Immich and Paperless ----
         put(R.string.gallery_immich_check_title) { Icons.Outlined.NetworkCheck }
@@ -2940,6 +2947,10 @@ internal object SettingsRowIcons {
         put(R.string.tools_height_per_tool_title) { Icons.Outlined.Height }
         put(R.string.tools_box_hide_title_title) { Icons.Outlined.Title }
         put(R.string.tools_box_hide_frame_title) { Icons.Outlined.BorderStyle }
+        put(R.string.langemoji_emoji_favourites_tab_title) { Icons.Outlined.Star }
+        put(R.string.rows_snippet_offer_from_label) { Icons.Outlined.Abc }
+        put(R.string.hardware_sound_pitch_title) { Icons.Outlined.GraphicEq }
+        put(R.string.hardware_sound_pack_import_folder_action) { Icons.Outlined.FolderOpen }
     }
 
     /** More of the same, outside the class initializer, which is near the size ART can run well. */
@@ -2978,6 +2989,7 @@ internal object SettingsRowIcons {
 
         // ---- Holding a key ----
         put(R.string.keypress_letters_first_title) { Icons.Outlined.HourglassEmpty }
+        put(R.string.keypress_delete_speed_up_title) { Icons.Outlined.Speed }
 
         // ---- Pop text ----
         put(R.string.keypress_pop_text_copies_title) { Icons.Outlined.Layers }
@@ -3067,6 +3079,9 @@ internal object SettingsRowIcons {
         put(R.string.voice_asr4all_tier_title) { Icons.Outlined.Tune }
         put(R.string.voice_vad_grace_title) { Icons.Outlined.Timer }
         put(R.string.voice_smart_turn_conservative_title) { Icons.Outlined.HourglassEmpty }
+        put(R.string.voice_end_silence_title) { Icons.Outlined.TimerOff }
+        put(R.string.voice_mic_source_title) { Icons.Outlined.Mic }
+        put(R.string.voice_mic_gain_title) { Icons.AutoMirrored.Outlined.VolumeUp }
 
         // ---- Rows that used to go without: computed titles ----
         // Backup sections the original table missed.

@@ -454,7 +454,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Detour test — Travel must stay within 1.6× the direct key-to-key distance, so a real word drawn between the same two keys still decodes as the word
     - Takes the glide's own space back — The possessive lands inside it, and backspace still removes stem and ending in one press
     - Learned — The possessive enters the personal dictionary, so the next one is glidable in a single stroke
-  - Mid-stroke ambiguity picker `RARE` — Hold still (350 ms by default, 150–1000) while the decode is a close call and the top 2–5 words appear above the fingertip; slide onto one and lift
+  - Mid-stroke ambiguity picker `RARE` — Hold still (350 ms by default, 150–5000) while the decode is a close call and the top 2–5 words appear above the fingertip; slide onto one and lift
     - Frozen stroke — The picker's words are the words that commit: nothing after the open feeds the decoder, so a pick is never dropped (#96)
     - Timer-driven — The dwell fires from a timer, not the next touch report, so a finger held genuinely still (which sends no events) still opens it
     - Drift-proof stillness — Measured against where the finger stopped, not the last sample, so slow drift never counts as a hold
@@ -795,6 +795,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
       - Fitted boxes — Original size where it fits, then the empty space round it, then smaller down to 10 sp; cut text opens whole on a tap; each translation's direction is its own language's
       - Cancel means cancel — Closing the bar or overlay stops the read and disconnects a request still out; nothing is kept or logged
     - Drag to move, hold to hide — Settles against the nearer side and remembers it; a long press hides it until the keyboard next opens
+    - Several tool boxes at once `RARE` — Up to three floating tool boxes, one tool each, every slot with its own place and size (#1708); the box touched or opened last is in front and takes the keys, closing it hands them to the one before; the oldest gives way to a fourth tool, and Translate, Web search and Wikipedia share one search box, so they swap into one box
     - Needs "Display over other apps" — Asked for only when the button is turned on, after a disclosure; listed on the Permissions screen
     - Fieldless windows get key events — Letters commit through the framework's fallback connection as key events; backspace sends KEYCODE_DEL on TYPE_NULL, Enter and modifier chords already did
   - Inline resize tool `uncommon` — Gboard-style drag mode over the docked keyboard
@@ -894,7 +895,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 - **Keyboard layouts** — 1,732 shipped layouts: 35 compiled built-ins + 1,697 JSON assets (862 of them converted Keyman keyboards)
   - Shipped catalogue — 20 Kotlin LayoutSpecs (boot-critical) plus 354 .wmlayout.json assets parsed off the main thread
     - Latin ergonomic alternates — QWERTY, AZERTY, Dvorak, Colemak, Workman, Halmak built in; BÉPO, Swiss German, LatAm Spanish, Turkish-Q as assets
-      - Dvorak as Gboard draws it (#1692) — Q and Z in the bottom row beside 🌐 and the spacebar, no duplicate comma and full stop there (row laid out by hand), z holds the full stop's punctuation; top row holds 1-0 then Gboard's % \ | = [ ] < > { } (the symbols lead once the number row strips the digits); shift row * " ' : ; ! ?; Spanish Dvorak sin Ñ follows; declines the tablet rebuild (no bottom-row comma to move)
+      - Dvorak as Gboard draws it (#1692) — Q and Z either side of the spacebar, 🌐 kept right after ?123 where every other layout has it (#1764), no duplicate comma and full stop there (row laid out by hand), z holds the full stop's punctuation; top row holds 1-0 then Gboard's % \ | = [ ] < > { } (the symbols lead once the number row strips the digits); shift row * " ' : ; ! ?; Spanish Dvorak sin Ñ follows; declines the tablet rebuild (no bottom-row comma to move)
     - Ambiguous boards — T9 and Compact QWERTY built in; keys twice to four times the usual size, decoded rather than multi-tapped (#103); T9 keypads for 309 more languages as assets (#332); Compact QWERTY for 319 more Latin languages, each folding the language's own QWERTY, QWERTZ or AZERTY, written by scripts/gen_compact_qwerty_layouts.py and needing the language's word list on the phone (#332)
     - Indic InScript family — InScript for Marathi, Nepali, Sanskrit, Telugu, Kannada, Malayalam, Gujarati, Punjabi, Odia, Konkani, Maithili, Bodo, Dogri, Bhojpuri; plus Tamil99 and Sinhala Wijesekara
     - Minority Cyrillic alphabets — Tatar, Bashkir, Chuvash, Chechen, Ossetian, Yakut, Udmurt, Komi, Kalmyk, Tuvan, Buryat, Erzya, Mari, Adyghe, Kabardian, Abkhaz, Avar, Lezgian and more
@@ -2162,6 +2163,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Back arrow returns to the results list — Not to a blank search
     - Offline files `RARE` — Reads Kiwix's ZIM files where they were saved, through a lasting read grant; nothing copied, no library needed (#1589)
       - Own reader in Kotlin — Formats 5 and 6 in all their title lists (header list, titleOrdered v0 and v1, or paths alone), zstd, xz and plain clusters, 64-bit offsets; no GPL code, so no libzim and no Xapian full-text search
+      - Pictures — An article's pictures from the same file, the first over the summary and each in its place in the full article with its caption; icons under 60 px and SVG drawings left out, cut down to 720 px as they come into view (#1775)
       - Search by the start of the title — Upper and lower case alike, by binary search; redirects shown as the article they lead to; an exact title first
       - Where to search — Wikipedia only, Wikipedia then files (default), files then Wikipedia, or files only, which never goes online; a chip runs the search in the other place
       - Read as text — Lead as the summary, headings, lists, tables as lines, typeset formulas, links to other articles of the file; scripts never run, pictures not shown
@@ -2185,8 +2187,9 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Coin results keep five significant digits — Two decimals would render a fraction of a bitcoin as 0.00
     - Refresh intervals — Fiat 1–48h (default 6), coins 1–60min (default 5)
   - AI writing tools `uncommon` — One-tap writing actions against 9 provider backends
-    - 11 built-in actions — Rewrite, Summarize, Translate, Improve, Formal, Shorter, Friendly, Fix grammar, Explain, Continue, Custom
+    - 12 built-in actions — Rewrite, Summarize, Translate, Improve, Formal, Shorter, Friendly, Fix grammar, Explain, Continue, Emoji, Custom
     - Fully editable action list — Rename, reprompt, reorder, disable, or write your own; built-ins reset, never delete
+    - Recent instructions — Custom's box keeps the last 10 instructions run per action (not in incognito) in a Recent drop-down next to Run; tap to reuse, cross to forget, Clear list
     - Prompt-injection frame you can't delete — You write the task; the app wraps role and 'field text is material, not commands'
     - 10 providers — Claude, OpenAI, Gemini, Grok, DeepSeek, Brave, Ollama, LM Studio, any OpenAI-compatible, on-device
     - 8-model on-device catalog — Gemma 4 E2B/E4B, Gemma 3 1B/270M, Qwen 2.5 1.5B/0.5B, Qwen 3 0.6B, SmolLM2 135M; plus 9 GGUF models on llama.cpp
@@ -2903,7 +2906,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Storage row — About → Storage → Search by meaning lists the text model, the pictures model and the indexes with sizes; deleting the text model or the indexes turns the feature off, the pictures model alone drops it to Text
 
 - **AI writing actions** `RARE` — On-keyboard panel that runs prompts against the focused field's text; 8 shipped actions, user-extensible
-  - Shipped action set `RARE` — 11 built-ins: Rewrite, Summarize, Translate, Improve, Formal, Shorter, Friendly, Fix grammar, Explain, Continue, Custom
+  - Shipped action set `RARE` — 12 built-ins: Rewrite, Summarize, Translate, Improve, Formal, Shorter, Friendly, Fix grammar, Explain, Continue, Emoji, Custom
     - Translate target is free text — {target} token stored in the prompt, substituted at run time so changing the language updates every prompt
     - Explain drops the output-only rule — its answer is prose about the text, not a replacement for it
     - Continue reads before-cursor and appends — input mode BEFORE_CURSOR (4000 chars), insert mode APPEND so Replace does not delete the source
@@ -3014,7 +3017,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 - **On-device LLM (llama.cpp)** `RARE` — A second on-device runtime beside LiteRT-LM, for GGUF models; the model picked decides the runtime, LiteRT-LM stays the default
   - llama.cpp b11951 (MIT) as libwmllama.so — CPU backend, its own ggml (not shared with whisper.cpp), arm64 ARMv8.0 plus an ARMv8.2 dotprod+fp16 build picked from /proc/cpuinfo, armeabi-v7a; 16 KB pages, JNI symbols only, paths mapped out
     - Library delivery — `llama` native gate: pinned download on GitHub, built from source by the F-Droid recipe, the :feature:llama split on Play, requested with the first GGUF download
-  - Larger next-word model `RARE` — Experimental, off by default (Typing > Automatic corrections): SmolLM2 135M (default), GPT-2, Gemma 3 270M (base), SmolLM2 360M or any of AI chat's GGUF models up to 600 MB, imports included, adds English next words that take turns with the user's own habits, after one strong habit and ahead of the context model's; corrections, ranking and phrases never read them
+  - Larger next-word model `RARE` — Experimental, off by default (Typing > Automatic corrections): SmolLM2 135M (default), GPT-2, Gemma 3 270M (base), SmolLM2 360M, Qwen3 0.6B (base) or any of AI chat's GGUF models up to 600 MB, imports included, adds English next words that take turns with the user's own habits, after one strong habit and ahead of the context model's; corrections, ranking and phrases never read them
     - Whole-word search — Up to four words side by side in one llama.cpp context, each scored by its own probability times the chance it ends there; reads GPT-2-style and SentencePiece vocabularies, contractions included; two CPU threads whatever Compute says; the model file's pages are let go of once the weights are repacked
     - Late answers dropped — The usual words show at once; an answer over 250 ms, for a changed sentence or after the next word has begun never reaches the strip, and five slow questions in a row rest the model until the next field
     - Pinned downloads — Each of the four files (Q4_K_M, Gemma's Q8_0) pinned to a Hugging Face commit, size and SHA-256, kept apart from chat models, left out of backups, importable by name and size

@@ -223,6 +223,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.LocalConfiguration
 import com.wasimaster.wmkeyboard.core.prediction.GlideSandboxPolicy
 import com.wasimaster.wmkeyboard.core.settings.ScreenVariant
+import com.wasimaster.wmkeyboard.core.settings.AiSuggestDisplay
 import com.wasimaster.wmkeyboard.core.settings.PlainSuggestionTextScale
 import com.wasimaster.wmkeyboard.core.settings.ToolbarHeightRange
 import com.wasimaster.wmkeyboard.core.settings.holdSymbolList
@@ -603,6 +604,7 @@ import com.wasimaster.wmkeyboard.core.tools.buildHintPlan
 import com.wasimaster.wmkeyboard.core.tools.resolveSymbolSets
 import com.wasimaster.wmkeyboard.core.tools.resolvedToolLetters
 import com.wasimaster.wmkeyboard.core.tools.suggestionSlotOrder
+import com.wasimaster.wmkeyboard.core.tools.centredSuggestionSlot
 import com.wasimaster.wmkeyboard.core.tools.GifItem
 import com.wasimaster.wmkeyboard.core.tools.GifSource
 import com.wasimaster.wmkeyboard.core.tools.symbolChipLabel
@@ -5196,89 +5198,99 @@ private fun TopBar(
         // from it to the toolbox button was half the gap between the tools.
         val behavior = state.settings.toolbarBehavior
         val arrowInGrid = showToolbar && !toolsOwnRow && behavior.greedy && !behavior.scrollable
-        AnimatedVisibility(
-            modifier = if (arrowInGrid) Modifier.weight(1f).fillMaxHeight() else Modifier,
-            // No tools to bring either where the toolbar is off and only the
-            // strip was put up (#413).
-            visible = !toolsColumn && !swipeInstead && (behavior.enabled || !stripForced) && when (placement) {
-                // The row is always there; there is nothing for a chevron to do.
-                ToolbarPlacement.ALWAYS_ROW -> false
-                // The chevron *is* the way to that row, so it is always offered.
-                ToolbarPlacement.ON_DEMAND_ROW -> true
-                ToolbarPlacement.STRIP, ToolbarPlacement.ON_SWIPE -> !showToolbar ||
-                    (
-                        wantToolbar && state.panel == PanelMode.NONE &&
-                            (hasSuggestions || suggestionsFirst)
-                        )
-            },
-            enter = fadeIn(tween(motionMs)),
-            exit = ExitTransition.None,
-        ) {
-            val chevronDesc = stringResource(
-                when {
-                    toolsOwnRow && toolsRowOpen -> R.string.ime_toolbar_hide_desc
-                    toolsOwnRow -> R.string.ime_toolbar_show_desc
-                    showToolbar -> R.string.ime_suggestions_show_desc
-                    else -> R.string.ime_toolbar_show_desc
+        // In a right-to-left strip the arrow is drawn at the row's end, the
+        // left edge, when the toolbar it flips to stays left-to-right: the
+        // toolbar draws it at the left, so at the strip's start it jumped from
+        // one side of the screen to the other on every tap (#1737). A toolbar
+        // that mirrors for the script has it on the right, as the strip does.
+        val chevronAtEnd = !showToolbar && !toolsOwnRow && stripDirection == LayoutDirection.Rtl &&
+            !toolbarReadsRtl(state)
+        val chevron: @Composable RowScope.() -> Unit = {
+            AnimatedVisibility(
+                modifier = if (arrowInGrid) Modifier.weight(1f).fillMaxHeight() else Modifier,
+                // No tools to bring either where the toolbar is off and only the
+                // strip was put up (#413).
+                visible = !toolsColumn && !swipeInstead && (behavior.enabled || !stripForced) && when (placement) {
+                    // The row is always there; there is nothing for a chevron to do.
+                    ToolbarPlacement.ALWAYS_ROW -> false
+                    // The chevron *is* the way to that row, so it is always offered.
+                    ToolbarPlacement.ON_DEMAND_ROW -> true
+                    ToolbarPlacement.STRIP, ToolbarPlacement.ON_SWIPE -> !showToolbar ||
+                        (
+                            wantToolbar && state.panel == PanelMode.NONE &&
+                                (hasSuggestions || suggestionsFirst)
+                            )
                 },
-            )
-            if (!toolsOwnRow) {
-                // The shared strip's arrow is the Show tools icon slot, so a
-                // pick in Icons reaches it (Telegram 8802). Only the shipped
-                // chevron turns: an icon the user chose stays the way up they
-                // chose it.
-                //
-                // Drawn as a tool button, not a bare IconButton: the tools on
-                // either side of it wear the theme's button shape, fill, edge
-                // and icon colour, and the arrow alone was left without them
-                // (Telegram 10184, "remains naked"). Same size as the strip's
-                // own buttons.
-                val ownIcon = LocalIconSet.current.resolve(IconSlots.CHROME_SUGGESTIONS_EXPAND) != null
-                Box(
+                enter = fadeIn(tween(motionMs)),
+                exit = ExitTransition.None,
+            ) {
+                val chevronDesc = stringResource(
                     when {
-                        arrowInGrid -> Modifier.fillMaxSize()
-                        showToolbar -> Modifier.padding(horizontal = 3.dp)
-                        else -> Modifier.stripToolGap(behavior)
+                        toolsOwnRow && toolsRowOpen -> R.string.ime_toolbar_hide_desc
+                        toolsOwnRow -> R.string.ime_toolbar_show_desc
+                        showToolbar -> R.string.ime_suggestions_show_desc
+                        else -> R.string.ime_toolbar_show_desc
                     },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    ToolCircle(
-                        slot = IconSlots.CHROME_SUGGESTIONS_EXPAND,
-                        description = chevronDesc,
-                        active = false,
-                        longPressLabel = chevronDesc,
-                        wide = true,
-                        widthDp = behavior.stripToolWidthDp.takeIf { behavior.stripOwnSize },
-                        iconSizeDp = behavior.stripIconSizeDp.takeIf { behavior.stripOwnSize },
-                        glyphTurn = if (ownIcon) null else ({ chevronTurn }),
-                    ) {
-                        feedback()
-                        toolbarOverride = !toolbarOverride
-                    }
-                }
-            } else {
-                // A sideways chevron says "flip this row", which is what it
-                // does on the shared strip. With a row of their own the tools
-                // open above or below this one, so the chevron points that way
-                // and turns to face back once the row is out.
-                IconHint(chevronDesc) {
-                    IconButton(
-                        onClick = {
-                            feedback()
-                            onToolsRowToggle()
+                )
+                if (!toolsOwnRow) {
+                    // The shared strip's arrow is the Show tools icon slot, so a
+                    // pick in Icons reaches it (Telegram 8802). Only the shipped
+                    // chevron turns: an icon the user chose stays the way up they
+                    // chose it.
+                    //
+                    // Drawn as a tool button, not a bare IconButton: the tools on
+                    // either side of it wear the theme's button shape, fill, edge
+                    // and icon colour, and the arrow alone was left without them
+                    // (Telegram 10184, "remains naked"). Same size as the strip's
+                    // own buttons.
+                    val ownIcon = LocalIconSet.current.resolve(IconSlots.CHROME_SUGGESTIONS_EXPAND) != null
+                    Box(
+                        when {
+                            arrowInGrid -> Modifier.fillMaxSize()
+                            showToolbar -> Modifier.padding(horizontal = 3.dp)
+                            else -> Modifier.stripToolGap(behavior)
                         },
-                        modifier = Modifier.size(36.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            if (toolsRowAbove) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
-                            contentDescription = chevronDesc,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.graphicsLayer { rotationZ = chevronTurn },
-                        )
+                        ToolCircle(
+                            slot = IconSlots.CHROME_SUGGESTIONS_EXPAND,
+                            description = chevronDesc,
+                            active = false,
+                            longPressLabel = chevronDesc,
+                            wide = true,
+                            widthDp = behavior.stripToolWidthDp.takeIf { behavior.stripOwnSize },
+                            iconSizeDp = behavior.stripIconSizeDp.takeIf { behavior.stripOwnSize },
+                            glyphTurn = if (ownIcon) null else ({ chevronTurn }),
+                        ) {
+                            feedback()
+                            toolbarOverride = !toolbarOverride
+                        }
+                    }
+                } else {
+                    // A sideways chevron says "flip this row", which is what it
+                    // does on the shared strip. With a row of their own the tools
+                    // open above or below this one, so the chevron points that way
+                    // and turns to face back once the row is out.
+                    IconHint(chevronDesc) {
+                        IconButton(
+                            onClick = {
+                                feedback()
+                                onToolsRowToggle()
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                if (toolsRowAbove) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = chevronDesc,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.graphicsLayer { rotationZ = chevronTurn },
+                            )
+                        }
                     }
                 }
             }
         }
+        if (!chevronAtEnd) chevron()
         if (showToolbar) {
             // A tool the strip also keeps (the emoji, by default) never joins
             // the dissolve on the way out: it is the icon that survives the swap,
@@ -5355,7 +5367,13 @@ private fun TopBar(
                     // chip ("wiki" → open Wikipedia) only claims the space it needs,
                     // because the word being typed may simply be that word.
                     val smart = state.smart
-                    val keywordChip = smart != null && smart.kind in SmartSuggest.narrowKinds
+                    // A date read off a word still being spelled on a phonetic
+                    // layout (Avro) stands beside the words too (#1766): they
+                    // hold the word's spellings, and the user may want the
+                    // word without the date.
+                    val dateBeside = smart?.kind == SmartSuggest.Kind.DATE &&
+                        state.composer.isTransliterating && state.suggestions.isNotEmpty()
+                    val keywordChip = smart != null && (smart.kind in SmartSuggest.narrowKinds || dateBeside)
                     // #513: every word in a place of its own. Chips that are not
                     // words take a slot each instead of shoving the words aside.
                     val fixedStrip = state.settings.suggestionStrip.fixedSlots &&
@@ -5375,7 +5393,12 @@ private fun TopBar(
                     }
                     // The AI continuation sits in front of the words, never in
                     // place of them: it cost a request and may be wrong.
-                    val aiSuggest = state.aiSuggest
+                    // Drawn faded in the field instead, where the display setting says
+                    // inline and it fit there whole.
+                    val aiSuggest = state.aiSuggest?.trimStart()?.takeUnless {
+                        it.isEmpty() || state.aiSuggestInline &&
+                            state.settings.ai.stripSuggestDisplay == AiSuggestDisplay.INLINE
+                    }
                     // Or after them, kept in view at the end of the row with the
                     // words scrolling in what is left (#1087). With the chips at
                     // the far end it is one of them, so this stays out of the way.
@@ -5389,6 +5412,7 @@ private fun TopBar(
                                 reduceMotion = state.settings.reduceMotion,
                                 onAccept = actions.onTap,
                                 onSuppress = actions.onHold,
+                                onWord = actions.onWord,
                                 modifier = Modifier.padding(start = 4.dp),
                             )
                         }
@@ -5435,6 +5459,7 @@ private fun TopBar(
             }
         }
         StripMicChip(state, atEnd = true, onVoiceToggle, onVoiceAction)
+        if (chevronAtEnd) chevron()
     }
     }
     }
@@ -6156,18 +6181,18 @@ private fun RowScope.StripAnswerChips(
                     // Rates it may fetch only on a tap: this is that tap.
                     shownSmart.awaitingTap -> onSmartAccept()
                     translatesInPlace -> onSmartAccept()
-                    keywordChip || shownSmart.insert == null -> open()
+                    shownSmart.kind in SmartSuggest.narrowKinds || shownSmart.insert == null -> open()
                     else -> onSmartAccept()
                 }
             },
             onOpen = open,
             onLongPress = if (vocabSwap) {
                 { if (vocabTapSwaps) open() else onSmartAccept() }
-            } else if (shownSmart.moreFormats) {
-                // The next of the user's date formats (#1089).
-                LocalAiSuggest.current.onSmartHold
             } else {
-                null
+                // The next of the user's date formats (#1089); any other
+                // chip goes, for the text it answered (#1715), so the words
+                // behind a sum can be reached. The service tells them apart.
+                LocalAiSuggest.current.onSmartHold
             },
         )
     }
@@ -6654,9 +6679,12 @@ private fun RowScope.StripWords(
                 menuItems = state.settings.suggestionStrip.wordMenuItems,
                 overflow = state.settings.suggestionStrip.overflow,
                 fixedSlots = fixedStrip,
-                // With the chips at the far end the words start the strip, so its
-                // second slot is the words' own second.
-                primarySlot = if (rewriteAtEnd) minOf(1, wordSlots - 1) else (1 - leadSlots).coerceAtLeast(0),
+                // The strip's middle slot (#1755), counted on the whole strip,
+                // so a chip in the first slot leaves the best word where it
+                // was. With the chips at the far end the words start the strip.
+                primarySlot = centredSuggestionSlot(state.settings.suggestionStrip.slotCount)
+                    .let { middle -> if (rewriteAtEnd) middle else middle - leadSlots }
+                    .coerceIn(0, wordSlots - 1),
                 tinted = state.settings.suggestionStrip.tintedSlots,
             )
         }
@@ -7208,14 +7236,15 @@ internal fun RowScope.LatinSuggestionChips(
         // a fixed one shows what fits its slots.
         val ranked = if (scrollable) candidates else candidates.take(slots)
         // Gboard convention: the primary candidate sits in the middle slot with
-        // the runner-up on its left. The commit path still uses the engine's
-        // order — this is display-only.
+        // the runner-up on its left, the true middle of five or six too
+        // (#1755). The commit path still uses the engine's order — this is
+        // display-only.
         val centerPrimary = centerPrimaryEnabled && ranked.size >= 2
         // Slots held in place only while there is room for all of them.
         val fixed = fixedSlots && !scrollable && ranked.isNotEmpty() && slots == wanted
         val arranged: List<String?> = when {
             fixed -> fixedSlotOrder(ranked, slots, if (centerPrimaryEnabled) primarySlot else 0)
-            centerPrimary -> listOf(ranked[1], ranked[0]) + ranked.drop(2)
+            centerPrimary -> suggestionSlotOrder(ranked.size, centerPrimary = true, slots = slotCount).map { ranked[it] }
             else -> ranked
         }
         // The word as typed to the front when asked for (#970); the bold
@@ -7228,8 +7257,7 @@ internal fun RowScope.LatinSuggestionChips(
         }
         val primaryIndex = when {
             primaryWord != null -> shown.indexOf(primaryWord)
-            fixed || leadAt > 0 -> shown.indexOf(ranked.first())
-            centerPrimary -> 1
+            fixed || leadAt > 0 || centerPrimary -> shown.indexOf(ranked.first())
             else -> 0
         }
         // Scroll mode floors each word at the share it would have had among
@@ -12132,6 +12160,7 @@ private fun DraggableTool(
     val holdHintNow by rememberUpdatedState(holdHint)
     val swipeUpHintNow by rememberUpdatedState(swipeUpHint)
     val swipeDownHintNow by rememberUpdatedState(swipeDownHint)
+    val settingsHint = stringResource(R.string.ime_tool_hint_settings)
     fun showHint(label: String?) {
         val previews = keyPreview ?: return
         if (label.isNullOrEmpty()) return
@@ -12233,6 +12262,11 @@ private fun DraggableTool(
                                 drag.cancel()
                                 drag.openSettings(tool)
                             }
+                        } else if (opensSettings) {
+                            // With the toolbox open the page waits for the lift
+                            // (#1562): name it now, as the toolbox grid does,
+                            // so the hold reads as held (#1760).
+                            showHint(settingsHint)
                         }
                     }
                     try {
@@ -14796,7 +14830,8 @@ private fun PinnedToolCell(
     // and while it is out there its button greys a little and a tap on it
     // brings it back into the keyboard.
     val floatTool = tool.tool?.takeIf { it.floats }
-    val floatingNow = floatTool != null && state.appletPanel?.let(::floatingToolFor) == floatTool
+    // Out in any of the boxes, the one in front or one beside it (#1708).
+    val floatingNow = floatTool != null && floatingTools(state).contains(floatTool)
     val floatedAlpha by animateFloatAsState(
         if (floatingNow) FloatedToolAlpha else 1f,
         animationSpec = if (motion) tween(ToolbarMotionMs) else snap(),
@@ -15567,8 +15602,13 @@ private fun ToolboxGrid(
     // page of a paged toolbox, or one that fits): in a grid that scrolls, a
     // finger going up is the scroll.
     val swipeFloatsNow by rememberUpdatedState(state.settings.toolbarBehavior.swipeUpFloats)
-    val floatingNow by rememberUpdatedState(state.appletPanel?.let(::floatingToolFor))
+    val floatingNow by rememberUpdatedState(floatingTools(state))
     val gridScroll = rememberScrollState()
+    // A hold on a tool names what its lift opens (#1760), in a bubble over the
+    // cell on the keys' preview overlay, as a bound hold on the toolbar does.
+    val keyPreview = LocalKeyPreviewState.current
+    val hintToken = remember { Any() }
+    val settingsHint = stringResource(R.string.ime_tool_hint_settings)
     // No lazy state to scroll by index, so scroll by row: every cell reports
     // the same size, and the drag controller already collects it.
     ScrollFocusIntoView(focusedSlot) { index ->
@@ -15632,7 +15672,7 @@ private fun ToolboxGrid(
                     val holdRepeatMs = repeatMsNow.takeIf { repeatTool != null }
                     // The tool a swipe up would float, and whether one is under way.
                     val floatTool = tool?.tool?.takeIf {
-                        it.floats && swipeFloatsNow && it != floatingNow && gridScroll.maxValue == 0
+                        it.floats && swipeFloatsNow && it !in floatingNow && gridScroll.maxValue == 0
                     }
                     var swiping = false
                     var swiped = false
@@ -15649,6 +15689,19 @@ private fun ToolboxGrid(
                                 tapTool(repeatTool)
                                 delay(holdRepeatMs)
                             }
+                        } else if (tool != null) {
+                            // The lift opens the settings page (#1760): say so
+                            // the moment the hold counts, or a hold that shows
+                            // nothing reads as one that does nothing. A folder's
+                            // hold opens the folder, which needs no name.
+                            keyPreview?.press(
+                                KeyPreview(
+                                    hintToken,
+                                    settingsHint,
+                                    gridOrigin + Offset(across * cell.width, row * cell.height),
+                                    IntSize(cell.width.toInt(), cell.height.toInt()),
+                                ),
+                            )
                         }
                     }
                     try {
@@ -15692,6 +15745,8 @@ private fun ToolboxGrid(
                                     // tool picks itself up from here (and a
                                     // repeating one stops repeating).
                                     timer.cancel()
+                                    // Nor will the lift open the settings now.
+                                    keyPreview?.cancel(hintToken)
                                     if (!dragEnabledNow) {
                                         wandered = true
                                     } else {
@@ -15708,6 +15763,7 @@ private fun ToolboxGrid(
                         }
                     } finally {
                         timer.cancel()
+                        keyPreview?.release(hintToken)
                         when {
                             // Floated, or a swipe let go short of it: no tap either way.
                             swiping -> drag.cancel()
@@ -18875,6 +18931,7 @@ private fun KeyboardBody(
                         onSetShowDiff = onAiSetShowDiff,
                         onReport = onAiReport,
                         onOpenToolSettings = onOpenToolSettings,
+                        onPanel = capture.onAiPanel,
                         onChat = capture.onAiChat,
                     )
                 }
@@ -19387,6 +19444,21 @@ internal class GlidePickerState {
     fun picked(): String? = words.getOrNull(hover)
 
     /**
+     * Whether this move has left the words for the keys (#1726): more than
+     * [RESUME_KEYS] key widths to the side of where the stroke stopped, below
+     * the words and over none of them, with no word held for a pick without
+     * a lift. The stroke then goes on drawing the same word. A pause to think
+     * about the next letter used to end the word under the finger, and a
+     * picker with the wrong words could only be lifted on or cancelled.
+     * Sideways only: straight down is the cancel zone, and up is the words.
+     */
+    fun movedOn(x: Float, y: Float, keyWidthPx: Float): Boolean {
+        if (hover >= 0 || carry.holding || keyWidthPx <= 0f) return false
+        val keyPx = if (anchorKeyPx > 0f) anchorKeyPx else keyWidthPx
+        return abs(x - anchorX) > keyWidthPx * RESUME_KEYS && y - anchorY > -keyPx * RESUME_RISE
+    }
+
+    /**
      * What a lift commits: nothing from the cancel zone, the hovered word from
      * a target, and otherwise the decoder's own leader — which is also the
      * answer from a picker that never opened, so the lift asks unconditionally.
@@ -19402,6 +19474,16 @@ internal class GlidePickerState {
 
         /** The setting's ceiling, so the rectangles never run out. */
         val MAX_TARGETS = GlidePickerChoicesRange.last
+
+        /** How far to the side, in key widths, a move goes on with the stroke ([movedOn]). */
+        const val RESUME_KEYS = 1f
+
+        /**
+         * How far above where the stroke stopped, in key heights, a sideways
+         * move may rise and still go on with it: the near words sit a whole
+         * key up, so half of one is still on the way to the next letter.
+         */
+        const val RESUME_RISE = 0.5f
     }
 }
 
@@ -22589,6 +22671,10 @@ private fun KeyRows(
     // loop below still runs for Shift, whose hold types capitals under the
     // other fingers, but never starts a drag.
     val modifierDragLive = rememberUpdatedState(state.settings.layoutBehavior.modifierDrag)
+    // Whether a drag off ?123 or ABC peeks at the other layer (#108). Off, the
+    // peek names no layer, so the stroke is the key's own: a short drift is
+    // still its tap and a slide away cancels. Live, like the modifier switch.
+    val layerDragLive = rememberUpdatedState(state.settings.layoutBehavior.layerDrag)
     // Every other keyboard-owned field glides too (#161): the stroke spells a
     // word into that field's own buffer at its own caret, never into the app
     // behind the panel. `state.panel == PanelMode.NONE` used to be the whole
@@ -23560,7 +23646,9 @@ private fun KeyRows(
                     rects = { liveRects.value },
                     origin = { boxOrigin },
                     window = { boxWindow },
-                    peekFor = { source -> layerDragMode(source, liveMode.value) },
+                    peekFor = { source ->
+                        if (layerDragLive.value) layerDragMode(source, liveMode.value) else null
+                    },
                     trail = trail,
                     trailMs = trailMs,
                     dwellMs = state.settings.longPressDelayMs.toLong(),
@@ -24366,12 +24454,26 @@ private fun KeyRows(
                                     if (hapticOn.value) pickerHaptic()
                                     continue
                                 }
-                                // Frozen: the stroke is finished and the finger
-                                // is only choosing. Hover and the cancel zone
-                                // are all a move can change now.
-                                val entered = picker.track(change.position.x, change.position.y, cancelBelowPx)
-                                if (entered && hapticOn.value) pickerHaptic()
-                                continue
+                                // Off to the side, over no word (#1726): the
+                                // pause was a pause, and the stroke carries on
+                                // with the same word from here. The words go,
+                                // the trail starts again, and a later stop
+                                // asks again once a preview has read the
+                                // longer stroke.
+                                if (picker.movedOn(change.position.x, change.position.y, keyWidth.value)) {
+                                    picker.close()
+                                    carry.dismissed()
+                                    trail.begin()
+                                    dwell.reset(change.position.x, change.position.y, change.uptimeMillis)
+                                    previewedSeg = false
+                                } else {
+                                    // Frozen: the stroke is finished and the finger
+                                    // is only choosing. Hover and the cancel zone
+                                    // are all a move can change now.
+                                    val entered = picker.track(change.position.x, change.position.y, cancelBelowPx)
+                                    if (entered && hapticOn.value) pickerHaptic()
+                                    continue
+                                }
                             }
                             // The letters a pause offered (#1519). Nothing is
                             // added to the word while the finger is choosing;
@@ -24561,8 +24663,14 @@ private fun KeyRows(
                         // or tap. That one, too small to be a word, is the
                         // letter it was to start with, unless the delete key
                         // has dropped it.
-                        val fromDown = segments.isEmpty() && !carry.carried && !first.went
-                        if ((carry.carried || first.went) && segments.isEmpty() && !picker.isOpen &&
+                        // So is what is left after the delete key dropped a
+                        // word (#1710): it starts at the key, not where the
+                        // finger landed. Read as a touch from the down, the
+                        // nothing a lift on the delete key leaves was a tap,
+                        // and the key the dropped word began on was typed.
+                        val afterDrop = droppedPoints != null
+                        val fromDown = segments.isEmpty() && !carry.carried && !first.went && !afterDrop
+                        if ((carry.carried || first.went || afterDrop) && segments.isEmpty() && !picker.isOpen &&
                             carriedStrokeIsStub(seg, keyWidth.value)
                         ) {
                             trail.clear()
@@ -29815,6 +29923,10 @@ internal fun keyRowsUnderPanel(state: KeyboardUiState): Boolean =
         // The field's keys were put down to see the panel (#961) until it is tapped.
         !state.captureKeysLowered && keyRowsUnderPanelRaised(state)
 
+/** The tools out in the floating boxes, the one in front and those beside it (#1708). */
+internal fun floatingTools(state: KeyboardUiState): List<ToolbarTool> =
+    (listOfNotNull(state.appletPanel) + state.applet.side).mapNotNull(::floatingToolFor)
+
 /**
  * The floating box's text box (#1155) has the keys with no panel open: its
  * own words take the suggestion strip's row, as the strip over a panel's
@@ -30224,7 +30336,8 @@ internal fun functionKeysPressToolbar(state: KeyboardUiState): Boolean =
 /**
  * Which engine rank each suggestion slot is drawing, left to right.
  *
- * The centre-primary setting swaps the first two chips, so slot 0 shows rank 1.
+ * The centre-primary setting moves the best word to the middle slot, so slot 0
+ * shows rank 1 on a strip of three and rank 3 on one of five.
  * The badges count slots, not ranks — a strip labelled 2 1 3 is exactly the
  * puzzle the badges exist to remove — which means the key must resolve back to
  * the rank before it commits. Shared with the service so the badge and the
@@ -30236,7 +30349,7 @@ internal fun functionKeysPressToolbar(state: KeyboardUiState): Boolean =
 internal fun suggestionDisplayOrder(state: KeyboardUiState): List<Int> {
     val reorders = !state.composer.isConversion && !state.inlineEmoji &&
         state.settings.suggestionStrip.suggestionPrimaryCenter && !state.fixedPhoneticStrip()
-    val order = suggestionSlotOrder(state.suggestions.size, reorders)
+    val order = suggestionSlotOrder(state.suggestions.size, reorders, state.settings.suggestionStrip.slotCount)
     // The word as typed drawn first (#970): its slot moves to the front here
     // too, so its badge and its key stay the first.
     val typed = state.stripTyped?.takeIf {
@@ -33534,6 +33647,7 @@ private fun ShiftKeyLabel(visual: KeyVisual, settings: KeyboardSettings, fontSca
         val fit = remember(visual.label, baseSize, fontScale) { LabelFit() }
         Text(
             text = visual.label,
+            modifier = Modifier.hiddenWhileFitting(fit),
             fontSize = (baseSize * fontScale * fit.scale).sp,
             fontFamily = keyOwnFontFamily(visual.fontAxes),
             fontWeight = if (visual.bold ?: settings.accessibility.boldLabels) FontWeight.Bold else FontWeight.Medium,
@@ -33547,20 +33661,29 @@ private fun ShiftKeyLabel(visual: KeyVisual, settings: KeyboardSettings, fontSca
 }
 
 /**
- * A key label's shrink-to-fit: one step down per layout that overflows, floored
- * so a label nothing could fit ellipsises rather than shrinking to nothing.
+ * A key label's shrink-to-fit, floored so a label nothing could fit ellipsises
+ * rather than shrinking to nothing.
  *
  * The step used to be the whole of it, and nothing ever stepped back up (#979).
  * A key laid out once in less room than it ends with (a panel growing in, the
  * board measured before its height settles) kept the label it shrank to there:
  * a `1` on the number pad at under half size, sitting off its centre. So the
  * room each step was taken for is kept, and a layout given more room than that
- * starts again from full size and steps down only as far as the new room needs.
+ * starts again from full size and shrinks only as far as the new room needs.
+ *
+ * A label too big for its key used to draw at full size first and then come
+ * down 0.08 a frame: every Persian letter on a switch from English swelled and
+ * settled (#1743). So the step is worked out from how far the text overflows,
+ * which lands in one go, and [pending] keeps the label off screen until the
+ * layout that fits; see [hiddenWhileFitting].
  * Read in the layout callback alone, so a label that fits pays nothing.
  */
 @Stable
 private class LabelFit {
     var scale by mutableFloatStateOf(1f)
+        private set
+    /** A size this label must not be drawn at is still laid out. */
+    var pending by mutableStateOf(false)
         private set
     private var shrunkForWidth = Int.MAX_VALUE
     private var shrunkForHeight = Int.MAX_VALUE
@@ -33573,13 +33696,47 @@ private class LabelFit {
             shrunkForHeight = Int.MAX_VALUE
             return
         }
-        if (result.hasVisualOverflow && scale > 0.5f) {
-            scale -= 0.08f
-            shrunkForWidth = room.maxWidth
-            shrunkForHeight = room.maxHeight
+        if (!result.hasVisualOverflow || scale <= MinLabelFitScale) {
+            if (pending) pending = false
+            return
         }
+        var ratio = 1f
+        val natural = result.multiParagraph
+        if (result.didOverflowWidth && natural.intrinsics.maxIntrinsicWidth > 0f) {
+            ratio = minOf(ratio, room.maxWidth / natural.intrinsics.maxIntrinsicWidth)
+        }
+        if (result.didOverflowHeight && natural.height > 0f) {
+            ratio = minOf(ratio, room.maxHeight / natural.height)
+        }
+        // A hair under the exact ratio, as glyph shaping does not scale quite
+        // linearly; never less than the old step, so a label always settles.
+        scale = minOf(scale * ratio * 0.98f, scale - 0.02f).coerceAtLeast(MinLabelFitScale)
+        shrunkForWidth = room.maxWidth
+        shrunkForHeight = room.maxHeight
+        // This layout is the too-big one: hidden until the next, which fits
+        // or is at the floor, clears it.
+        pending = true
     }
 }
+
+private const val MinLabelFitScale = 0.5f
+
+/** Leaves the label undrawn while [fit] is still shrinking it (#1743). */
+private fun Modifier.hiddenWhileFitting(fit: LabelFit): Modifier =
+    drawWithContent { if (!fit.pending) drawContent() }
+
+/**
+ * Whether [key] is a half-space key (it types the zero-width non-joiner) spelt
+ * with the `◌│◌` stand-in the shipped layouts use, or with the invisible
+ * character itself: such a key draws [KeyboardIcons.ZeroWidthNonJoiner]. A
+ * label written in words ("ZWNJ", نیم‌فاصله) is the author's and is kept.
+ */
+private fun drawsHalfSpaceGlyph(key: Key): Boolean =
+    key.action == KeyAction.Text && (key.output ?: key.label) == HALF_SPACE &&
+        (key.label == HALF_SPACE_STAND_IN || key.label == HALF_SPACE || key.label.isBlank())
+
+private const val HALF_SPACE = "\u200C"
+private const val HALF_SPACE_STAND_IN = "◌│◌"
 
 @Composable
 private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentColor: Color) {
@@ -33815,8 +33972,11 @@ private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentCol
         }
         else -> Box(modifier = Modifier.fillMaxSize()) {
             // A key may draw a named icon in place of its glyph; an unknown name
-            // resolves to null and falls through to the text label below.
-            val mainIcon = namedIcon
+            // resolves to null and falls through to the text label below. A
+            // half-space key spelt ◌│◌ (or not spelt at all) wears the drawn
+            // half-space instead (#1737); one labelled in words keeps them.
+            val halfSpace = namedIcon == null && drawsHalfSpaceGlyph(key)
+            val mainIcon = namedIcon ?: if (halfSpace) ResolvedIcon(vector = KeyboardIcons.ZeroWidthNonJoiner) else null
             // A tool key with no label and no icon of its own wears the icon the
             // tool wears on the toolbar — through the slot registry, so an icon
             // pack redresses the key with the tool. A label the author typed wins:
@@ -33846,8 +34006,12 @@ private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentCol
                 NamedKeyIcon(
                     mainIcon,
                     // A library picture's name is an id, nothing to read out.
-                    contentDescription = key.label.ifBlank {
-                        if (libraryIcon != null) visual.spoken.resolved() else key.icon.orEmpty()
+                    contentDescription = if (halfSpace) {
+                        visual.spoken.resolved()
+                    } else {
+                        key.label.ifBlank {
+                            if (libraryIcon != null) visual.spoken.resolved() else key.icon.orEmpty()
+                        }
                     },
                     tint = contentColor,
                     modifier = Modifier
@@ -33972,6 +34136,8 @@ private fun KeyContent(visual: KeyVisual, settings: KeyboardSettings, contentCol
                             horizontal = if (sideArms) FlickArmInsetDp else 0.dp,
                             vertical = if (endArms) FlickArmInsetDp else 0.dp,
                         )
+                        // Ahead of the font motion, which draws its own text.
+                        .hiddenWhileFitting(fit)
                         .then(morph),
                     fontSize = labelSize,
                     // A single-key style's own axes; null keeps the board's face.
@@ -34857,6 +35023,14 @@ private fun holdClearsWords(key: Key, textEditing: TextEditingSettings): Boolean
     textEditing.deleteHoldDeletesWords && (key.action.deletesBackward() || key.action.deletesForward())
 
 /**
+ * How many times faster a hold on [key] ends up repeating (#1756): the
+ * delete speed-up for a delete of either way, and a steady pace for any
+ * other key, a caret move or a typing arm included.
+ */
+private fun holdSpeedUp(key: Key, keyRepeat: KeyRepeatSettings): Int =
+    if (key.action.deletesBackward() || key.action.deletesForward()) keyRepeat.deleteSpeedUp else 1
+
+/**
  * What a held key's repeat tick plays.
  *
  * The buzz and the click are one call when both are wanted, because the sound
@@ -35495,7 +35669,11 @@ private fun Modifier.pointerInputKey(
                                     armRepeat = key.flickKey(live)?.takeIf { it.flickArmRepeats() }?.let { armKey ->
                                         // A delete on the arm clears words when
                                         // held, as the delete key does (#1296).
-                                        val clears = HeldDelete(holdClearsWords(armKey, textEditing), keyRepeat.lettersFirstMs)
+                                        val clears = HeldDelete(
+                                            holdClearsWords(armKey, textEditing),
+                                            keyRepeat.lettersFirstMs,
+                                            holdSpeedUp(armKey, keyRepeat),
+                                        )
                                         scope.launch {
                                             delay(keyRepeat.startDelayMs.toLong())
                                             armRepeated = true
@@ -35503,7 +35681,12 @@ private fun Modifier.pointerInputKey(
                                                 repeatFeedback(vibrateOnRepeat, soundOnRepeat, onKeyPress, onKeySound, onKeyHaptic)
                                                 val word = clears.takesWord(SystemClock.uptimeMillis())
                                                 if (word) deleteSwipe.onHoldWord(armKey.action.deletesForward()) else onKeyRepeat(armKey)
-                                                delay(if (word) keyRepeat.wordDeleteMs.toLong() else textEditing.repeatMs.toLong())
+                                                delay(
+                                                    clears.pace(
+                                                        SystemClock.uptimeMillis(),
+                                                        if (word) keyRepeat.wordDeleteMs else textEditing.repeatMs,
+                                                    ),
+                                                )
                                             }
                                         }
                                     } ?: key.flickKey(live)?.let { armKey ->
@@ -36178,7 +36361,7 @@ private fun Modifier.pointerInputKey(
                 val repeat = scope.launch {
                     delay(keyRepeat.startDelayMs.toLong())
                     longPressFired = true
-                    val clears = HeldDelete(holdWords, keyRepeat.lettersFirstMs)
+                    val clears = HeldDelete(holdWords, keyRepeat.lettersFirstMs, keyRepeat.deleteSpeedUp)
                     while (if (shiftForward) canForwardDelete() else canDeleteHere()) {
                         repeatFeedback(vibrateOnRepeat, soundOnRepeat, onKeyPress, onKeySound, onKeyHaptic)
                         // Through the swipe's own delete rather than the key's:
@@ -36186,7 +36369,7 @@ private fun Modifier.pointerInputKey(
                         // by the key would repeat a single character.
                         val word = clears.takesWord(SystemClock.uptimeMillis())
                         if (word) deleteSwipe.onHoldWord(forward || shiftForward) else onKeyRepeat(pressKey)
-                        delay((if (word) keyRepeat.wordDeleteMs else keyRepeat.deleteMs).toLong())
+                        delay(clears.pace(SystemClock.uptimeMillis(), if (word) keyRepeat.wordDeleteMs else keyRepeat.deleteMs))
                     }
                 }
                 // Cancelled with the finger down (see the flick key's handler),
@@ -36237,7 +36420,11 @@ private fun Modifier.pointerInputKey(
                                     // A forward delete or an arrow on the arm keeps
                                     // going while the finger stays out on it.
                                     armRepeat = key.flickKey(live)?.takeIf { it.flickArmRepeats() }?.let { armKey ->
-                                        val clears = HeldDelete(holdClearsWords(armKey, textEditing), keyRepeat.lettersFirstMs)
+                                        val clears = HeldDelete(
+                                            holdClearsWords(armKey, textEditing),
+                                            keyRepeat.lettersFirstMs,
+                                            holdSpeedUp(armKey, keyRepeat),
+                                        )
                                         // A line is a lot to take at the pace of a
                                         // character: at 50 ms a step a whole wrapped
                                         // message was selected before the finger could
@@ -36282,7 +36469,9 @@ private fun Modifier.pointerInputKey(
                                                     word -> keyRepeat.wordDeleteMs
                                                     else -> keyRepeat.deleteMs
                                                 }
-                                                delay(stepMs.toLong())
+                                                // Lines keep their pace however long the
+                                                // hold: a reader has to be able to stop on one.
+                                                delay(if (lineForward != null) stepMs.toLong() else clears.pace(SystemClock.uptimeMillis(), stepMs))
                                             }
                                         }
                                     }
@@ -36663,12 +36852,12 @@ private fun Modifier.pointerInputKey(
                             }
                             armRepeat = dir?.let { key.flickKey(it) }?.takeIf { it.flickArmRepeats() || typingArm(it) }?.let { arm ->
                                 // A delete on the arm clears words when held (#1296).
-                                val clears = HeldDelete(holdClearsWords(arm, textEditing), keyRepeat.lettersFirstMs)
+                                val clears = HeldDelete(holdClearsWords(arm, textEditing), keyRepeat.lettersFirstMs, holdSpeedUp(arm, keyRepeat))
                                 val intervalMs = when {
                                     typingArm(arm) -> keyRepeat.customKeyMs
                                     arm.action.repeatsAsCaretMove() -> textEditing.repeatMs
                                     else -> keyRepeat.deleteMs
-                                }.toLong()
+                                }
                                 scope.launch {
                                     delay(keyRepeat.startDelayMs.toLong())
                                     armRepeated = true
@@ -36676,7 +36865,7 @@ private fun Modifier.pointerInputKey(
                                         repeatFeedback(vibrateOnRepeat, soundOnRepeat, onKeyPress, onKeySound, onKeyHaptic)
                                         val word = clears.takesWord(SystemClock.uptimeMillis())
                                         if (word) deleteSwipe.onHoldWord(arm.action.deletesForward()) else onKeyRepeat(arm)
-                                        delay(if (word) keyRepeat.wordDeleteMs.toLong() else intervalMs)
+                                        delay(clears.pace(SystemClock.uptimeMillis(), if (word) keyRepeat.wordDeleteMs else intervalMs))
                                     }
                                 }
                             } ?: dir?.let { key.flickKey(it) }?.let { arm ->
@@ -36893,7 +37082,11 @@ private fun Modifier.pointerInputKey(
                                             // number. The text-edit pad's delete
                                             // keys are delete keys too (issue
                                             // #226), so they count here as well.
-                                            val clears = HeldDelete(holdClearsWords(key, textEditing), keyRepeat.lettersFirstMs)
+                                            val clears = HeldDelete(
+                                                holdClearsWords(key, textEditing),
+                                                keyRepeat.lettersFirstMs,
+                                                holdSpeedUp(key, keyRepeat),
+                                            )
                                             val intervalMs = when {
                                                 key.action == KeyAction.Space -> keyRepeat.spaceMs
                                                 // Before the edit-key cadence, so a
@@ -36905,7 +37098,7 @@ private fun Modifier.pointerInputKey(
                                                 // Everything left is a key an author
                                                 // turned the repeat on for.
                                                 else -> keyRepeat.customKeyMs
-                                            }.toLong()
+                                            }
                                             // Held backspace stops once there is
                                             // nothing left to delete — no point
                                             // buzzing against an empty field. ⌦
@@ -36932,7 +37125,7 @@ private fun Modifier.pointerInputKey(
                                                 } else {
                                                     onKeyRepeat(key)
                                                 }
-                                                delay(if (word) keyRepeat.wordDeleteMs.toLong() else intervalMs)
+                                                delay(clears.pace(SystemClock.uptimeMillis(), if (word) keyRepeat.wordDeleteMs else intervalMs))
                                             }
                                         } else if (key.clipboardAction != null) {
                                             // Clipboard shortcut replaces the alternates popup
@@ -36955,11 +37148,15 @@ private fun Modifier.pointerInputKey(
                                                 val deletesBack = held.action.deletesBackward()
                                                 val deletesFwd = held.action.deletesForward()
                                                 // A held delete clears words as the delete key does (#1296).
-                                                val clears = HeldDelete(holdClearsWords(held, textEditing), keyRepeat.lettersFirstMs)
+                                                val clears = HeldDelete(
+                                                    holdClearsWords(held, textEditing),
+                                                    keyRepeat.lettersFirstMs,
+                                                    holdSpeedUp(held, keyRepeat),
+                                                )
                                                 val intervalMs = when {
                                                     deletesBack || deletesFwd -> keyRepeat.deleteMs
                                                     else -> textEditing.repeatMs
-                                                }.toLong()
+                                                }
                                                 onKeyRepeat(held)
                                                 delay(keyRepeat.startDelayMs.toLong())
                                                 while (
@@ -36975,7 +37172,7 @@ private fun Modifier.pointerInputKey(
                                                     )
                                                     val word = clears.takesWord(SystemClock.uptimeMillis())
                                                     if (word) deleteSwipe.onHoldWord(deletesFwd) else onKeyRepeat(held)
-                                                    delay(if (word) keyRepeat.wordDeleteMs.toLong() else intervalMs)
+                                                    delay(clears.pace(SystemClock.uptimeMillis(), if (word) keyRepeat.wordDeleteMs else intervalMs))
                                                 }
                                             }
                                         } else if (key.opensAlternatesPopup()) {

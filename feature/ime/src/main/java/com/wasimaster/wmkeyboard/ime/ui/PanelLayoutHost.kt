@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
@@ -197,12 +198,20 @@ private fun List<List<Key>>.positionOf(action: KeyAction): Pair<Int, Int>? {
  * that layer's and stops at its edge (issue #196). That is the rule the
  * editor's panel tab previews with, and the keyboard has to agree with it.
  *
+ * A tool's panel that is no layout (the calculator, the unit converter, the
+ * toolbox and the rest) follows the same rule while it covers the keys: it
+ * is drawn in the layout's theme, not the letters layer's (#1742). Only with
+ * the typing rows still under it, which are the layer's, does the layer's
+ * theme stay.
+ *
  * [layout] is the typing grid when the caller already has it built; without
  * it the grid is built here.
  */
 internal fun screenThemeId(state: KeyboardUiState, layout: KeyboardLayout? = null): String? {
-    val panelKind = state.panel.layoutKind ?: return (layout ?: currentLayout(state)).themeId
-    return state.panelLayout(panelKind).grid.themeId ?: state.layouts.themeId
+    val panelKind = state.panel.layoutKind
+    if (panelKind != null) return state.panelLayout(panelKind).grid.themeId ?: state.layouts.themeId
+    if (state.panel != PanelMode.NONE && !keyRowsUnderPanel(state)) return state.layouts.themeId
+    return (layout ?: currentLayout(state)).themeId
 }
 
 /**
@@ -596,8 +605,14 @@ private fun ClipboardHistoryPage(
                                     // The clipboard switcher (#1542) needs room for a name.
                                     session.showSearch || session.shelfChoices.isNotEmpty() -> Modifier.weight(key.width)
                                     // The bin and the fragments button with no
-                                    // pill: a square for each (#612).
-                                    else -> Modifier.width(HeaderToggleWidth * clipSearchCellParts(session).size)
+                                    // pill: a square for each (#612), and room for
+                                    // the count drawn before them. Without that
+                                    // room the count took it from the squares,
+                                    // and the bin shrank to a dot (#1771).
+                                    else -> Modifier.width(
+                                        HeaderToggleWidth * clipSearchCellParts(session).size +
+                                            if (clipCountShown(state, session)) clipCountWidth(session.shownItems.size) else 0.dp,
+                                    )
                                 }
                                 Box(
                                     modifier = cell
@@ -679,18 +694,32 @@ internal fun TextEditPanelHost(state: KeyboardUiState, callbacks: PanelLayoutCal
 @Composable
 internal fun NumpadPanelHost(state: KeyboardUiState, callbacks: PanelLayoutCallbacks) {
     val onClose = { callbacks.onPanelChange(PanelMode.NUMPAD) }
+    val spec = state.panelLayout(PanelKind.NUMPAD)
+    // The shipped pad is five columns: across a tablet, or a phone on its
+    // side, each key came out several times a letter's width (#1765). Held to
+    // a phone's width there, in the middle. A pad the user laid out keeps the
+    // whole width, since it may have the columns to use it.
+    val shipped = spec == BuiltInPanelLayouts.numpad(calculator = state.settings.numpadCalculatorLayout)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(keyRowsHeight(state)),
+        contentAlignment = Alignment.Center,
     ) {
         PanelLayoutGrid(
-            state, state.panelLayout(PanelKind.NUMPAD), callbacks, onClose,
+            state, spec, callbacks, onClose,
             fields = { _ -> },
-            modifier = Modifier.fillMaxSize(),
+            modifier = if (shipped) {
+                Modifier.fillMaxHeight().widthIn(max = ShippedNumpadMaxWidth).fillMaxWidth()
+            } else {
+                Modifier.fillMaxSize()
+            },
         )
     }
 }
+
+/** The widest the shipped Numpad is drawn: about a large phone held upright. */
+private val ShippedNumpadMaxWidth = 480.dp
 
 /**
  * The trackpad panel (issue #39): the pointing surface over whatever keys the
