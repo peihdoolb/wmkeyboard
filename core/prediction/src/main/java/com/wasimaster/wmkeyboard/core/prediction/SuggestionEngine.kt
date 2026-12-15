@@ -713,7 +713,10 @@ class SuggestionEngine(
             correctionStats.penalty(taps.typed, text) == CorrectionStats.Penalty.NONE
         val apply = found.getOrNull(0)?.let(::readingCase)?.takeIf(::usable)
         val text = apply ?: found.getOrNull(1)?.let(::readingCase)?.takeIf(::usable) ?: return null
-        return Revision(wrong, matchCase(wrong, text), followers, sure = apply != null)
+        // A word left whole at the space is not broken up here either.
+        val broken = apply != null && ' ' in apply && judgedWords.size == 1 &&
+            (writesCompounds() || breaksUp(taps.typed, apply, taps.points))
+        return Revision(wrong, matchCase(wrong, text), followers, sure = apply != null && !broken)
     }
 
     /**
@@ -1166,6 +1169,27 @@ class SuggestionEngine(
     var toneFormsFirst: Boolean = false
 
     /**
+     * Whether the strip leaves out the words of the language typed and offers
+     * only the ones its other languages have (#1685). The lists stay loaded,
+     * so what is typed still counts as a word and is left alone; only
+     * [suggest] answers differently.
+     */
+    @Volatile
+    var ownWordsHidden: Boolean = false
+
+    /** Whether [word], offered for [composing], is another language's, the user's own, or no word at all. */
+    private fun offeredWithoutOwn(word: String, composing: String): Boolean {
+        if (word.isEmpty() || word == composing || word.none(Char::isLetter)) return true
+        if (' ' in word) return word.split(' ').all { offeredWithoutOwn(it, composing) }
+        val lower = word.lowered()
+        if (languagesOwning(lower).any { it != primaryLanguageId }) return true
+        if (userLexicon.isAddedByHand(word) || contacts.contains(lower) || apps.contains(lower)) return true
+        // A reading of another language's phonetic scheme (मराठी for `marathi`).
+        return composing.isNotEmpty() && Character.UnicodeScript.of(word.codePointAt(0)) !=
+            Character.UnicodeScript.of(composing.codePointAt(0))
+    }
+
+    /**
      * The tone style Vietnamese words are offered in while Vietnamese is the
      * language typed ([VietnameseTones]): true for the old one (hòa), false
      * for the new one (hoà). Both spellings count as one word then. Null, the
@@ -1417,6 +1441,17 @@ class SuggestionEngine(
      */
     @Volatile
     var contactCapitalsEnabled: Boolean = true
+
+    /**
+     * Off while typing in an app, or under a mode, set to no automatic
+     * capitals (#1341): every word is then offered, glided and corrected to in
+     * small letters, whoever spells it with a capital, the lists, the openers
+     * of a sentence, a contact and the user's own memory alike. Two things
+     * still give one: a capital typed in the word itself ([matchCase]), and a
+     * spelling the user pinned. The IME sets it per field.
+     */
+    @Volatile
+    var automaticCapitals: Boolean = true
 
     /**
      * Every cased spelling of the loaded word lists whose language writes its
@@ -2913,6 +2948,9 @@ class SuggestionEngine(
                     GlideBeam.Candidate(display, c.score, c.shapeCost, c.tier, c.ahead)
                 }
             }
+            // A phrase's words are not settled yet, so nor is what stands
+            // before each: its reader asks [spellingAfter] once they are.
+            .let { if (phrase) it else glidesInContext(it, previousWord, limit) }
     }
 
     /**
@@ -3858,8 +3896,14 @@ class SuggestionEngine(
      * use. A no-op unless a secondary mix is configured, so a monolingual user
      * pays nothing. Words the primary already covers count toward the primary,
      * which is how a lightly-used secondary ends up damped relative to it.
+     *
+     * [learn] off, with learning switched off or in a private field, keeps
+     * only the field's own mix up to date: that is held in memory and gone
+     * with the field, and without it a field read as English once (words it
+     * held when it opened, or before the cursor moved) stayed English however
+     * much German was typed after.
      */
-    fun recordUsage(word: String) {
+    fun recordUsage(word: String, learn: Boolean = true) {
         if (secondaryDictionaries.isEmpty() && !englishAsSecondary) return
         val lower = word.lowered()
         // The field mix takes every owner at once — an ambiguous word is
@@ -3875,7 +3919,7 @@ class SuggestionEngine(
             else -> secondaryDictionaries.firstOrNull { it.langId in owners }?.langId
                 ?: primaryLanguageId
         }
-        mixConfidence.record(langId)
+        if (learn) mixConfidence.record(langId)
         // Confidences weight the walk sources; recorded use invalidates
         // cached walk results.
         generation.incrementAndGet()
@@ -4828,15 +4872,6 @@ class SuggestionEngine(
         private const val PACK_COUNT_SCALE = 50
 
         /**
-         * How far below the board's best word a candidate may score and still
-         * float, in the beam's log-space units — about a fifty-fold frequency
-         * ratio. Without a floor, sparse mode always paints exactly as many
-         * words as it is allowed, two of them rubbish, and the board never goes
-         * quiet; the Z10 shows nothing when it knows nothing.
-         */
-        private const val OCTOPUS_SCORE_SPREAD = 4.0
-
-        /**
          * No octopus until this much has been typed. After a single letter the
          * completions are essentially the unigram list, so every key lights up
          * with a word that says nothing about what the user is writing.
@@ -4854,6 +4889,9 @@ class SuggestionEngine(
          * and those read as noise sitting beside real completions.
          */
         private const val OCTOPUS_CORRECTION_DEPTH = 5
+
+        /** How much deeper a list is asked for when [ownWordsHidden] cuts most of it. */
+        private const val OWN_WORDS_DEPTH = 6
 
         /** How many readings of an ambiguous buffer dense mode fans out from. */
         private const val OCTOPUS_AMBIGUOUS_HEADS = 3
@@ -4908,6 +4946,34 @@ class SuggestionEngine(
         completionLanguage: String? = null,
         spellSuggestions: Boolean = allowRerank,
     ): List<String> {
+        // A phonetic layout's readings and the words a set of keys spells are
+        // what a space commits, so those lists are never cut.
+        val cut = ownWordsHidden && completionLanguage == null && keys?.isAmbiguous != true &&
+            phoneticBackend(phoneticLanguage) == null
+        val ranked = suggestAll(
+            composing, previousWord, phoneticLanguage, if (cut) limit * OWN_WORDS_DEPTH else limit, touch,
+            previousWord2, recentWords, allowRerank, keys, previousWord3, phoneticSlots, completionLanguage,
+            spellSuggestions,
+        )
+        return if (cut) ranked.filter { offeredWithoutOwn(it, composing) }.take(limit) else ranked
+    }
+
+    /** [suggest] before [ownWordsHidden] has its say. */
+    private fun suggestAll(
+        composing: String,
+        previousWord: String?,
+        phoneticLanguage: String? = null,
+        limit: Int,
+        touch: List<TouchPoint?>? = null,
+        previousWord2: String? = null,
+        recentWords: List<String> = emptyList(),
+        allowRerank: Boolean = false,
+        keys: KeySets? = null,
+        previousWord3: String? = null,
+        phoneticSlots: Int = DEFAULT_PHONETIC_SLOTS,
+        completionLanguage: String? = null,
+        spellSuggestions: Boolean = allowRerank,
+    ): List<String> {
         if (composing.isEmpty()) {
             return nextWords(previousWord, previousWord2, limit, previousWord3)
         }
@@ -4916,7 +4982,7 @@ class SuggestionEngine(
         }
         phoneticBackend(phoneticLanguage)?.let { backend ->
             val latinCompletions = {
-                suggest(
+                suggestAll(
                     composing, previousWord, phoneticLanguage = null, limit = limit, touch = touch,
                     previousWord2 = previousWord2, recentWords = recentWords, keys = keys,
                     previousWord3 = previousWord3,
@@ -5253,6 +5319,9 @@ class SuggestionEngine(
             // re-cased to follow what they have typed so far — the typed
             // pattern still wins, so a deliberate "BOSTON" is not undone.
             .map { if (it.contains('@')) it else matchCase(composing, displayForm(it, lower)) }
+            // A capital typed in the word itself is the word's case; with
+            // none, the word before says which of the user's spellings it is.
+            .let { if (composing == lower) spelledInContext(it, previousWord, limit) else it }
         if (ambiguous) return latin
         return withPhoneticSecondaries(latin, composing, previousWord, previousWord2, limit, phoneticSlots)
     }
@@ -5763,8 +5832,7 @@ class SuggestionEngine(
      *        for a Z10-sparse board and up to one per key
      * @param kinds which of [OctopusKind] the user allows on the keys
      * @param dense whether to fan the tries for keys the ranked candidates
-     *        left empty; also lifts the score floor, since filling the board is
-     *        the whole point of asking
+     *        left empty
      * @param pool the strip's own final words, best first — the candidates
      *        this hangs off keys before it considers any of its own
      * @param keyOf code point to the anchor code point of the key that types
@@ -5784,9 +5852,12 @@ class SuggestionEngine(
         perKey: Int = 1,
     ): List<OctopusWord> {
         if (limit <= 0 || kinds.isEmpty()) return emptyList()
-        // Dense mode means "fill the board", so the quietening floor that makes
-        // sparse mode feel like a Z10 would be working against it.
-        val spread = if (dense) Double.POSITIVE_INFINITY else OCTOPUS_SCORE_SPREAD
+        // No floor. The scores here are places in a list the engine has already
+        // ranked, so a floor on them is a cap on the place: it stopped at the
+        // ninth word, and a board whose first nine wanted the same few keys, or
+        // were corrections, went bare while good words sat tenth and after.
+        // [limit] and the length of the list are what keep a board quiet.
+        val spread = Double.POSITIVE_INFINITY
 
         if (composing.isEmpty()) {
             if (OctopusKind.NEXT_WORD !in kinds) return emptyList()
@@ -5806,8 +5877,7 @@ class SuggestionEngine(
         // With several letters to a key the buffer is anchor letters, so the
         // keys say how much of a word is typed. The readings as long as the
         // keys come out first: they have no next key, there are many of them,
-        // and their places pushed the words that do have one under the floor
-        // ([OCTOPUS_SCORE_SPREAD]) (#1572).
+        // and their places counted against the words that do have one (#1572).
         val ambiguous = keys?.isAmbiguous == true
         val offered = if (ambiguous) {
             pool.filter { octopusDivergence(composing, it, keys) < it.length }
@@ -5876,7 +5946,7 @@ class SuggestionEngine(
             .map { it.copy(word = matchCase(composing, displayForm(it.word))) }
     }
 
-    /** An order-ranked list as scored candidates, spaced to clear the floor. */
+    /** An order-ranked list as scored candidates. */
     private fun ranked(words: List<String>, kind: OctopusKind): List<OctopusCandidate> =
         words.mapIndexed { place, word ->
             OctopusCandidate(word, -place * OCTOPUS_STRIP_STEP, kind)
@@ -6384,6 +6454,77 @@ class SuggestionEngine(
      */
     @Volatile
     var phoneticPicks: Map<String, String> = emptyMap()
+
+    /**
+     * The several ways the user capitalises one word, told apart by the word
+     * before (#1823). Set by the IME; null leaves every word to the one
+     * spelling [displayOf] gives it.
+     */
+    @Volatile
+    var wordSpellings: WordSpellings? = null
+
+    /**
+     * [word] as the user writes it after [previousWord], or as it is when
+     * they have shown no habit there. A spelling the user pinned is the only
+     * one that word has, and where no capital is to be put in by the keyboard
+     * ([automaticCapitals]) this puts in none either.
+     */
+    fun spellingAfter(previousWord: String?, word: String): String {
+        val store = wordSpellings ?: return word
+        if (!spelledSeveralWays(word)) return word
+        return store.after(previousWord, word)?.takeIf { it == word || !userLexicon.isCasePinned(word.lowercase()) } ?: word
+    }
+
+    /** The other way the user writes [word], offered beside it, or null; see [WordSpellings.other]. */
+    private fun otherSpelling(previousWord: String?, word: String): String? {
+        val store = wordSpellings ?: return null
+        if (!spelledSeveralWays(word)) return null
+        return store.other(previousWord, word)?.takeUnless { userLexicon.isCasePinned(word.lowercase()) }
+    }
+
+    /** Whether the user writes a word as [spelling], capitals and all, beside another way of writing it. */
+    fun writesAs(spelling: String): Boolean = spelledSeveralWays(spelling) && wordSpellings?.holds(spelling) == true
+
+    private fun spelledSeveralWays(word: String): Boolean = automaticCapitals && !caseExact && '@' !in word
+
+    /**
+     * A strip's [words] spelled for the place after [previousWord], with the
+     * other spelling of the first word that has one right behind it. Only the
+     * two words in front are asked, so the strip never fills with pairs.
+     */
+    private fun spelledInContext(words: List<String>, previousWord: String?, limit: Int): List<String> {
+        if (wordSpellings == null) return words
+        val spelled = words.mapTo(LinkedHashSet()) { spellingAfter(previousWord, it) }.toList()
+        for (i in 0 until minOf(2, spelled.size)) {
+            val other = otherSpelling(previousWord, spelled[i]) ?: continue
+            if (other in spelled) break
+            return (spelled.take(i + 1) + other + spelled.drop(i + 1)).take(limit)
+        }
+        return spelled
+    }
+
+    /**
+     * [spelledInContext] for a glide. The other spelling takes the place a
+     * slip of the leader does ([withLeaderSlips]) and carries no score, so
+     * only a tap or the picker can ever type it.
+     */
+    private fun glidesInContext(
+        words: List<GlideBeam.Candidate>,
+        previousWord: String?,
+        limit: Int,
+    ): List<GlideBeam.Candidate> {
+        if (wordSpellings == null) return words
+        val spelled = words.map { c ->
+            val word = spellingAfter(previousWord, c.word)
+            if (word == c.word) c else GlideBeam.Candidate(word, c.score, c.shapeCost, c.tier, c.ahead)
+        }
+        val leader = spelled.firstOrNull()?.takeIf { it.ahead == 0 } ?: return spelled
+        val other = otherSpelling(previousWord, leader.word) ?: return spelled
+        if (spelled.any { it.word == other }) return spelled
+        val at = minOf(GLIDE_SLIP_SLOT, spelled.size)
+        val offered = GlideBeam.Candidate(other, Double.NEGATIVE_INFINITY, Double.POSITIVE_INFINITY, leader.tier)
+        return (spelled.take(at) + offered + spelled.drop(at)).take(limit)
+    }
 
     /**
      * Desktop Avro's 737 endings, romanized ending to its Bengali, which the
@@ -7261,6 +7402,10 @@ class SuggestionEngine(
         val lower = composing.lowered()
         val languageId = backend.scheme.languageId
         val index = backend.index
+        // The language's own: a listed spelling or the rules' reading being a
+        // dictionary word is exact; a fold sibling is a looser claim.
+        val forms = backend.spellings.lookup(composing).filterNot(::suppressed)
+        val loanword = forms.isNotEmpty() && backend.spellings.isLoanword(composing)
         // English: the bundled list, or a word the user has taught the
         // keyboard under English. A word on the never-suggest list is not one
         // the keyboard volunteers in either script.
@@ -7269,12 +7414,12 @@ class SuggestionEngine(
             dictionary.contains(lower) ->
                 PhoneticScriptVerdict.commonness(dictionary.frequencyOf(lower), englishMaxFrequency())
             userLexicon.contains(lower) && userLexicon.languageOf(lower) == EN -> LEARNED_LATIN_COMMONNESS
+            // A loanword the bundled list is too old to have (`wifi`): its
+            // place on the loanword list says it is English, and about as
+            // common as the others there, which is what a taught word gets.
+            loanword && backend.scheme.isEnglishLoanword(lower) -> LEARNED_LATIN_COMMONNESS
             else -> null
         }
-        // The language's own: a listed spelling or the rules' reading being a
-        // dictionary word is exact; a fold sibling is a looser claim.
-        val forms = backend.spellings.lookup(composing).filterNot(::suppressed)
-        val loanword = forms.isNotEmpty() && backend.spellings.isLoanword(composing)
         val exact = maxOf(
             forms.maxOfOrNull { index.frequencyOf(it) } ?: 0,
             index.frequencyOf(backend.scheme.transliterate(composing)),
@@ -7546,7 +7691,7 @@ class SuggestionEngine(
         // holds keys from the lexicon beside surface spellings from the
         // contacts ("boston" and "Boston"), and restoring the capital makes
         // them one word — so the fold comes after the restore (#172).
-        return result.map { displayForm(it) }.distinctBy(WordKey::of)
+        return result.map { spellingAfter(previousWord, displayForm(it)) }.distinctBy(WordKey::of)
     }
 
     /**
@@ -7888,15 +8033,32 @@ class SuggestionEngine(
         fastTyping: Boolean = false,
         ownCapital: Boolean = false,
     ): CorrectionDecision {
-        val decision = withListCapital(
+        val decision = spelledFix(
             word,
-            decideCorrectionOf(word, touch, timingMultiplier, previousWord, keys, fastTyping),
+            withListCapital(
+                word,
+                decideCorrectionOf(word, touch, timingMultiplier, previousWord, keys, fastTyping),
+            ),
+            previousWord,
         )
         val fixed = decision.apply ?: return decision
         if (!ownCapital || word.firstOrNull()?.isUpperCase() != true) return decision
         val lower = word.lowered()
         if (inDictionaries(lower) || userLexicon.isEstablished(lower, learnedWordMinCount)) return decision
         return CorrectionDecision(offer = fixed)
+    }
+
+    /**
+     * [decision] with the fix spelled as the user writes it after
+     * [previousWord] (#1823), as the strip shows it. Only a fix of the
+     * letters: a word typed right keeps the case it was typed in, whatever
+     * the habit, and one typed with a capital keeps that.
+     */
+    private fun spelledFix(word: String, decision: CorrectionDecision, previousWord: String?): CorrectionDecision {
+        val fix = decision.apply ?: return decision
+        if (word != word.lowered() || fix.equals(word, ignoreCase = true)) return decision
+        val spelled = spellingAfter(previousWord, fix)
+        return if (spelled == fix) decision else decision.copy(apply = spelled)
     }
 
     private fun decideCorrectionOf(
@@ -8203,6 +8365,8 @@ class SuggestionEngine(
             spelling?.takeIf { it == listed || !inDictionaries(lower, includePlatform = false) }
         val spelling = when {
             userLexicon.isCasePinned(lower) -> asked(own)
+            // No automatic capitals in this app (#1341).
+            !automaticCapitals -> null
             // A word learned in small letters is the word as typed, not a
             // choice of case: it is how a lone "i" got learned the one time
             // its capital was held back, and from then on it outvoted the
@@ -8330,6 +8494,10 @@ class SuggestionEngine(
      * about a word it does not have: German's `Gift` and `Art` are nouns, and
      * with German as a second language they must not capitalize the English
      * words typed on an English layout.
+     *
+     * The Vietnamese list is the exception. It is counted from web text, where
+     * a foreign word is mostly a name being quoted, so it has Hell and no
+     * hell. Another language of the mix that has the word spells it instead.
      */
     private fun listSpelling(key: String): String? {
         val spelling = listSpellingOf(key) ?: return null
@@ -8350,6 +8518,13 @@ class SuggestionEngine(
                 all[lang]?.let { DictionaryCapitals.spelling(it, key, TurkicCase.applies(lang)) }
                     ?: bundled[lang]?.let { DictionaryCapitals.spelling(it, key) }
             }
+        if (primaryLanguageId == VietnameseForms.LANGUAGE && !VietnameseForms.spellsVietnamese(key)) {
+            val others = if (mixLanguageIds().size > 1) languagesOwning(key) - VietnameseForms.LANGUAGE else emptySet()
+            if (others.isNotEmpty()) {
+                val spellings = others.map { spelled(it) }
+                return if (spellings.any { it == null }) null else spellings.first()
+            }
+        }
         spelled(primaryLanguageId.ifBlank { EN })?.let { return it }
         if (activeDictionary.contains(key) || customDictionary.contains(key)) return null
         for (secondary in secondaryDictionaries) {
@@ -9212,7 +9387,7 @@ class SuggestionEngine(
      * begun (#1311): كتاب offers كتابها and كتابهم, مدرستك offers مدرستكم
      * ([ArabicClitics.endings]). A stem and ending are a guess the lists can't
      * check, so only with a spell checker installed (Ayaspell for Arabic),
-     * and only the forms it accepts. At the stem's own score, less
+     * and only the forms it vouches for ([ArabicClitics.takes]). At the stem's own score, less
      * [ARABIC_PREFIX_DAMP] once some of the ending is typed and
      * [ARABIC_ENDING_DAMP] while none is, which keeps them behind the words
      * the lists complete to.
@@ -9223,7 +9398,7 @@ class SuggestionEngine(
         for (e in ArabicClitics.endings(lower)) {
             if (e.whole == lower) continue
             val stem = rankedDictionaryScore(e.stem, sources)
-            if (!stem.isFinite() || !wordChecker.accepts(e.whole)) continue
+            if (!stem.isFinite() || !ArabicClitics.takes(e, wordChecker::accepts)) continue
             val damp = if (e.typedEnding > 0) ARABIC_PREFIX_DAMP else ARABIC_ENDING_DAMP
             merged.merge(e.whole, stem - damp, ::maxOf)
         }
@@ -9642,8 +9817,12 @@ class SuggestionEngine(
     fun elide(word: String): String? {
         val reading = apostropheReading(word.lowered()) ?: return null
         if (!reading.shadowed) return null
-        return matchCase(word, reading.spelling).takeIf { it != word }
+        return matchCase(word, apostropheCase(reading.spelling)).takeIf { it != word }
     }
+
+    /** An apostrophe [spelling] as this field wants it: `i'm` where [automaticCapitals] are off. */
+    private fun apostropheCase(spelling: String): String =
+        if (automaticCapitals || caseExact) spelling else spelling.lowered()
 
     /**
      * The apostrophe spelling [word] may have been meant as, when it is a
@@ -9654,7 +9833,7 @@ class SuggestionEngine(
     fun apostropheOffer(word: String): String? {
         val reading = apostropheReading(word.lowered()) ?: return null
         if (reading.shadowed) return null
-        return matchCase(word, reading.spelling).takeIf { it != word }
+        return matchCase(word, apostropheCase(reading.spelling)).takeIf { it != word }
     }
 
     /**
@@ -9673,11 +9852,11 @@ class SuggestionEngine(
 
     /** [Apostrophes.fixExplicit] for a glided [word], less a contraction the user has hidden (#1669). */
     fun declaredContraction(word: String): String? =
-        Apostrophes.fixExplicit(word)?.takeUnless { hidesRepair(word.lowered(), it) }
+        Apostrophes.fixExplicit(word)?.takeUnless { hidesRepair(word.lowered(), it) }?.let(::apostropheCase)
 
     /** [Apostrophes.leadsAfter] for a glided [word], less a contraction the user has hidden (#1669). */
     fun leadingContraction(word: String, previousWord: String?): String? =
-        Apostrophes.leadsAfter(word, previousWord)?.takeUnless { hidesRepair(word.lowered(), it) }
+        Apostrophes.leadsAfter(word, previousWord)?.takeUnless { hidesRepair(word.lowered(), it) }?.let(::apostropheCase)
 
     /**
      * The engine's own verdict on [word], from the dictionaries and the walk
@@ -10140,7 +10319,8 @@ class SuggestionEngine(
         // spaces put back they came out as *hier hergestellt* and, a letter
         // changed on the way, *zweihundert achtundzwanzig*. In a compounding
         // language a reading that splits the buffer is offered, not applied.
-        if (apply != null && ' ' in apply && writesCompounds()) {
+        // So is one that breaks up a long word with nothing to show for it.
+        if (apply != null && ' ' in apply && (writesCompounds() || breaksUp(lower, apply, points))) {
             offer = apply
             apply = null
         }
@@ -10172,7 +10352,7 @@ class SuggestionEngine(
             val shown = displayForm(key)
             when {
                 shown != key -> shown
-                inDictionaries(key) || userLexicon.contains(key) -> key
+                !automaticCapitals || inDictionaries(key) || userLexicon.contains(key) -> key
                 else -> word
             }
         }
@@ -10334,6 +10514,25 @@ class SuggestionEngine(
      * more often than two words with the space left out.
      */
     private fun writesCompounds(): Boolean = baseLanguage(primaryLanguageId) in COMPOUNDING_LANGUAGES
+
+    /**
+     * Whether [reading] breaks the long word [typed] into pieces nothing
+     * vouches for ([BrokenWords]), [points] being its taps as [pointsOf] has
+     * them. Only in the languages that build their long words from endings.
+     */
+    private fun breaksUp(typed: String, reading: String, points: FloatArray?): Boolean {
+        if (baseLanguage(primaryLanguageId) !in BrokenWords.LANGUAGES) return false
+        return BrokenWords.isBroken(
+            typed,
+            reading,
+            knownPair = { left, right -> knownPhrase(left.lowered(), right.lowered()) },
+            barTap = { at ->
+                val y = points?.getOrNull(at * 2 + 1)
+                val center = touchModelField?.center(typed[at])
+                y != null && center != null && typed[at] in spaceAdjacentKeys && y - center.y >= SPACE_SLIP_MIN_DROP
+            },
+        )
+    }
 
     /** A reading that spends slips and a real edit together. */
     private fun mixesSlips(c: FuzzyBeamSearch.ScoredCandidate): Boolean = c.slips > 0 && c.edits > c.slips
@@ -10576,6 +10775,7 @@ class SuggestionEngine(
      */
     fun displayOf(word: String): String {
         if (word.isEmpty()) return word
+        if (!automaticCapitals && !caseExact) return withoutCapitals(word)
         val key = word.lowercase()
         if (key != word) return word
         // The list's commonest spelling, before anything the user's own case
@@ -10595,6 +10795,16 @@ class SuggestionEngine(
         if (userLexicon.isCasePinned(key)) return word
         val listed = listSpelling(key)
         return platformCapital(key, listed) ?: listed ?: word
+    }
+
+    /**
+     * [word] as [automaticCapitals] off leaves it: in small letters, unless the
+     * user pinned a spelling for it. An address is stored text, not a word.
+     */
+    private fun withoutCapitals(word: String): String {
+        if ('@' in word) return word
+        val lower = word.lowered()
+        return userLexicon.displayOf(lower)?.takeIf { userLexicon.isCasePinned(lower) } ?: lower
     }
 
     /**

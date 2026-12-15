@@ -397,6 +397,9 @@ enum class CaptureTarget(
     /** The line being typed on the calculator's equation page (#1574), or the name one is saved under. */
     CALC_SHEET(takesWords = false),
     CONVERTER(takesWords = false),
+
+    /** The currency converter's search for a currency: filters as it is typed, Enter takes the first. */
+    CURRENCY_SEARCH(takesWords = true),
     WORD_SPELL(takesWords = true),
     EMOJI_SEARCH(takesWords = true),
     MEDIA_SEARCH(takesWords = true),
@@ -510,6 +513,9 @@ enum class CaptureTarget(
     /** An app folder's name in the app launcher (#919): one line, Enter keeps it. */
     LAUNCHER_FOLDER_NAME(takesWords = true),
 
+    /** The user's note on an app in the app launcher (#1836): one line, Enter keeps it. */
+    LAUNCHER_NOTE(takesWords = true),
+
     /** The kaomoji tab's search: filters by tag and face as it is typed, Enter puts the first in. */
     KAOMOJI_SEARCH(takesWords = true),
 
@@ -534,6 +540,27 @@ enum class CaptureTarget(
      * password must not be guessed at or learned, and the rest are names.
      */
     WMPASS_TEXT(takesWords = false),
+
+    /** The Browser tool's address bar (#1783): an address or a search, offered as it is typed, Enter goes. */
+    BROWSER_URL(takesWords = true),
+
+    /** The Browser tool's find in page, and its history's search. */
+    BROWSER_FIND(takesWords = true),
+
+    /**
+     * A field inside a page that holds words. The buffer is a copy of the
+     * page's: each edit is played to the page, see `ime.browser.PageFieldEdit`.
+     */
+    BROWSER_PAGE(takesWords = true),
+
+    /**
+     * A field inside a page that holds something else: a password, a number,
+     * an address. Never learned from, and no undo step keeps what was in it.
+     */
+    BROWSER_PLAIN(takesWords = false),
+
+    /** The answer to a question a page asks, or a date box's value. */
+    BROWSER_PROMPT(takesWords = false),
     ;
 
     /**
@@ -569,7 +596,7 @@ enum class CaptureTarget(
      */
     val handsKeysToApp: Boolean
         get() = this != TYPING_TEST && this != WORD_SPELL && this != TOOLBOX_SEARCH &&
-            this != TOOLBOX_FOLDER_NAME && this != LAUNCHER_FOLDER_NAME &&
+            this != TOOLBOX_FOLDER_NAME && this != LAUNCHER_FOLDER_NAME && this != LAUNCHER_NOTE &&
             // The snippet waits to go in at the app's caret: typing there
             // first would put the answer somewhere else entirely.
             this != SNIPPET_ASK &&
@@ -604,14 +631,17 @@ enum class CaptureTarget(
             this == CLIPBOARD_SEARCH || this == FIND_QUERY || this == SNIPPET_SEARCH ||
             this == NOTE_SEARCH || this == NOTE_TAG || this == CLOCK_SEARCH || this == TOOLBOX_SEARCH ||
             this == HA_SEARCH || this == KAOMOJI_SEARCH || this == KAOMOJI_TAG || this == UNICODE_SEARCH ||
-            this == WMPASS_SEARCH || this == GALLERY_SEARCH
+            this == WMPASS_SEARCH || this == GALLERY_SEARCH || this == BROWSER_URL || this == BROWSER_FIND ||
+            this == CURRENCY_SEARCH
 
     /**
      * Whether a conversion picked here, the kanji a reading means, is
      * remembered for the next time. Everywhere but the gallery's searches
-     * (#1638): what is typed there is the names of the user's own files.
+     * (#1638): what is typed there is the names of the user's own files. And
+     * but the browser's (#1783): its pages may be open in incognito.
      */
-    val learnsConversions: Boolean get() = this != GALLERY_SEARCH
+    val learnsConversions: Boolean
+        get() = this != GALLERY_SEARCH && this != BROWSER_URL && this != BROWSER_FIND && this != BROWSER_PAGE
 }
 
 /**
@@ -624,7 +654,8 @@ enum class CaptureTarget(
 val CaptureTarget.closesPairs: Boolean
     get() = when (this) {
         CaptureTarget.CLIP_JOINER, CaptureTarget.CLIP_BASE, CaptureTarget.CLIP_APPEND, CaptureTarget.FIND_QUERY -> true
-        CaptureTarget.WORD_SPELL, CaptureTarget.KDE_REMOTE -> false
+        // A page's own editor may close its brackets itself, and would do it twice.
+        CaptureTarget.WORD_SPELL, CaptureTarget.KDE_REMOTE, CaptureTarget.BROWSER_PAGE -> false
         else -> takesWords && movableCaret && !isSearch
     }
 

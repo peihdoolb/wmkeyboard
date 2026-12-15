@@ -4,6 +4,7 @@ import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.annotation.StringRes
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -31,8 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -406,7 +409,9 @@ internal fun EmojiSettings(
         }
         // Straight after the picker, because "Installed" is the option that
         // needs a font to have arrived from somewhere first.
-        item(visible = !OfflineBuild.isThisBuild, level = SettingLevel.STANDARD, waitsOnSetting = false) { AddonStoreRow(AddonType.EmojiFont, onNavigate) }
+        item(visible = !OfflineBuild.isThisBuild, level = SettingLevel.STANDARD, waitsOnSetting = false) {
+            EmojiFontShelf(onNavigate)
+        }
         item(level = SettingLevel.STANDARD) {
             // The phone is always the one to blame here: an emoji the chosen
             // font is missing is drawn in the phone's own emoji font instead,
@@ -783,6 +788,28 @@ private fun InstalledEmojiFontList(repository: SettingsRepository, settings: Liv
     Spacer(Modifier.height(8.dp))
 }
 
+private val EMOJI_FONT_SHELF = setOf(AddonType.EmojiFont)
+
+/**
+ * The emoji fonts of the add-on store, as cards (#1859): each one's picture is
+ * a sample of its emoji, which is all there is to choose by. A press opens the
+ * font's page, where one that comes in several styles has them all.
+ */
+@Composable
+private fun EmojiFontShelf(onNavigate: (String) -> Unit) {
+    val shelf = rememberAddonShelf(EMOJI_FONT_SHELF)
+    Column {
+        if (shelf.addons.isNotEmpty()) CaptionText(stringResource(R.string.langemoji_emoji_font_shelf_caption))
+        AddonShelfCards(
+            shelf,
+            modifier = Modifier.padding(horizontal = 12.dp),
+            onInstall = rememberShelfInstaller(),
+            onOpen = { onNavigate(addonDetailRoute(it.manifestUrl, it.entry.id)) },
+        )
+        AddonStoreRow(AddonType.EmojiFont, onNavigate)
+    }
+}
+
 /**
  * Picks a font file off the phone and adds it to the emoji font library,
  * selected (#657, #970), with a dialog for a file that is refused. Returned
@@ -820,21 +847,21 @@ private fun rememberEmojiFontImport(repository: SettingsRepository): () -> Unit 
                         repository.setInstalledEmojiFont(result.font.id)
                         // The same file again is the font already listed (#1677).
                         if (result.alreadyInstalled) {
-                            android.widget.Toast.makeText(
+                            com.wasimaster.wmkeyboard.core.util.AppToast.makeText(
                                 context,
-                                context.getString(R.string.fonts_import_already_message, result.font.name),
-                                android.widget.Toast.LENGTH_LONG,
+                                context.safeString(R.string.fonts_import_already_message, result.font.name),
+                                com.wasimaster.wmkeyboard.core.util.AppToast.LENGTH_LONG,
                             ).show()
                         }
                     }
                     is FontImportResult.NotAFont -> importError = context.getString(result.messageRes)
-                    FontImportResult.TooManyFonts -> importError = context.resources.getQuantityString(
+                    FontImportResult.TooManyFonts -> importError = context.resources.safeQuantityString(
                         R.plurals.fonts_import_limit_message,
                         FontStore.MAX_FONTS,
                         FontStore.MAX_FONTS,
                     )
                     is FontImportResult.Failed -> importError =
-                        context.getString(result.messageRes, *result.messageArgs.toTypedArray())
+                        context.safeString(result.messageRes, *result.messageArgs.toTypedArray())
                 }
             }
         }

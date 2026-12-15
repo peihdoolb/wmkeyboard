@@ -77,10 +77,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.annotation.StringRes
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -204,7 +206,7 @@ internal fun SnippetSettings(
         val before = store?.items() ?: return
         mutate { it.remove(snippet.id) }
         snackbar?.undo(
-            message = context.getString(R.string.expander_deleted_snackbar, snippet.label),
+            message = context.safeString(R.string.expander_deleted_snackbar, snippet.label),
             undoLabel = undoLabel,
         ) {
             mutate { it.replaceAll(before) }
@@ -237,7 +239,7 @@ internal fun SnippetSettings(
                 }.isSuccess
             }
             message = if (ok) {
-                context.resources.getQuantityString(
+                context.resources.safeQuantityString(
                     R.plurals.expander_saved_count, current.size, current.size,
                 )
             } else {
@@ -282,7 +284,7 @@ internal fun SnippetSettings(
             folders = s.folders()
             message = buildString {
                 append(
-                    context.resources.getQuantityString(
+                    context.resources.safeQuantityString(
                         R.plurals.expander_imported_count,
                         parsed.snippets.size,
                         parsed.snippets.size,
@@ -346,7 +348,7 @@ internal fun SnippetSettings(
             } else {
                 pendingExport = written
                 if (written.isEmpty()) {
-                    message = context.resources.getQuantityString(
+                    message = context.resources.safeQuantityString(
                         R.plurals.expander_saved_count, current.size, current.size,
                     )
                 }
@@ -372,7 +374,7 @@ internal fun SnippetSettings(
                 }.isSuccess
             }
             message = if (ok) {
-                context.resources.getQuantityString(R.plurals.expander_saved_count, current.size, current.size)
+                context.resources.safeQuantityString(R.plurals.expander_saved_count, current.size, current.size)
             } else {
                 context.getString(R.string.expander_export_error)
             }
@@ -401,7 +403,7 @@ internal fun SnippetSettings(
             } else {
                 pendingExport = written
                 if (written.isEmpty()) {
-                    message = context.resources.getQuantityString(
+                    message = context.resources.safeQuantityString(
                         R.plurals.expander_saved_count, current.size, current.size,
                     )
                 }
@@ -697,7 +699,7 @@ internal fun SnippetSettings(
             val before = store?.items() ?: return@SnippetGroup
             mutate { s -> picked.forEach { s.remove(it.id) } }
             snackbar?.undo(
-                message = context.resources.getQuantityString(R.plurals.expander_deleted_many_snackbar, picked.size, picked.size),
+                message = context.resources.safeQuantityString(R.plurals.expander_deleted_many_snackbar, picked.size, picked.size),
                 undoLabel = undoLabel,
             ) { mutate { it.replaceAll(before) } }
         },
@@ -909,7 +911,7 @@ internal fun SnippetFolderScreen(
         val before = store?.items() ?: return
         mutate { it.remove(snippet.id) }
         snackbar?.undo(
-            message = context.getString(R.string.expander_deleted_snackbar, snippet.label),
+            message = context.safeString(R.string.expander_deleted_snackbar, snippet.label),
             undoLabel = undoLabel,
         ) {
             mutate { it.replaceAll(before) }
@@ -975,7 +977,7 @@ internal fun SnippetFolderScreen(
             val before = store?.items() ?: return@SnippetGroup
             mutate { s -> picked.forEach { s.remove(it.id) } }
             snackbar?.undo(
-                message = context.resources.getQuantityString(R.plurals.expander_deleted_many_snackbar, picked.size, picked.size),
+                message = context.resources.safeQuantityString(R.plurals.expander_deleted_many_snackbar, picked.size, picked.size),
                 undoLabel = undoLabel,
             ) { mutate { it.replaceAll(before) } }
         },
@@ -999,7 +1001,7 @@ internal fun SnippetFolderScreen(
                 val before = store?.items() ?: return@SnippetBulkEditDialog
                 mutate { it.editFolder(folderId, edit) }
                 snackbar?.undo(
-                    message = context.getString(R.string.expander_folder_bulk_done_snackbar, here.name),
+                    message = context.safeString(R.string.expander_folder_bulk_done_snackbar, here.name),
                     undoLabel = undoLabel,
                 ) {
                     mutate { it.replaceAll(before) }
@@ -1352,14 +1354,14 @@ private fun SnippetGroup(
                 }.isSuccess
             }
             pickedIds = emptySet()
-            android.widget.Toast.makeText(
+            com.wasimaster.wmkeyboard.core.util.AppToast.makeText(
                 context,
                 if (ok) {
-                    context.resources.getQuantityString(R.plurals.expander_saved_count, picked.size, picked.size)
+                    context.resources.safeQuantityString(R.plurals.expander_saved_count, picked.size, picked.size)
                 } else {
                     context.getString(R.string.expander_export_error)
                 },
-                android.widget.Toast.LENGTH_LONG,
+                com.wasimaster.wmkeyboard.core.util.AppToast.LENGTH_LONG,
             ).show()
         }
     }
@@ -1940,10 +1942,10 @@ private fun SnippetEditorForm(
             if (name != null) {
                 image = name
             } else {
-                android.widget.Toast.makeText(
+                com.wasimaster.wmkeyboard.core.util.AppToast.makeText(
                     context,
                     R.string.rows_snippet_picture_failed,
-                    android.widget.Toast.LENGTH_LONG,
+                    com.wasimaster.wmkeyboard.core.util.AppToast.LENGTH_LONG,
                 ).show()
             }
         }

@@ -43,7 +43,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,7 +50,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -107,9 +105,13 @@ import com.wasimaster.wmkeyboard.core.settings.FloatingCategory
 import com.wasimaster.wmkeyboard.core.settings.FloatingMenuAnimation
 import com.wasimaster.wmkeyboard.core.settings.SystemButton
 import com.wasimaster.wmkeyboard.core.settings.categoryById
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.ime.R
 import com.wasimaster.wmkeyboard.ime.ui.IconDefaults
 import com.wasimaster.wmkeyboard.ime.ui.ModeIcons
+import com.wasimaster.wmkeyboard.ime.ui.ResolvedIcon
+import com.wasimaster.wmkeyboard.ime.ui.resolvedPainter
 import com.wasimaster.wmkeyboard.ime.ui.toolLabelRes
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -269,12 +271,12 @@ fun floatingActionName(
 ): String = when (action) {
     is FloatingAction.App -> FloatingAppIcons.label(context, action)
     // Told apart from the same tool opened in the keyboard (#1155).
-    is FloatingAction.Applet -> context.getString(
+    is FloatingAction.Applet -> context.safeString(
         R.string.ime_floating_applet_name,
         context.getString(toolLabelRes(action.tool)),
     )
     // Both names, so a pair reads as what it opens (#1140).
-    is FloatingAction.AppPair -> context.getString(
+    is FloatingAction.AppPair -> context.safeString(
         R.string.ime_floating_pair_name,
         FloatingAppIcons.label(context, action.first) ?: action.first,
         FloatingAppIcons.label(context, action.second) ?: action.second,
@@ -309,12 +311,13 @@ internal fun floatingActionLabelRes(action: FloatingAction, keyboardUp: Boolean)
 
 /**
  * The glyph or the picture inside a disc: an app's own icon (#922), which
- * fills most of the disc as a launcher's does, or a tinted glyph.
+ * fills most of the disc as a launcher's does, or a tinted glyph, [image]
+ * among them when it is drawn in one colour.
  */
 @Composable
 private fun FloatingGlyph(
     icon: ImageVector,
-    image: ImageBitmap?,
+    image: ResolvedIcon?,
     tint: Color,
     sizeDp: Float,
     shape: FloatingButtonShape,
@@ -323,9 +326,12 @@ private fun FloatingGlyph(
     // In the shape's own middle, not its box's (#1372).
     val shift = remember(shape) { floatingIconOffset(shape) }
     val at = Modifier.offset((shift.x * boxDp).dp, (shift.y * boxDp).dp)
-    if (image != null) {
+    val painter = image?.let { resolvedPainter(it) }
+    if (painter != null && image?.monochrome == true) {
+        Icon(painter, contentDescription = null, tint = tint, modifier = at.size(sizeDp.dp))
+    } else if (painter != null) {
         Image(
-            image,
+            painter,
             contentDescription = null,
             contentScale = ContentScale.Fit,
             modifier = at.size((sizeDp * APP_ICON_SCALE / ICON_SCALE).dp),
@@ -355,7 +361,7 @@ fun FloatingButtonFace(
     pressed: Boolean = false,
     contentDescription: String? = null,
     shape: FloatingButtonShape = FloatingButtonShape.CIRCLE,
-    image: ImageBitmap? = null,
+    image: ResolvedIcon? = null,
     roundness: Int = 0,
 ) {
     val palette = floatingPalette(style)
@@ -448,7 +454,7 @@ fun FloatingMenuItem(
     modifier: Modifier = Modifier,
     hovered: Boolean = false,
     shape: FloatingButtonShape = FloatingButtonShape.CIRCLE,
-    image: ImageBitmap? = null,
+    image: ResolvedIcon? = null,
     sizeDp: Int = FLOATING_MENU_ITEM_DP,
     roundness: Int = 0,
     active: Boolean = false,
@@ -1014,7 +1020,7 @@ internal class FloatingFlickSlot(
     val center: Offset,
     val icon: ImageVector,
     val label: String,
-    val image: ImageBitmap? = null,
+    val image: ResolvedIcon? = null,
     /** A phone switch that is on (#1364). */
     val active: Boolean = false,
 )
@@ -1058,7 +1064,7 @@ internal class FloatingMenuSlot(
     val action: FloatingAction,
     val icon: ImageVector,
     val label: String,
-    val image: ImageBitmap? = null,
+    val image: ResolvedIcon? = null,
     /** A phone switch that is on (#1364), filled with the accent. */
     val active: Boolean = false,
     /** The name of the slot's floating box version (#1401), or null for a slot that has none. */
@@ -1074,7 +1080,7 @@ internal class FloatingDismissState {
 internal class FloatingFaceState {
     var icon by mutableStateOf<ImageVector>(Icons.Outlined.Keyboard)
     var label by mutableStateOf("")
-    var image by mutableStateOf<ImageBitmap?>(null)
+    var image by mutableStateOf<ResolvedIcon?>(null)
     var style by mutableStateOf(FloatingButtonStyle.AUTO)
     var shape by mutableStateOf(FloatingButtonShape.CIRCLE)
     var roundness by mutableStateOf(0)

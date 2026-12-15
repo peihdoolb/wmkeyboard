@@ -49,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -81,7 +82,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +97,7 @@ import com.wasimaster.wmkeyboard.core.tools.CompoundUnits
 import com.wasimaster.wmkeyboard.core.tools.CryptoCatalog
 import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
 import com.wasimaster.wmkeyboard.core.tools.CurrencyClient
+import com.wasimaster.wmkeyboard.core.tools.CurrencySearch
 import com.wasimaster.wmkeyboard.core.tools.RatesText
 import com.wasimaster.wmkeyboard.core.tools.SymbolCatalog
 import com.wasimaster.wmkeyboard.core.tools.UnicodeSearch
@@ -105,6 +106,7 @@ import com.wasimaster.wmkeyboard.core.tools.ToolPrefill
 import com.wasimaster.wmkeyboard.core.tools.UnitConvert
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.ime.CaptureTarget
+import com.wasimaster.wmkeyboard.ime.CurrencySearchEntry
 import com.wasimaster.wmkeyboard.ime.CurrencyUi
 import com.wasimaster.wmkeyboard.ime.FocusRegion
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
@@ -734,6 +736,10 @@ data class ConverterCallbacks(
     val onUnitSelection: (String) -> Unit = {},
     val onCurrencyPairChange: (String, String) -> Unit = { _, _ -> },
     val onCurrencyRefresh: () -> Unit = {},
+    /** Opens the search for a currency, for one side of the pair; null shuts it. */
+    val onCurrencySearch: (CurrencySearchEntry?) -> Unit = {},
+    /** A currency the search found, for the side it was opened for. */
+    val onCurrencyFound: (String) -> Unit = {},
     /**
      * Reads the rates page on the clipboard (#1590). Called back with null
      * once its rates are saved, or with what was wrong with it.
@@ -1440,6 +1446,19 @@ internal fun CurrencyPanel(
             }
             is CurrencyUi.Ready -> {
                 val sections = remember(currency.rates) { codeSections(currency.rates) }
+                // The search types on the keyboard's own keys, which the box
+                // and the full screen do not have.
+                val searchable = state.panel == PanelMode.CURRENCY && !LocalInFloatingBox.current
+                val search = state.toolText.currencySearch?.takeIf { searchable }
+                if (search != null) {
+                    CurrencyResults(state, search, currency.rates, callbacks.onCurrencyFound)
+                    return@Column
+                }
+                val openSearch: ((Boolean) -> Unit)? = if (searchable) {
+                    { forTo -> callbacks.onCurrencySearch(CurrencySearchEntry(forTo)) }
+                } else {
+                    null
+                }
                 val coinsShown = currency.rates.crypto.isNotEmpty()
                 // A saved pair can name a coin that has since been switched
                 // off, and a code the table no longer holds converts to
@@ -1472,6 +1491,7 @@ internal fun CurrencyPanel(
                     coinsShown,
                     focusedCode = focusedChip?.takeIf { it < codeCount }
                         ?.let { flatCodes.getOrNull(it) },
+                    onSearch = openSearch?.let { open -> { open(false) } },
                 ) { onPairChange(it, toCode) }
                 CurrencyChipRow(
                     stringResource(R.string.ime_converter_to_label),
@@ -1480,6 +1500,7 @@ internal fun CurrencyPanel(
                     coinsShown,
                     focusedCode = focusedChip?.takeIf { it >= codeCount }
                         ?.let { flatCodes.getOrNull(it - codeCount) },
+                    onSearch = openSearch?.let { open -> { open(true) } },
                 ) { onPairChange(fromCode, it) }
                 val amount = amountText.toDoubleOrNull()
                 val converted = amount?.let {
@@ -1615,6 +1636,9 @@ private fun codeSections(rates: CurrencyClient.Rates): List<CodeSection> {
     }
 }
 
+/** Every code in the order the picker lists them, which is the order its search answers in. */
+internal fun currencyPickerCodes(rates: CurrencyClient.Rates): List<String> = codeSections(rates).flatMap { it.codes }
+
 /** [code] if the table still carries it, else the first pinned code that it does. */
 private fun inTableOr(
     code: String,
@@ -1634,6 +1658,7 @@ private fun CurrencyChipRow(
     selected: String,
     showHeadings: Boolean,
     focusedCode: String? = null,
+    onSearch: (() -> Unit)? = null,
     onSelect: (String) -> Unit,
 ) {
     val kb = LocalKbTheme.current
@@ -1681,6 +1706,81 @@ private fun CurrencyChipRow(
                         modifier = Modifier.focusRing(code == focusedCode),
                     ) { onSelect(code) }
                 }
+            }
+        }
+        if (onSearch != null) {
+            KitIconButton(
+                Icons.Outlined.Search,
+                stringResource(R.string.ime_currency_search_desc),
+                onClick = onSearch,
+                size = 28.dp,
+            )
+        }
+    }
+}
+
+/**
+ * What the search found (Telegram 16493), a row each with the code and the
+ * name, the currency on that side marked. The first is what Enter takes.
+ */
+@Composable
+private fun CurrencyResults(
+    state: KeyboardUiState,
+    search: CurrencySearchEntry,
+    rates: CurrencyClient.Rates,
+    onPick: (String) -> Unit,
+) {
+    val kb = LocalKbTheme.current
+    val index = remember(rates) { CurrencySearch(currencyPickerCodes(rates)) }
+    val found = remember(index, search.text) { index.find(search.text) }
+    val current = if (search.forTo) state.settings.currencyTo else state.settings.currencyFrom
+    if (found.isEmpty()) {
+        ConverterMessage(stringResource(R.string.ime_currency_search_empty))
+        return
+    }
+    PanelFocusTarget(
+        panel = PanelMode.CURRENCY,
+        region = FocusRegion.CHIPS,
+        count = found.size,
+        columns = 1,
+    ) { at -> found.getOrNull(at)?.let { onPick(it.code) } }
+    // The converter's own buttons are not on screen while it searches.
+    PanelFocusTarget(panel = PanelMode.CURRENCY, region = FocusRegion.ACTIONS, count = 0, columns = 1) {}
+    val focused = state.focusedIndex(FocusRegion.CHIPS)
+    val list = rememberLazyListState()
+    // A new query starts at its best match; the ring brings its row along.
+    LaunchedEffect(search.text) { list.scrollToItem(0) }
+    LaunchedEffect(focused) { focused?.takeIf { it in found.indices }?.let { list.scrollToItem(it) } }
+    androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize(), state = list) {
+        items(found.size) { at ->
+            val entry = found[at]
+            val selected = entry.code == current
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .clip(kb.chipShape())
+                    .focusRing(at == focused)
+                    .clickable { onPick(entry.code) }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    entry.code,
+                    color = if (selected) kb.accent else kb.suggestionText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.widthIn(min = 56.dp),
+                )
+                Text(
+                    entry.name,
+                    color = kb.secondaryText,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }

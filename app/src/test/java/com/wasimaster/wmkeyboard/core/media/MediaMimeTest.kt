@@ -19,6 +19,24 @@ import org.junit.Test
 class MediaMimeTest {
 
     @Test
+    fun `a type that only says a file is worth looking into`() {
+        for (vague in listOf("application/octet-stream", "Application/Octet-Stream; charset=binary", "*/*", "image/*", "")) {
+            assertTrue(vague, MediaMime.isUnspecific(vague))
+        }
+        for (stated in listOf("image/png", "application/pdf", "video/mp4", "text/plain")) {
+            assertFalse(stated, MediaMime.isUnspecific(stated))
+        }
+    }
+
+    @Test
+    fun `a picture is told from the few bytes that are read`() {
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + ByteArray(8)
+        assertEquals(MediaMime.SNIFF_BYTES, png.size)
+        assertEquals(MediaMime.PNG, MetadataStrip.sniff(png)?.mime)
+        assertNull(MetadataStrip.sniff(ByteArray(MediaMime.SNIFF_BYTES)))
+    }
+
+    @Test
     fun `a WebP sent as a sticker offers WhatsApp's type first and the plain one second`() {
         assertEquals(
             listOf(MediaMime.WHATSAPP_STICKER, MediaMime.WEBP),
@@ -71,6 +89,24 @@ class MediaMimeTest {
     @Test
     fun `a field that takes no WebP at all gets a GIF too`() {
         assertTrue(MediaMime.animatedGoesAsGif(null, fieldTakesGif = true))
+    }
+
+    @Test
+    fun `only an app that names WhatsApp's type gets an animation made into a sticker`() {
+        val whatsApp = listOf("image/gif", "image/png", "image/webp.wasticker")
+        assertTrue(MediaMime.animatedGoesAsSticker(MediaMime.WEBP, MediaSendMode.STICKER, whatsApp))
+        assertTrue(MediaMime.animatedGoesAsSticker(MediaMime.GIF, MediaSendMode.STICKER, whatsApp))
+        assertFalse(MediaMime.animatedGoesAsSticker(MediaMime.GIF, MediaSendMode.IMAGE, whatsApp))
+        assertFalse(MediaMime.animatedGoesAsSticker(MediaMime.PNG, MediaSendMode.STICKER, whatsApp))
+        assertFalse(MediaMime.animatedGoesAsSticker(MediaMime.GIF, MediaSendMode.STICKER, listOf("image/*")))
+    }
+
+    @Test
+    fun `a big still sticker is made smaller for Telegram alone`() {
+        val telegram = listOf("image/gif", "image/*", "image/jpg", "image/png", "image/webp")
+        assertTrue(MediaMime.bigStickerIsPhoto(MediaMime.WEBP, MediaSendMode.STICKER, telegram))
+        assertFalse(MediaMime.bigStickerIsPhoto(MediaMime.WEBP, MediaSendMode.IMAGE, telegram))
+        assertFalse(MediaMime.bigStickerIsPhoto(MediaMime.WEBP, MediaSendMode.STICKER, listOf("image/gif", "image/webp")))
     }
 
     @Test

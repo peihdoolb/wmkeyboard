@@ -55,8 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.wasimaster.wmkeyboard.R
@@ -78,6 +76,8 @@ import com.wasimaster.wmkeyboard.core.tools.PhotoCache
 import com.wasimaster.wmkeyboard.core.tools.PhotoRateLimit
 import com.wasimaster.wmkeyboard.core.tools.PhotoTopic
 import com.wasimaster.wmkeyboard.core.tools.ToolApiKeys
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -519,6 +519,8 @@ fun PhotoLibraryScreen(
     repository: SettingsRepository,
     settings: LiveSettings,
     themeId: String,
+    /** Which of the theme's two pictures the one used becomes. */
+    slot: BackgroundSlot,
     onKeys: Boolean,
     onNavigate: (String) -> Unit,
     onBack: () -> Unit,
@@ -635,14 +637,12 @@ fun PhotoLibraryScreen(
                         onApply = {
                             val target = themeId.takeIf { it.isNotBlank() } ?: settings.value.keyboardThemeId
                             scope.launch {
-                                repository.applyThemePhoto(
+                                PhotoBackgroundManager.applySaved(
+                                    context = context,
+                                    repository = repository,
+                                    entry = entry,
                                     themeId = target,
-                                    path = File(
-                                        PhotoBackgroundManager.poolDir(context),
-                                        entry.fileName,
-                                    ).absolutePath,
-                                    credit = entry.credit,
-                                    landscape = false,
+                                    landscape = slot == BackgroundSlot.LANDSCAPE,
                                     onKeys = onKeys,
                                 )
                                 onBack()

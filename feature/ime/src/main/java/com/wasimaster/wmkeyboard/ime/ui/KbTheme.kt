@@ -61,6 +61,7 @@ import com.wasimaster.wmkeyboard.core.layout.language
 import com.wasimaster.wmkeyboard.core.layout.resolveLayout
 import com.wasimaster.wmkeyboard.core.fonts.LayoutFonts
 import com.wasimaster.wmkeyboard.core.emoji.EmojiFontShaping
+import com.wasimaster.wmkeyboard.core.settings.AnimationSettings
 import com.wasimaster.wmkeyboard.core.settings.withRotation
 import com.wasimaster.wmkeyboard.core.settings.axesFor
 import com.wasimaster.wmkeyboard.core.theme.FontRole
@@ -359,6 +360,9 @@ data class KbTheme(
     val emojiSearchText: Color? = null,
     val clipChip: Color? = null,
     val clipChipText: Color? = null,
+    /** The round buttons on a clipboard card and their icons; null draws them as [cardButtonFill] and [cardButtonInk] say. */
+    val cardButton: Color? = null,
+    val cardButtonIcon: Color? = null,
     val keyRadiusDp: Int,
     /**
      * The function keys' and the action keys' (Enter, space) own corner
@@ -617,10 +621,11 @@ internal fun KbTheme.withTrailColor(color: GlideTrailColor): KbTheme = when (col
 
 /**
  * The touch bloom as the keyboard draws it: off under reduce motion and power
- * saving (which sets it), since there is no still picture of a touch.
+ * saving (which sets it), since there is no still picture of a touch. The key
+ * motion picked under Appearance > Animations goes over the theme's.
  */
 internal val KbTheme.liveTouchBloom: KbTouchBloom?
-    get() = touchBloom?.takeIf { motion.themeEffects }
+    get() = withOwnKeyPress(touchBloom?.takeIf { motion.themeEffects }, motion.animations)
 
 /**
  * The font motion as the keyboard runs it: off under reduce motion and power
@@ -685,6 +690,8 @@ data class KbFrost(
     val uncut: KbUncut? = null,
     /** The keys' own picture while the picture is on them, or null for the background image; see `FrostSpec.keyPicture`. */
     val keyPicture: String? = null,
+    /** The board softens under an open glass popup; see `FrostSpec.blurBehindPopups`. */
+    val blurBehindPopups: Boolean = true,
 ) {
     fun has(surface: FrostSurface): Boolean = surface in surfaces
 
@@ -757,6 +764,8 @@ data class KbMotion(
      * stops them, through [KbTheme.boardEffectStill] and the nulled looks.
      */
     val themeEffects: Boolean = true,
+    /** The animations picked under Appearance > Animations (#1860). All off here is off everywhere. */
+    val animations: AnimationSettings = AnimationSettings(),
 ) {
     companion object {
         /** Everything still. */
@@ -785,6 +794,7 @@ data class KbMotion(
                     languageSwitch = settings.accessibility.languageSwitchMotion,
                     autopilot = settings.layoutBehavior.autopilotAnimate,
                     toolResults = settings.accessibility.toolResultMotion,
+                    animations = settings.accessibility.animations,
                 )
             }
     }
@@ -851,6 +861,30 @@ fun KbTheme.clipChipFill(): Color = clipChip ?: accent.copy(alpha = if (dark) 0.
 
 /** Text and glyphs on the recently-copied chip, and its outline's hue. */
 fun KbTheme.clipChipInk(): Color = clipChipText ?: accent
+
+/** The fill of the round buttons on a clipboard card: the theme's own, else the key colour laid on the board. */
+fun KbTheme.cardButtonFill(): Color = cardButton ?: key.compositeOver(board.copy(alpha = 1f))
+
+/**
+ * The icon on those buttons: the theme's own, else [ink], the colour it has
+ * by its job (the accent while pinned, the quieter text otherwise). The fill
+ * is a key's and the ink is the panel's, and nothing keeps the two apart: a
+ * theme with dark keys on a bright board drew black on near-black (Telegram
+ * 17037). An ink that cannot be told from the fill gives way to the keys' own
+ * text, and then to black or white.
+ */
+internal fun KbTheme.cardButtonInk(ink: Color): Color {
+    cardButtonIcon?.let { return it }
+    val fill = cardButtonFill().compositeOver(board.copy(alpha = 1f))
+    return when {
+        contrastRatio(ink.compositeOver(fill), fill) >= CardButtonMinContrast -> ink
+        contrastRatio(keyText.compositeOver(fill), fill) >= CardButtonMinContrast -> keyText
+        else -> maxContrastOn(fill)
+    }
+}
+
+/** The least an icon on a card's button may stand out from it. Low: only what cannot be seen is replaced. */
+private const val CardButtonMinContrast = 1.8f
 
 /**
  * The resolved outline of the list-menu popups — the language picker, the
@@ -1480,6 +1514,8 @@ private fun specKbTheme(spec: ThemeSpec, settings: KeyboardSettings): KbTheme {
         emojiSearchText = spec.emojiSearchText?.let(::colorOf),
         clipChip = spec.clipboardChipBackground?.let(::colorOf),
         clipChipText = spec.clipboardChipText?.let(::colorOf),
+        cardButton = spec.cardButtonBackground?.let(::colorOf),
+        cardButtonIcon = spec.cardButtonIcon?.let(::colorOf),
         keyRadiusDp = spec.keyCornerRadiusDp ?: settings.keyCornerRadiusDp,
         honeycomb = spec.honeycomb,
         honeycombPointed = spec.honeycombPointed,
@@ -1563,6 +1599,7 @@ internal fun resolveFrost(spec: FrostSpec, dark: Boolean): KbFrost? {
             )
         },
         keyPicture = spec.keyPicture?.takeIf { spec.cutout },
+        blurBehindPopups = spec.blurBehindPopups,
     )
 }
 
@@ -1695,6 +1732,8 @@ private fun KbTheme.mapColors(f: (Color) -> Color): KbTheme = copy(
     emojiSearchText = emojiSearchText?.let(f),
     clipChip = clipChip?.let(f),
     clipChipText = clipChipText?.let(f),
+    cardButton = cardButton?.let(f),
+    cardButtonIcon = cardButtonIcon?.let(f),
     keyOverrides = if (keyOverrides.isEmpty()) {
         keyOverrides
     } else {
@@ -1808,6 +1847,8 @@ internal fun KbTheme.accessibilityAdjusted(settings: KeyboardSettings): KbTheme 
             emojiSearchText = null,
             clipChip = null,
             clipChipText = null,
+            cardButton = null,
+            cardButtonIcon = null,
         )
     }
 
@@ -2090,6 +2131,8 @@ fun KeyboardThemeProvider(
     val fontTheme = remember(settings, darkSlot) { settings.activeThemeSpec(darkSlot) }
     // The long-press highlight's shape, from the same theme; see [LocalPopupHighlight].
     val popupHighlight = remember(fontTheme) { popupHighlightOf(fontTheme) }
+    // And the held key's shape and highlight; see [LocalPressedKey].
+    val pressedKey = remember(fontTheme) { pressedKeyOf(fontTheme) }
     val axesOf: (String, Boolean, FontRole) -> Map<String, Float> = remember(settings.fontAxes, fontTheme, scriptId) {
         { id, latinSide, role -> boardFontAxes(settings, fontTheme, scriptId, id, latinSide, role) }
     }
@@ -2308,6 +2351,7 @@ fun KeyboardThemeProvider(
             LocalScriptLabelFont provides scriptLabelFont,
             LocalBoardFonts provides boardFonts,
             LocalPopupHighlight provides popupHighlight,
+            LocalPressedKey provides pressedKey,
             content = content,
         )
     }
@@ -2520,6 +2564,8 @@ private fun lerpKbTheme(a: KbTheme, b: KbTheme, t: Float): KbTheme {
         emojiSearchText = lerpOptional(a.emojiSearchText, b.emojiSearchText, t),
         clipChip = lerpOptional(a.clipChip, b.clipChip, t),
         clipChipText = lerpOptional(a.clipChipText, b.clipChipText, t),
+        cardButton = lerpOptional(a.cardButton, b.cardButton, t),
+        cardButtonIcon = lerpOptional(a.cardButtonIcon, b.cardButtonIcon, t),
         oneHandedPanel = lerp(a.oneHandedPanel, b.oneHandedPanel, t),
         oneHandedPanelIcon = lerp(a.oneHandedPanelIcon, b.oneHandedPanelIcon, t),
         keyRadiusDp = lerpI(a.keyRadiusDp, b.keyRadiusDp, t),

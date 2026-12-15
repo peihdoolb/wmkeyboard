@@ -56,7 +56,7 @@ class TabletExpansionCorpusTest {
 
     @Test
     fun `the corpus is the whole shipped set`() {
-        assertEquals("built-ins plus hand-authored assets", 56 + 1_577, handAuthored.size)
+        assertEquals("built-ins plus hand-authored assets", 56 + 1_578, handAuthored.size)
         assertTrue(
             "converted Keyman grids are missing from the corpus",
             corpus.size - handAuthored.size > 800,
@@ -152,6 +152,8 @@ class TabletExpansionCorpusTest {
                 "fa_gboard", "hi_devanagari",
                 // Klingon in pIqaD, which has no case.
                 "tlh_piqad",
+                // Four pages of SignWriting symbols: page keys, no shift key.
+                "signwriting",
                 // Handwriting pads are a drawing surface, not a key grid.
                 "ja_handwriting", "ko_handwriting", "zh_handwriting",
                 // Gboard+ Hebrew has no shift key (its shifted page is English).

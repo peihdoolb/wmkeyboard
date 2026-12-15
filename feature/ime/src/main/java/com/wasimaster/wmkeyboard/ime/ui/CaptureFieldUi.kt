@@ -13,12 +13,12 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.Input
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.SwapVert
 import com.wasimaster.wmkeyboard.core.theme.FrostSurface
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.CaptureSelectionAction
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.R
@@ -137,6 +137,10 @@ data class CaptureCallbacks(
     val onKeysLower: () -> Unit = {},
     /** The clip row's tick (true, keep the clip) or its ✕ (false) (#1339). */
     val onClipWrite: (Boolean) -> Unit = {},
+    /** A snippet picked off the row the field's Snippets button opens (#1847). */
+    val onSnippet: (com.wasimaster.wmkeyboard.core.snippets.Snippet) -> Unit = {},
+    /** One of the buttons kept beside the suggestions, pressed on the field's strip (#1847). */
+    val onTool: (com.wasimaster.wmkeyboard.core.settings.ToolbarTool) -> Unit = {},
 )
 
 /**

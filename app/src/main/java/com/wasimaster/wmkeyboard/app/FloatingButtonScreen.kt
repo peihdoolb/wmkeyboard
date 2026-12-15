@@ -45,13 +45,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.accessibility.ScreenContextService
 import com.wasimaster.wmkeyboard.core.accessibility.SystemButtonsService
@@ -630,6 +630,29 @@ internal fun FloatingButtonSettingsScreen(
                 info = stringResource(R.string.floating_button_landscape_info),
             ) { scope.launch { repository.setFloatingButtonHideInLandscape(it) } }
         }
+        // Only the system buttons service runs while another keyboard is in use.
+        item(
+            visible = ChannelFeatures.SYSTEM_BUTTONS && SystemButtonsService.canUseKeyboard,
+            level = SettingLevel.ADVANCED,
+            waitsOnSetting = false,
+        ) {
+            ToggleSetting(
+                R.string.floating_button_stay_away_title,
+                stringResource(
+                    if (button.stayAway && !systemButtons) {
+                        R.string.floating_button_stay_away_subtitle_service
+                    } else {
+                        R.string.floating_button_stay_away_subtitle
+                    },
+                ),
+                button.stayAway,
+                default = defaults.stayAway,
+                info = stringResource(R.string.floating_button_stay_away_info),
+            ) { on ->
+                scope.launch { repository.setFloatingButtonStayAway(on) }
+                if (on && !systemButtons) askSystemButtons()
+            }
+        }
         item(level = SettingLevel.STANDARD) {
             ToggleSetting(
                 R.string.floating_button_haptics_title,
@@ -913,7 +936,7 @@ private fun FloatingButtonPreview(button: SummonButtonSettings) {
                 val center = centers.getOrNull(i) ?: return@forEachIndexed
                 FloatingMenuItem(
                     icon = floatingActionIcon(action, categories = button.categories),
-                    image = rememberFloatingAppIcon(action as? FloatingAction.App, item),
+                    image = rememberActionPicture(action, item),
                     label = floatingActionLabel(action, categories = button.categories),
                     style = button.style,
                     shape = button.shape,
@@ -947,7 +970,7 @@ private fun FloatingButtonPreview(button: SummonButtonSettings) {
             } else {
                 FloatingButtonFace(
                     icon = floatingActionIcon(button.tap, categories = button.categories),
-                    image = rememberFloatingAppIcon(button.tap as? FloatingAction.App, disc),
+                    image = rememberActionPicture(button.tap, disc),
                     style = button.style,
                     shape = button.shape,
                     sizeDp = disc,
@@ -1032,7 +1055,8 @@ internal fun FloatingActionGlyph(
     modifier: Modifier = Modifier,
     categories: List<FloatingCategory> = emptyList(),
 ) {
-    val app = rememberFloatingAppIcon(action as? FloatingAction.App, 24) ?: rememberCustomButtonIcon(action, 24)
+    val picture = rememberActionPicture(action, 24)
+    val painter = picture?.let { com.wasimaster.wmkeyboard.ime.ui.resolvedPainter(it) }
     // A plugin wears its own icon, read from its archive when it is a drawing.
     val plugin = (action as? FloatingAction.Plugin)?.let { a ->
         val context = androidx.compose.ui.platform.LocalContext.current
@@ -1040,8 +1064,10 @@ internal fun FloatingActionGlyph(
     }
     if (plugin != null) {
         com.wasimaster.wmkeyboard.ime.ui.PluginIcon(plugin, modifier = modifier, tint = plugin.toolColor ?: MaterialTheme.colorScheme.onSurfaceVariant)
-    } else if (app != null) {
-        androidx.compose.foundation.Image(app, contentDescription = null, modifier = modifier)
+    } else if (painter != null && picture?.monochrome == true) {
+        Icon(painter, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = modifier)
+    } else if (painter != null) {
+        androidx.compose.foundation.Image(painter, contentDescription = null, modifier = modifier)
     } else {
         Icon(
             floatingActionIcon(action, categories = categories),
@@ -1599,17 +1625,11 @@ internal fun accessToAskFor(
 private fun hasDoNotDisturbAccess(context: android.content.Context): Boolean =
     context.getSystemService(android.app.NotificationManager::class.java)?.isNotificationPolicyAccessGranted == true
 
-/** A shortcut button's own picture for a list row (#1213), or null for anything else. */
+/** What [action] wears in place of a glyph: an app's icon (#922), or a custom button's picture (#1213); null for the rest. */
 @Composable
-private fun rememberCustomButtonIcon(action: FloatingAction, sizeDp: Int): androidx.compose.ui.graphics.ImageBitmap? {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val id = (action as? FloatingAction.Custom)?.id ?: return null
-    val px = (sizeDp * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
-    val icon by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null, id, px) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            com.wasimaster.wmkeyboard.ime.ui.CustomButtonFaces.byId(id)
-                ?.let { com.wasimaster.wmkeyboard.ime.ui.CustomButtonFaces.icon(context, it, px) }
-        }
-    }
-    return icon
+private fun rememberActionPicture(action: FloatingAction, sizeDp: Int): com.wasimaster.wmkeyboard.ime.ui.ResolvedIcon? {
+    val custom = (action as? FloatingAction.Custom)?.let { com.wasimaster.wmkeyboard.ime.ui.CustomButtonFaces.byId(it.id) }
+    if (custom != null) return com.wasimaster.wmkeyboard.ime.ui.rememberCustomPicture(custom)
+    val app = rememberFloatingAppIcon(action as? FloatingAction.App, sizeDp)
+    return remember(app) { app?.let { com.wasimaster.wmkeyboard.ime.ui.ResolvedIcon(bitmap = it, monochrome = false) } }
 }

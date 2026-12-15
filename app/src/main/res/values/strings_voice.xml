@@ -92,9 +92,14 @@
         <item quantity="one">%d minute</item>
         <item quantity="other">%d minutes</item>
     </plurals>
+    <!-- #1809 -->
+    <string name="voice_clip_length_title">Longest clip</string>
+    <string name="voice_clip_length_subtitle">How long you can talk before what you said so far is typed</string>
+    <string name="voice_clip_length_info">An engine that records a clip and types it when you stop cannot wait forever. When you talk for longer than this without a stop, the clip ends at a short pause between two words, its words are typed, and the microphone goes on listening for the next clip. Nothing you say is lost.\n\nAutomatic is 30 seconds for the Whisper models that run on LiteRT, Moonshine and Whistle, 50 seconds for Parakeet, and 2 minutes for the rest, transcription servers and Gemini too.\n\nA longer clip gives the engine more of what you said to go by, and you wait longer for the words at the end. A model that reads 30 or 50 seconds at once gets a longer clip in pieces, cut where you are quiet. A shorter clip puts words in the field sooner. 5 minutes takes about 20 MB of memory for the recording, and some servers refuse clips that long.\n\nPhone\'s recognizer decides for itself where a phrase ends and ignores this.</string>
+    <string name="voice_clip_length_auto">Automatic</string>
     <string name="voice_silence_stop_title">Stop after a pause</string>
     <string name="voice_silence_stop_subtitle">End a Whisper or server clip by itself when you stop talking</string>
-    <string name="voice_silence_stop_info">Offline Whisper and the transcription server record a whole clip, so the microphone stays open until you press it or the clip fills: 30 seconds, or two minutes for a whisper.cpp model. Set a pause here and the clip ends by itself once you have said something and then gone quiet for that long. Asr4All, Sherpa, Omnilingual, Vosk and Parakeet hear the pause with the Phrase end detector. With Keep listening off, that also ends dictation, so you never have to reach for the microphone. The system recognizer stops after a pause of its own and ignores this. Off by default.</string>
+    <string name="voice_silence_stop_info">Offline Whisper and the transcription server record a whole clip, so the microphone stays open until you press it or the clip reaches the length set under Longest clip. Set a pause here and the clip ends by itself once you have said something and then gone quiet for that long. Asr4All, Sherpa, Omnilingual, Vosk and Parakeet hear the pause with the Phrase end detector. With Keep listening off, that also ends dictation, so you never have to reach for the microphone. The system recognizer stops after a pause of its own and ignores this. Off by default.</string>
     <!-- Slider readout when the pause is set to zero. -->
     <string name="voice_silence_stop_off">Off</string>
     <!-- On a live engine's own page (#1174): the pause and the detector, shared with the Voice typing screen. -->
@@ -298,6 +303,21 @@
     <string name="voice_engine_languages_info">Each language can use its own engine. For example, English can use the system recognizer and Bangla an Offline Whisper model. A language set to the default uses the recognition engine above.\n\nOnly the models on your phone are listed. Download more on the page of each engine.</string>
     <string name="voice_engine_languages_default">Default (%1$s)</string>
     <string name="voice_engine_languages_dialog_title">Engine for %1$s</string>
+    <!-- #1812: the cases in which dictation runs in another engine than the one picked. -->
+    <string name="voice_engine_switch_group">When another engine takes over</string>
+    <string name="voice_hold_engine_title">Engine for press and hold</string>
+    <string name="voice_hold_engine_subtitle">Hold the microphone to dictate in another engine than a tap does</string>
+    <string name="voice_hold_engine_info">Two engines on one microphone: a tap dictates in your usual engine, and a press and hold in the one you pick here. For example, an offline engine for a tap and Gemini for a hold.\n\nOn the microphone of the voice panel and of the two bars, it listens for as long as you hold and stops when you let go. How long counts as a hold is Hold to talk, under Advanced. With an engine picked here, a tap starts dictation when you lift your finger, not when you put it down.\n\nPress and hold the Voice tool on the toolbar and dictation starts in this engine and carries on until you tap the tool again. This takes the place of the menu from Hold the tool to pick a mode.\n\nThe list has the engines that are ready for one of your languages: a downloaded model, or a server or Gemini that is set up and on in the Recognition engine list. Off by default.</string>
+    <!-- The first choice of Engine for press and hold. -->
+    <string name="voice_hold_engine_same">Same as a tap</string>
+    <string name="voice_offline_engine_title">On-device engine to fall back on</string>
+    <string name="voice_offline_engine_subtitle">Takes over when your words cannot, or should not, leave the phone</string>
+    <string name="voice_offline_engine_unused_subtitle">Not in use: turn on Stay on the phone in incognito here, or Use on-device models offline in Data saver</string>
+    <string name="voice_offline_engine_info">The engine that dictates in place of a transcription server or Gemini when there is no connection, with Use on-device models offline on in Data saver, and in incognito, with Stay on the phone in incognito on.\n\nAutomatic takes the first downloaded model that knows the language: Whistle, then the other engines, then Whisper. If you pick an engine and it does not know the language, Automatic chooses.\n\nPick an engine here and it also takes over from Phone\'s recognizer when there is no connection.</string>
+    <string name="voice_offline_engine_auto">Automatic</string>
+    <string name="voice_incognito_device_title">Stay on the phone in incognito</string>
+    <string name="voice_incognito_device_subtitle">In incognito, dictate with an on-device engine whatever engine you picked</string>
+    <string name="voice_incognito_device_info">While incognito is on, voice typing does not use a transcription server or Gemini. A model you downloaded dictates instead, the one picked under On-device engine to fall back on. It takes over from Phone\'s recognizer too, which may send audio to its service. Tidy dictation with AI is skipped unless it runs on the phone.\n\nWith no downloaded model for the language, Phone\'s recognizer answers. A short message tells you when the engine changes. Off by default.</string>
     <string name="voice_engine_picker_title">Change engine from the voice tool</string>
     <string name="voice_engine_picker_subtitle">A chip on the voice panel picks the engine and model for the language you dictate in</string>
     <string name="voice_engine_picker_info">Shows a chip in the bottom left corner of the voice panel. It names the engine that the language you dictate in uses. Tap it to pick another engine or model for that language. Only the models on your phone are listed. The pick is the same as the one under Engine for each language.</string>
@@ -464,12 +484,16 @@
     <string name="voice_hf_import_example_sherpa" translatable="false">csukuangfj/sherpa-onnx-streaming-zipformer-en-2023-06-26</string>
     <string name="voice_hf_import_example_whisper" translatable="false">ggerganov/whisper.cpp</string>
     <string name="speech_kokoro_group">Kokoro</string>
-    <string name="speech_kokoro_info">Kokoro reads English and Mandarin aloud on the phone in natural-sounding voices, more lifelike than the MMS voices below, from one download. Where it is downloaded it reads those languages first. Each sentence takes about as long to make as to say on a recent phone, longer on an older one. Words it does not know, such as unusual names, are skipped; numbers are spelled out first. The model is Apache-2.0.</string>
+    <string name="speech_kokoro_info">Kokoro reads English, Spanish, French, Italian, Brazilian Portuguese and Mandarin aloud on the phone in natural-sounding voices, more lifelike than the MMS voices below, from one download. Where it is downloaded it reads those languages first. Each sentence takes about as long to make as to say on a recent phone, longer on an older one. In English, words it does not know, such as unusual names, are skipped; numbers are spelled out first. The model is Apache-2.0.</string>
     <string name="speech_kokoro_title">Kokoro voices</string>
-    <string name="speech_kokoro_ready">Downloaded. Reads English and Mandarin offline</string>
+    <string name="speech_kokoro_ready">Downloaded. Reads its languages offline</string>
     <string name="speech_kokoro_voice_us">American English voice</string>
     <string name="speech_kokoro_voice_gb">British English voice</string>
     <string name="speech_kokoro_voice_zh">Mandarin voice</string>
+    <string name="speech_kokoro_voice_es">Spanish voice</string>
+    <string name="speech_kokoro_voice_fr">French voice</string>
+    <string name="speech_kokoro_voice_it">Italian voice</string>
+    <string name="speech_kokoro_voice_pt">Brazilian Portuguese voice</string>
     <string name="speech_kokoro_voice_female"><xliff:g id="name" example="Heart">%1$s</xliff:g> (female)</string>
     <string name="speech_kokoro_voice_male"><xliff:g id="name" example="Michael">%1$s</xliff:g> (male)</string>
     <string name="speech_voices_group">Offline voices</string>

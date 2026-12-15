@@ -127,8 +127,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -151,6 +149,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -213,6 +213,7 @@ import com.wasimaster.wmkeyboard.ime.NotesLogic
 import com.wasimaster.wmkeyboard.ime.PanelMode
 import com.wasimaster.wmkeyboard.core.theme.FrostSurface
 import com.wasimaster.wmkeyboard.ime.R
+import com.wasimaster.wmkeyboard.ime.lock.ToolLock
 import com.wasimaster.wmkeyboard.ime.ui.kit.KitIconButton
 import com.wasimaster.wmkeyboard.ime.ui.kit.PanelHeaderRow
 import com.wasimaster.wmkeyboard.ime.ui.kit.PanelMetrics
@@ -568,6 +569,36 @@ private object ClipPanelMemory {
     var oldest: Boolean = false
 }
 
+/**
+ * Where the panel opens, asked for from outside it: on a tag, for the
+ * scanner's history button (#1820), or on a clip, for the Show in history
+ * button of a chip with a line from it (#1099). Read once by the next panel
+ * to open, and only by one that opens right after, so a plain open is plain.
+ */
+internal object ClipOpenOn {
+    class Place(val tag: String? = null, val clip: Long? = null)
+
+    private var place: Place? = null
+    private var askedAt = 0L
+
+    fun ask(place: Place) {
+        this.place = place
+        askedAt = android.os.SystemClock.elapsedRealtime()
+    }
+
+    fun take(): Place? {
+        val asked = place?.takeIf { android.os.SystemClock.elapsedRealtime() - askedAt < ASK_LASTS_MS }
+        place = null
+        return asked
+    }
+
+    private const val ASK_LASTS_MS = 2_000L
+}
+
+/** The filters that show [clip]: none, or the folder it is filed in when pinned clips are in folders (#768). */
+private fun filtersFor(clip: ClipItem, pinnedFolders: Boolean): ClipFilters =
+    ClipFilters(tags = if (pinnedFolders && clip.pinned) clip.tags.take(1) else emptyList())
+
 /** The space under each item of the history grid; see the grid's own note. */
 private val ClipItemGap = 6.dp
 
@@ -758,7 +789,7 @@ internal class ClipboardPanelSession(
      * with [entityIcons], the icons on the cards. Empty with detection off.
      */
     val perClip: Map<Long, List<ClipEntity>> = emptyMap(),
-    /** The cards count their fragments in icons, and the chip strip stands down. */
+    /** The cards count their fragments in icons; the chip strip stands down unless it was kept (#1848). */
     val entityIcons: Boolean = false,
     /** A pinned clip's delete asks first (#636). */
     val confirmPinned: Boolean = false,
@@ -918,7 +949,9 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     val shelfEmpty = named.isNotEmpty() && !everyShelf && clipItems.isEmpty()
     val showSearch = state.settings.clipboard.search && clipItems.isNotEmpty()
     val query = state.clipboardQuery.trim()
-    val tab = remember { mutableStateOf(ClipTab.UNPINNED) }
+    val asked = remember { ClipOpenOn.take() }
+    val askedClip = remember { asked?.clip?.let { id -> state.clipboardItems.firstOrNull { it.id == id } } }
+    val tab = remember { mutableStateOf(if (askedClip?.pinned == true) ClipTab.PINNED else ClipTab.UNPINNED) }
     val pinsInPlace = state.settings.clipboard.pinnedInPlace
     val tabbed = state.settings.clipboard.pinnedTabs && !state.clipboardSearchActive &&
         !pinsInPlace && clipItems.isNotEmpty()
@@ -939,13 +972,24 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     val stemMatcher = remember(query, regexSearch, clipLanguage) {
         com.wasimaster.wmkeyboard.core.clipboard.clipStemMatcher(query, regexSearch, clipLanguage)
     }
-    val filters = remember { mutableStateOf(ClipPanelMemory.filters) }
-    val oldest = remember { mutableStateOf(ClipPanelMemory.oldest) }
+    val filters = remember {
+        mutableStateOf(
+            when {
+                askedClip != null -> filtersFor(askedClip, state.settings.clipboard.pinnedFolders)
+                asked?.tag != null -> ClipFilters(tags = listOf(asked.tag))
+                else -> ClipPanelMemory.filters
+            },
+        )
+    }
+    val oldest = remember { mutableStateOf(askedClip == null && ClipPanelMemory.oldest) }
     val tagOrder = state.settings.clipboard.tagOrder
     val clipTags = remember(clipItems, tagOrder) { clipTagsIn(clipItems, tagOrder) }
     // The search looks inside the notes too (#1104), so their tags join the
     // clips' in the filter row: a note tagged Quotes is a chip like a clip's.
-    val notesOffered = state.settings.clipboard.searchNotes && state.clipboardNotes.isNotEmpty()
+    // Not while the Notes tool is locked and no check has been passed (#1811).
+    val lockedTools by ToolLock.closed.collectAsState()
+    val notesOffered = state.settings.clipboard.searchNotes && state.clipboardNotes.isNotEmpty() &&
+        ToolbarTool.NOTES !in lockedTools
     val notesSearched = state.clipboardSearchActive && notesOffered
     // The Notes chip lists whole notes, in a search or out of one (#612).
     val notesListed = notesOffered && filters.value.listsNotes
@@ -964,7 +1008,7 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
         ClipPanelMemory.filters = filters.value.withoutTags()
         ClipPanelMemory.oldest = oldest.value
     }
-    val jumpTo = remember { mutableStateOf<Long?>(null) }
+    val jumpTo = remember { mutableStateOf(askedClip?.id) }
     val filtersOpen = remember { mutableStateOf(false) }
     val patternsOpen = remember { mutableStateOf(false) }
     val selection = remember { mutableStateOf<List<Long>?>(null) }
@@ -1094,9 +1138,9 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     val confirmPinned = state.settings.clipboard.confirmPinnedDelete
     val deleteAsking = remember { mutableStateOf<ClipItem?>(null) }
     // The clip asked about went some other way, or lost its pin: nothing left to ask.
-    val asked = deleteAsking.value
-    LaunchedEffect(asked, state.clipboardItems, confirmPinned) {
-        if (asked != null && (!confirmPinned || state.clipboardItems.none { it.id == asked.id && it.pinned })) {
+    val deleting = deleteAsking.value
+    LaunchedEffect(deleting, state.clipboardItems, confirmPinned) {
+        if (deleting != null && (!confirmPinned || state.clipboardItems.none { it.id == deleting.id && it.pinned })) {
             deleteAsking.value = null
         }
     }
@@ -1112,7 +1156,8 @@ internal fun rememberClipboardPanelSession(state: KeyboardUiState): ClipboardPan
     val fileEndings = state.settings.clipboard.fileEndingLinks
     val detect = state.settings.clipboard.detectEntities
     val entityIcons = detect && state.settings.clipboard.entityIcons
-    val allEntities = if (detect && !entityIcons) {
+    // The icons stand in for the chips unless both were asked for (#1848).
+    val allEntities = if (detect && (!entityIcons || state.settings.clipboard.entityIconsKeepChips)) {
         clipParts(detects, listOf(clipItems, phoneMasks, fileEndings)) { ClipEntities.entitiesIn(clipItems, phoneMasks, it) }
     } else {
         emptyList()
@@ -3769,8 +3814,9 @@ private fun ClipFullTextPopup(
     val kb = LocalKbTheme.current
     val chunks = remember(item.text) { clipTextChunks(item.text) }
     val length = item.text.length
-    // Code and Markdown open formatted, with a button for the other view:
-    // Markdown's source (coloured), or code as the plain text it is.
+    // Code, Markdown and a LaTeX formula open formatted, with a button for the
+    // other view: Markdown's source (coloured), the formula's, or code as the
+    // plain text it is.
     val shape = remember(item.text, plainLinks) { if (plainLinks) null else CodeSniff.of(item.text) }
     var formatted by remember(item.id) { mutableStateOf(true) }
     val renderMarkdown = shape == CodeSniff.Markdown && length <= ClipMarkdownRenderMax
@@ -3800,7 +3846,12 @@ private fun ClipFullTextPopup(
                         val dim = kb.popupText.copy(alpha = 0.6f)
                         val count = pluralStringResource(R.plurals.ime_clip_character_count, length, length)
                         val name = shape?.let {
-                            clipShapeName(it, stringResource(R.string.ime_clip_shape_markdown), stringResource(R.string.ime_clip_shape_code))
+                            clipShapeName(
+                                it,
+                                markdown = stringResource(R.string.ime_clip_shape_markdown),
+                                code = stringResource(R.string.ime_clip_shape_code),
+                                formula = stringResource(R.string.ime_clip_shape_formula),
+                            )
                         }
                         Text(
                             if (name == null) count else "$name · $count",
@@ -3816,7 +3867,7 @@ private fun ClipFullTextPopup(
                         val switchable = when (shape) {
                             null -> false
                             CodeSniff.Markdown -> renderMarkdown
-                            is CodeSniff.Code -> true
+                            is CodeSniff.Code, is CodeSniff.Formula -> true
                         }
                         if (switchable) {
                             TextButton(
@@ -3862,13 +3913,20 @@ private fun ClipFullTextPopup(
                             }
                             return@LazyColumn
                         }
-                        // Markdown's source, coloured; or code, in either view.
+                        if (shape is CodeSniff.Formula && formatted) {
+                            this.item {
+                                MathBlock(shape.latex, kb.popupText, rememberMathScope(17.sp), Modifier.padding(vertical = 6.dp))
+                            }
+                            return@LazyColumn
+                        }
+                        // Markdown's source, coloured; a formula's; or code, in either view.
                         val language = when {
                             shape == CodeSniff.Markdown -> "markdown"
                             shape is CodeSniff.Code && formatted -> shape.language
                             else -> null
                         }
-                        val mono = shape == CodeSniff.Markdown || (shape is CodeSniff.Code && formatted)
+                        val mono = shape == CodeSniff.Markdown || shape is CodeSniff.Formula ||
+                            (shape is CodeSniff.Code && formatted)
                         if (mono) {
                             items(chunks) { chunk ->
                                 val shown = remember(chunk, language, dark) { clipCodeText(chunk, language, dark) }
@@ -4100,11 +4158,15 @@ private fun ClipBody(item: ClipItem, maxLines: Int, hold: ClipHold) {
             // anything over 40 characters before reading it, so a long clip
             // costs nothing here.
             val colour = remember(item.text) { ColourCodes.parse(item.text) }
-            // Code in monospace, coloured when its language is known, and
-            // Markdown formatted; not with Keep formatting off, which asks for
+            // Code in monospace, coloured when its language is known, Markdown
+            // formatted and a LaTeX formula drawn (#1841); not with Keep formatting off, which asks for
             // every clip as the plain text it is.
             val shape = remember(item.text, hold.plainLinks) {
                 if (hold.plainLinks || colour != null) null else CodeSniff.of(item.text)
+            }
+            if (shape is CodeSniff.Formula) {
+                ClipFormulaBody(shape.latex, maxLines, hold.lineHeight, MaterialTheme.colorScheme.onSurface)
+                return
             }
             if (shape != null) {
                 ClipFormattedBody(item, shape, maxLines, hold)
@@ -4144,6 +4206,8 @@ private fun ClipFormattedBody(item: ClipItem, shape: CodeSniff.Shape, maxLines: 
         when (shape) {
             CodeSniff.Markdown -> markdownPreview(preview, accent, ink.copy(alpha = 0.6f), ink.copy(alpha = 0.08f), codeFontFamily())
             is CodeSniff.Code -> clipCodeText(preview, shape.language, dark)
+            // Drawn by ClipFormulaBody instead.
+            is CodeSniff.Formula -> AnnotatedString(preview)
         }
     }
     val code = shape is CodeSniff.Code

@@ -108,6 +108,15 @@ data class Key(
     val showOn: KeyScreen = KeyScreen.ALWAYS,
     val longPress: List<String> = emptyList(),
     /**
+     * What the popup offers in place of [longPress] while Shift is on
+     * (Telegram, the Hindi board): a key with a vowel sign on it and the whole
+     * vowel on Shift can hold signs with Shift off and vowels with it on.
+     * Empty, the normal case, keeps the one list for both. Read through
+     * [underShift]. The keyboard adds nothing to this list: no digit, accent or
+     * shortcut joins it.
+     */
+    val shiftLongPress: List<String> = emptyList(),
+    /**
      * Long-press alternates that run an action instead of typing: Tab, the voice
      * tool, the editing pad (issue #21). Drawn in the same popup, after the
      * [longPress] characters, and never the corner hint — the hint is one glyph
@@ -169,6 +178,12 @@ data class Key(
      * on any key, the way [iconHint] is; [iconHint] wins when both are set.
      */
     val hint: String? = null,
+    /**
+     * Where this key's corner hint comes from when [hint] says nothing (#1854):
+     * the first press and hold character, or the one Shift draws. Null, the
+     * normal case, follows the layer, the layout and then the setting.
+     */
+    val hintSource: CornerHintSource? = null,
     /**
      * Draws no corner hint on this key, whatever it would otherwise have shown —
      * the first long-press alternate, or an [iconHint].
@@ -491,12 +506,14 @@ fun Key.asKanaVariantKey(): Key = copy(
     shiftText = null,
     action = KeyAction.KanaVariant,
     longPress = emptyList(),
+    shiftLongPress = emptyList(),
     actionAlternates = emptyList(),
     clipboardAction = null,
     holdAction = null,
     icon = null,
     iconHint = null,
     hint = null,
+    hintSource = null,
     flick = emptyMap(),
     flickShift = emptyMap(),
     flickActions = emptyMap(),
@@ -650,7 +667,25 @@ fun KeyboardLayout.hasAmbiguousKeys(): Boolean =
  * one; see [holdIsSpokenFor].
  */
 fun Key.opensAlternatesPopup(): Boolean =
-    canHoldAlternates() && (longPress.isNotEmpty() || actionAlternates.isNotEmpty())
+    canHoldAlternates() && (longPress.isNotEmpty() || actionAlternates.isNotEmpty() || shiftLongPress.isNotEmpty())
+
+/**
+ * This key with the popup it opens while Shift is on, or off: with
+ * [Key.shiftLongPress] for its characters where it has one of those. The same
+ * key back otherwise.
+ *
+ * A key with nothing but a Shift list offers it either way. Its hold has to
+ * open something, and whether a hold opens a popup is settled before Shift is
+ * asked, so the alternative is a hold that types nothing.
+ */
+fun Key.underShift(on: Boolean): Key {
+    if (shiftLongPress.isEmpty()) return this
+    val only = longPress.isEmpty() && actionAlternates.isEmpty()
+    return if (on || only) copy(longPress = shiftLongPress) else this
+}
+
+/** Every character this key's popup can offer, whatever Shift is doing. */
+fun Key.holdTexts(): List<String> = if (shiftLongPress.isEmpty()) longPress else longPress + shiftLongPress
 
 /**
  * Whether this key *could* hold alternates, whether or not it has any — the
@@ -948,6 +983,10 @@ data class KeyboardLayout(
     val flickHints: Boolean? = null,
     /** The layer's [LayerSpec.shiftCornerHintMode], else the layout's; null follows the setting. */
     val shiftCornerHintMode: ShiftHintMode? = null,
+    /** The layer's [LayerSpec.cornerHints], else the layout's; null follows the setting. */
+    val cornerHints: Boolean? = null,
+    /** The layer's [LayerSpec.cornerHintSource], else the layout's; null follows the setting. */
+    val cornerHintSource: CornerHintSource? = null,
     /** [LayerSpec.keymanFrames], carried onto the grid on screen. */
     val keymanFrames: Map<String, KeymanTarget> = emptyMap(),
     /** [LayerSpec.direct], carried onto the grid on screen: its keys skip the composer. */
@@ -1165,6 +1204,41 @@ fun fitRowToGrid(row: List<Key>, gridWeight: Float): List<Key> {
         }
     }
     return row.mapIndexed { index, key -> key.copy(width = units[index] / 100f) }
+}
+
+/**
+ * The width [row] is laid out against: [gridWeight], the board's own, or with
+ * [fill] the row's width where that is less, so its keys share the whole board
+ * between them instead of keeping a blank space at each end (#1839).
+ *
+ * Only ever a smaller number: a row wider than the board is squeezed into it
+ * with or without [fill].
+ */
+fun rowWeightFor(row: List<Key>, gridWeight: Float, fill: Boolean): Float {
+    if (!fill) return gridWeight
+    val own = row.sumOf { it.width.toDouble() }.toFloat()
+    return if (own.isFinite() && own > 0f) minOf(own, gridWeight) else gridWeight
+}
+
+/**
+ * [rows] with every row short of [gridWeight] widened to fill it (#1839), for
+ * the rows a spanning key joins: those share one width, so a short one has to
+ * have wider keys rather than a width of its own ([rowWeightFor]).
+ *
+ * From the top down, because widening a row widens the key reaching out of it
+ * too, and the rows under that key are measured with it.
+ */
+fun stretchSpanRows(rows: List<List<Key>>, gridWeight: Float): List<List<Key>> {
+    if (!gridWeight.isFinite() || gridWeight <= 0f) return rows
+    var out = rows
+    for (r in rows.indices) {
+        val width = spanRowWidths(out)[r]
+        if (gridWeight - width <= SpaceFillEpsilon) continue
+        val own = out[r].sumOf { it.width.toDouble() }.toFloat()
+        val fitted = fitRowToGrid(out[r], gridWeight - (width - own))
+        out = out.mapIndexed { i, row -> if (i == r) fitted else row }
+    }
+    return out
 }
 
 /**

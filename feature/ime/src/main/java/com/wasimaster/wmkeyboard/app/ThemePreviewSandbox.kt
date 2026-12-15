@@ -121,7 +121,8 @@ data class ThemePreviewSandbox(
             KeyAction.Emoji -> copy(panel = PanelMode.EMOJI)
             KeyAction.Toolbox -> copy(panel = PanelMode.TOOLBOX)
             KeyAction.Numpad -> copy(panel = PanelMode.NUMPAD)
-            is KeyAction.Tool -> onTool(action.tool)
+            // A custom button runs something outside the keyboard (#1300).
+            is KeyAction.Tool -> if (action.custom != null) this else onTool(action.tool)
             // Modifiers, raw key events, chords and the rest have nowhere to go
             // without a field behind the keyboard.
             else -> this
@@ -290,6 +291,7 @@ internal fun panelForTool(tool: ToolbarTool): PanelMode? = when (tool) {
     ToolbarTool.WM_PASS -> PanelMode.WM_PASS
     ToolbarTool.WM_CHROMA -> PanelMode.WM_CHROMA
     ToolbarTool.REMOTE -> PanelMode.REMOTE
+    ToolbarTool.BROWSER -> PanelMode.BROWSER
     ToolbarTool.LOCATION -> PanelMode.LOCATION
     ToolbarTool.CLOCK -> PanelMode.CLOCK
     ToolbarTool.HOME_ASSISTANT -> PanelMode.HOME_ASSISTANT

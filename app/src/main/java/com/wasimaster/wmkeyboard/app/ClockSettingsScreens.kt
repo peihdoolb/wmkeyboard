@@ -3,25 +3,28 @@ package com.wasimaster.wmkeyboard.app
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.media.RingtoneManager
-import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.clock.ClockConfig
 import com.wasimaster.wmkeyboard.core.clock.ClockEngine
 import com.wasimaster.wmkeyboard.core.clock.ClockNotifications
 import com.wasimaster.wmkeyboard.core.clock.ClockPrefs
+import com.wasimaster.wmkeyboard.core.clock.ClockSounds
 import com.wasimaster.wmkeyboard.core.clock.InsertFormat
+import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.notify.WmNotifications
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
 import kotlin.math.roundToInt
 import com.wasimaster.wmkeyboard.ime.R as ImeR
 
@@ -41,6 +44,9 @@ internal fun ClockToolSettings(onNavigate: (String) -> Unit) {
     val config by ClockPrefs.state(context).collectAsState()
     val defaults = remember { ClockConfig() }
     fun set(change: (ClockConfig) -> ClockConfig) = ClockPrefs.update(context, change)
+    val ownFormats = config.customFormats.map { it to clockTemplateLabel(it) }
+    var editingFormats by remember { mutableStateOf(false) }
+    if (editingFormats) ClockFormatsDialog { editingFormats = false }
 
     SettingsGroup {
         item {
@@ -50,7 +56,7 @@ internal fun ClockToolSettings(onNavigate: (String) -> Unit) {
                 route = ClockEngine.ROUTE,
             ) { onNavigate(ClockEngine.ROUTE) }
         }
-        item(level = SettingLevel.STANDARD) { HomeScreenShortcutRow(R.string.home_shortcut_clock_label, ClockEngine.ROUTE) }
+        item(level = SettingLevel.STANDARD) { ToolHomeScreenShortcutRow(ToolbarTool.CLOCK) }
     }
 
     ClockGrantsGroup()
@@ -118,18 +124,44 @@ internal fun ClockToolSettings(onNavigate: (String) -> Unit) {
             ChoiceSetting(
                 title = R.string.clock_insert_format_title,
                 subtitle = stringResource(R.string.clock_insert_format_subtitle),
-                options = InsertFormat.entries.map { it.id to stringResource(insertFormatLabel(it)) },
+                options = InsertFormat.entries.map { it.id to stringResource(insertFormatLabel(it)) } + ownFormats,
                 selected = config.insertFormat,
                 default = defaults.insertFormat,
                 info = stringResource(R.string.clock_insert_format_info),
             ) { v -> set { it.copy(insertFormat = v) } }
         }
+        item(level = SettingLevel.STANDARD) {
+            NavRow(
+                R.string.clock_own_formats_title,
+                subtitle = stringResource(R.string.clock_own_formats_subtitle),
+                value = config.customFormats.size.takeIf { it > 0 }?.toString(),
+            ) { editingFormats = true }
+        }
+        item(visible = ownFormats.isNotEmpty(), level = SettingLevel.STANDARD) {
+            ChoiceSetting(
+                title = R.string.clock_all_format_title,
+                subtitle = stringResource(R.string.clock_all_format_subtitle),
+                options = listOf("" to stringResource(R.string.clock_all_format_line)) + ownFormats,
+                selected = config.allClocksFormat,
+                default = defaults.allClocksFormat,
+                info = stringResource(R.string.clock_all_format_info),
+            ) { v -> set { it.copy(allClocksFormat = v) } }
+        }
+        item(level = SettingLevel.STANDARD) {
+            ToggleSetting(
+                R.string.clock_all_relative_title,
+                stringResource(R.string.clock_all_relative_subtitle),
+                config.allClocksRelative,
+                default = defaults.allClocksRelative,
+                info = stringResource(R.string.clock_all_relative_info),
+            ) { v -> set { it.copy(allClocksRelative = v) } }
+        }
     }
 
-    val minutes: (Float) -> String = { v -> context.resources.getQuantityString(R.plurals.clock_minutes_value, v.roundToInt(), v.roundToInt()) }
+    val minutes: (Float) -> String = { v -> context.resources.safeQuantityString(R.plurals.clock_minutes_value, v.roundToInt(), v.roundToInt()) }
     val seconds: (Float) -> String = { v ->
         val n = v.roundToInt()
-        if (n == 0) context.getString(R.string.clock_fade_off) else context.resources.getQuantityString(R.plurals.clock_seconds_value, n, n)
+        if (n == 0) context.getString(R.string.clock_fade_off) else context.resources.safeQuantityString(R.plurals.clock_seconds_value, n, n)
     }
 
     // Sound, vibration and fade-in are the ring service's to play. Where the
@@ -216,7 +248,7 @@ internal fun ClockToolSettings(onNavigate: (String) -> Unit) {
                     when (n) {
                         0 -> context.getString(R.string.clock_fade_off)
                         AUTO_SNOOZE_STOPS -> context.getString(R.string.clock_auto_snooze_forever)
-                        else -> context.resources.getQuantityString(R.plurals.clock_times_value, n, n)
+                        else -> context.resources.safeQuantityString(R.plurals.clock_times_value, n, n)
                     }
                 },
                 default = defaults.autoSnoozes.toFloat(),
@@ -313,7 +345,7 @@ internal fun ClockToolSettings(onNavigate: (String) -> Unit) {
                 value = config.longBreakEvery.toFloat(),
                 range = 2f..8f,
                 steps = wholeSteps(2f..8f),
-                display = { v -> context.resources.getQuantityString(R.plurals.clock_sessions_value, v.roundToInt(), v.roundToInt()) },
+                display = { v -> context.resources.safeQuantityString(R.plurals.clock_sessions_value, v.roundToInt(), v.roundToInt()) },
                 default = defaults.longBreakEvery.toFloat(),
                 info = stringResource(R.string.clock_long_every_info),
             ) { v -> set { it.copy(longBreakEvery = v.roundToInt()) } }
@@ -409,50 +441,19 @@ private fun SoundRow(
     val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
-        val picked = result.data?.pickedUri()
-        val default = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-        onPick(
-            when {
-                picked == null -> ""
-                picked == default -> null
-                else -> picked.toString()
-            },
-        )
+        val picked = ClockSounds.pickedFrom(result.data)
+        onPick(picked.takeUnless(ClockSounds::isPhoneDefault))
     }
     val name = when {
         uri == null && followsAlarm -> stringResource(R.string.clock_sound_same_as_alarm)
         uri == null -> stringResource(R.string.clock_sound_default)
         uri.isEmpty() -> stringResource(R.string.clock_sound_silent)
-        else -> remember(uri) { soundTitle(context, Uri.parse(uri)) } ?: stringResource(R.string.clock_sound_default)
+        else -> remember(uri) { ClockSounds.title(context, uri) } ?: stringResource(R.string.clock_sound_default)
     }
     NavRow(title, value = name) {
-        val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
-            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
-            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true)
-            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-            .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
-            .putExtra(
-                RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,
-                when {
-                    uri == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    uri.isEmpty() -> null
-                    else -> Uri.parse(uri)
-                },
-            )
-        runCatching { launcher.launch(intent) }
+        runCatching { launcher.launch(ClockSounds.phonePicker(uri)) }
     }
 }
-
-@Suppress("DEPRECATION")
-private fun Intent.pickedUri(): Uri? =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
-    } else {
-        getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
-    }
-
-private fun soundTitle(context: Context, uri: Uri): String? =
-    runCatching { RingtoneManager.getRingtone(context, uri)?.getTitle(context) }.getOrNull()
 
 private fun halfHourText(context: Context, halfHours: Int, hour24: Boolean): String {
     val minutes = (halfHours * HALF_HOUR).coerceAtMost(DAY_MINUTES)

@@ -533,7 +533,9 @@ https only, 15 seconds, 1 MB, 60 requests a minute, nothing while Data saver
 is on. Requests carry the User-Agent
 `WMKeyboard-Plugin <id>/<pluginVersion> (+https://wmkeyboard.pages.dev)`. With the risky `network.local`, the server the user typed into a `host`
 setting may also be on the local network, over http or https
-([Permissions](/plugins/permissions/#networklocal)).
+([Permissions](/plugins/permissions/#networklocal)). The keyboard brings that
+server's cookies back to it while the panel is open; `headers` never has its
+`set-cookie`, and no other host is sent a cookie.
 [Guide](/plugins/guides/internet-and-ai/).
 
 ## ai
@@ -558,8 +560,8 @@ works in password fields or incognito.
 |---|---|
 | `field.insert(text)` | type at the cursor, replacing any selection |
 | `field.replace_selection(text)` | |
-| `field.delete(before=1, after=0)` | |
-| `field.move_cursor(by)` | |
+| `field.delete(before=1, after=0)` | counts as `len()` does, so 😀 is one |
+| `field.move_cursor(by)` | counts the same way |
 | `field.send()` | press the action key |
 | `field.insert_image(data, mime="image/png")` | |
 

@@ -93,6 +93,7 @@ See [Number row and numerals](/typing/basics/#number-row-and-numerals) for the f
 | Setting | Control | Options | Default |
 |---|---|---|---|
 | Symbols page | Choice | Standard / Number pad | Standard |
+| Bottom row and number row from Letters | Toggle | On / Off | Off |
 | Go back to the letters | Toggle | On / Off | Off |
 | Characters that go back | Text field *(shown when the toggle is on)* | Any characters | `!?.,;:` |
 | Go back after a space | Toggle | On / Off | Off |
@@ -102,6 +103,8 @@ See [Number row and numerals](/typing/basics/#number-row-and-numerals) for the f
 **Symbols page** picks the page <KeyCap>?123</KeyCap> opens. **Standard** is a row of digits over two rows of symbols. **Number pad** is the arrangement SwiftKey uses: the digits on the right in a phone keypad's 1-2-3 order, and the common symbols in narrow columns to their left. On it, <KeyCap>{'{&='}</KeyCap> opens the second symbols page, which is the same under both choices. The currency key shows your language's or region's currency, as on the standard page, so a phone in Britain gets £. A layout with its own symbols page, written in the [layout editor](/reference/settings/keymaps/) or brought in with an imported file, keeps it; the choice only changes the page every other layout borrows. Editing the symbols layer of such a layout starts from the page you picked here.
 
 The number pad page already has every digit, so the number row is not shown over it, and the **1234 key** and **Text editing key** from Bottom-row keys are left off it. The same goes for any symbols page of your own that holds all ten digits below its top row.
+
+**Bottom row and number row from Letters** puts the bottom row of your letters under both symbols pages, for when you changed that row in the [layout editor](/reference/settings/keymaps/) and want it everywhere. The <KeyCap>?123</KeyCap> key becomes the page's key back to the letters, and <KeyCap>Enter</KeyCap> and <KeyCap>Delete</KeyCap> stay on the page if your row has none. A **Bottom row** preset is carried over the same way. If you made a number row for the letters, the first symbols page shows it while the number row is on; the second page keeps its own row of arrows and comparison signs there. Rows you made on a symbols page are kept but not shown while this is on. The number pad page keeps its bottom row, which has digits in it, and so does any page whose last row has no spacebar.
 
 The rest of this group appears at the Advanced settings level.
 
@@ -131,7 +134,7 @@ Only single-character keys count, so a `.com` key or an emoticon key never trigg
 
 <SettingsPath path="Layout & size / Size and position" />
 
-At the Simple settings depth this page shows **Resize by dragging**, **Key height** and **Bottom padding**. Set the depth under About › App to see the rest. A setting you reach from a link or search stays on the page until you leave it, whatever the depth.
+At the Simple settings depth this page shows **Resize by dragging**, **Key height** and **Bottom padding**. The rest are behind each group's **more settings** row, or set the depth under About › App to have them in place. A setting you reach from a link or search stays on the page until you leave it, whatever the depth.
 
 | Setting | Control | Range | Default |
 |---|---|---|---|
@@ -145,6 +148,7 @@ At the Simple settings depth this page shows **Resize by dragging**, **Key heigh
 | Key spacing | Slider | 0–200% | 100% |
 | Space between columns *(advanced)* | Slider | 0–200% of Key spacing's gap | 100% |
 | Space between rows *(advanced)* | Slider | 0–200% of Key spacing's gap | 100% |
+| Stretch short rows | Toggle | On / Off | Off |
 | Extend edge keys into the gaps | Toggle | On / Off | Off |
 | Bottom padding | Slider | 0–160 dp | 32 dp (Android 15+ with gesture navigation) / 8 dp (three-button navigation, or older) |
 | Hide the system keyboard bar *(Android 16 and up)* | Toggle | On / Off | Off |

@@ -10,8 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.layout.FingerSwipe
 import com.wasimaster.wmkeyboard.core.layout.KeyAction
@@ -134,6 +134,10 @@ internal fun KeyBindingPicker(
 ) {
     // The action picked, while its follow-up is open.
     var followUp by remember { mutableStateOf<KeyAction?>(null) }
+    val toolStep = rememberKeyToolStep()
+    fun bindTool(tool: ToolbarTool) = toolStep.finish(tool, current?.action) { action, _ ->
+        onBind(KeyAlternate(action))
+    }
     when (val action = followUp) {
         null -> KeyActionPickerDialog(
             current = current?.action ?: KeyAction.None,
@@ -147,7 +151,7 @@ internal fun KeyBindingPicker(
             },
             // "Hide keyboard" is a tool, so searching for it found nothing
             // until the search reached past "Open a tool", as it does for keys.
-            onPickTool = { tool -> onBind(KeyAlternate(KeyAction.Tool(tool))) },
+            onPickTool = ::bindTool,
             onDismiss = onDismiss,
         )
         is KeyAction.Tool -> ToolPickerDialog(
@@ -155,7 +159,7 @@ internal fun KeyBindingPicker(
             current = (current?.action as? KeyAction.Tool)?.takeIf { it.custom == null }?.tool,
             options = ToolbarTool.entries.filter(::isSupportedTool),
             onDismiss = onDismiss,
-            onPick = { picked -> if (picked != null) onBind(KeyAlternate(KeyAction.Tool(picked))) else onDismiss() },
+            onPick = { picked -> if (picked != null) bindTool(picked) else onDismiss() },
             // A swipe that runs one of the user's custom buttons (#1300).
             customCurrent = (current?.action as? KeyAction.Tool)?.custom,
             onPickCustom = { id -> onBind(KeyAlternate(KeyAction.Tool(custom = id))) },

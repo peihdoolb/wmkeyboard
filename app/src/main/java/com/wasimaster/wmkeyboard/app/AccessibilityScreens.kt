@@ -3,8 +3,8 @@ package com.wasimaster.wmkeyboard.app
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.accessibility.KeyboardPassthrough
 import com.wasimaster.wmkeyboard.core.settings.ColorVisionFilter
@@ -31,6 +31,7 @@ internal fun AccessibilitySettings(
     onOpenLayout: () -> Unit,
     onOpenKeyPress: () -> Unit,
     onOpenAppearance: () -> Unit,
+    onOpenAnimations: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -200,6 +201,14 @@ internal fun AccessibilitySettings(
                 info = stringResource(R.string.accessibility_tool_result_motion_info),
                 default = SettingsDefaults.accessibility.toolResultMotion,
             ) { scope.launch { repository.setToolResultMotion(it) } }
+        }
+        item(level = SettingLevel.STANDARD) {
+            NavRow(
+                R.string.animations_title,
+                stringResource(R.string.animations_accessibility_row_subtitle),
+                route = ANIMATIONS_ROUTE,
+                onClick = onOpenAnimations,
+            )
         }
     }
 

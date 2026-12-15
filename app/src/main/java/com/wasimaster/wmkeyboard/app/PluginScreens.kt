@@ -1,6 +1,8 @@
 package com.wasimaster.wmkeyboard.app
 
 import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.core.util.requireOutputStream
 import androidx.activity.compose.BackHandler
 import android.net.Uri
@@ -25,6 +27,8 @@ import com.wasimaster.wmkeyboard.core.settings.PluginToolPlace
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
 import com.wasimaster.wmkeyboard.core.settings.providerChain
 import com.wasimaster.wmkeyboard.core.settings.pluginToolPlaceIn
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.ime.ui.PluginIcon
 import com.wasimaster.wmkeyboard.ime.ui.toolColor
 import androidx.compose.ui.unit.dp
@@ -46,8 +50,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.addons.AddonType
@@ -165,9 +167,9 @@ internal fun PluginsScreen(repository: SettingsRepository, settings: LiveSetting
             }
             pickedIds = emptySet()
             importMessage = if (failed.isEmpty()) {
-                context.resources.getQuantityString(R.plurals.plugins_exported_count, picked.size, picked.size)
+                context.resources.safeQuantityString(R.plurals.plugins_exported_count, picked.size, picked.size)
             } else {
-                context.getString(R.string.plugins_export_failed, failed.joinToString(", "))
+                context.safeString(R.string.plugins_export_failed, failed.joinToString(", "))
             }
         }
     }
@@ -519,7 +521,7 @@ internal fun pluginCombinationWarning(
 ): String? {
     if (!PluginPermission.combinationRisk(permissions)) return null
     return if (PluginPermission.Network in permissions && hosts.isNotEmpty()) {
-        context.getString(com.wasimaster.wmkeyboard.plugins.R.string.core_plugins_permission_combination_warning, hosts.joinToString(", "))
+        context.safeString(com.wasimaster.wmkeyboard.plugins.R.string.core_plugins_permission_combination_warning, hosts.joinToString(", "))
     } else {
         context.getString(com.wasimaster.wmkeyboard.plugins.R.string.core_plugins_permission_combination_ai_warning)
     }
@@ -627,7 +629,7 @@ private suspend fun openPluginCode(context: android.content.Context, store: Plug
     if (draftId != null) {
         onNavigate("plugin_ide/$draftId")
     } else {
-        android.widget.Toast.makeText(context, context.getString(R.string.plugin_ide_edit_error), android.widget.Toast.LENGTH_LONG).show()
+        com.wasimaster.wmkeyboard.core.util.AppToast.makeText(context, context.getString(R.string.plugin_ide_edit_error), com.wasimaster.wmkeyboard.core.util.AppToast.LENGTH_LONG).show()
     }
 }
 
@@ -1329,7 +1331,7 @@ private fun PluginInstallDialog(
                         }
                         onDone(
                             when (result) {
-                                is PluginImportResult.Imported -> context.getString(
+                                is PluginImportResult.Imported -> context.safeString(
                                     R.string.plugins_install_done_message,
                                     result.plugin.name,
                                 )
@@ -1341,7 +1343,7 @@ private fun PluginInstallDialog(
                                     context.getString(R.string.plugins_not_a_plugin_error)
 
                                 PluginImportResult.TooManyPlugins ->
-                                    context.resources.getQuantityString(
+                                    context.resources.safeQuantityString(
                                         R.plurals.plugins_too_many_error,
                                         PluginStore.MAX_PLUGINS,
                                         PluginStore.MAX_PLUGINS,

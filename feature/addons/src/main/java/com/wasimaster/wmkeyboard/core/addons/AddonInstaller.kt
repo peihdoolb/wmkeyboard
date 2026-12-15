@@ -1,5 +1,7 @@
 package com.wasimaster.wmkeyboard.core.addons
 
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.core.vocab.VocabPacks
 import android.content.Context
 import androidx.annotation.PluralsRes
@@ -28,6 +30,7 @@ import com.wasimaster.wmkeyboard.core.emoji.EmojiKeywordPacks
 import com.wasimaster.wmkeyboard.core.prediction.CustomDictionaries
 import com.wasimaster.wmkeyboard.core.script.LanguageRegistry
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
+import com.wasimaster.wmkeyboard.core.settings.ThemeFonts
 import com.wasimaster.wmkeyboard.core.content.ContentText
 import com.wasimaster.wmkeyboard.core.snippets.Snippet
 import com.wasimaster.wmkeyboard.core.snippets.SnippetFile
@@ -108,15 +111,15 @@ fun AddonText.resolve(context: Context): String = when (this) {
     is AddonText.Literal -> text
     is AddonText.Resource -> if (pluralsRes != 0) {
         when {
-            arg1 == null -> context.resources.getQuantityString(pluralsRes, quantity)
-            arg2 == null -> context.resources.getQuantityString(pluralsRes, quantity, arg1)
-            else -> context.resources.getQuantityString(pluralsRes, quantity, arg1, arg2)
+            arg1 == null -> context.resources.safeQuantityString(pluralsRes, quantity)
+            arg2 == null -> context.resources.safeQuantityString(pluralsRes, quantity, arg1)
+            else -> context.resources.safeQuantityString(pluralsRes, quantity, arg1, arg2)
         }
     } else {
         when {
             arg1 == null -> context.getString(textRes)
-            arg2 == null -> context.getString(textRes, arg1)
-            else -> context.getString(textRes, arg1, arg2)
+            arg2 == null -> context.safeString(textRes, arg1)
+            else -> context.safeString(textRes, arg1, arg2)
         }
     }
 }
@@ -368,7 +371,9 @@ object AddonInstaller {
         // any absolute path the file arrived with — a theme must never point
         // at a file outside our own storage. withFreshIds remints the
         // variants' ids too, for the same reason the parent's changes.
-        val stored = theme.withFreshIds(id).withExtractedImages(themeImagesDir(context))
+        // A shared setup carries its fonts too: they join the Fonts screen first.
+        val spec = ThemeFonts.install(theme, FontStore.get(context))
+        val stored = spec.withFreshIds(id).withExtractedImages(themeImagesDir(context))
             .let { if (credit != null) it.copy(basedOn = credit) else it }
         SettingsRepository(context).upsertCustomTheme(stored)
         // Added to the gallery, not worn: browsing a repository must not repaint
@@ -664,7 +669,7 @@ object AddonInstaller {
                 result.pack.id,
                 if (result.skipped > 0) {
                     listOf(
-                        context.resources.getQuantityString(
+                        context.resources.safeQuantityString(
                             R.plurals.faddons_install_dyn_templates_skipped,
                             result.skipped,
                             result.skipped,

@@ -16,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.icons.IconSlots
@@ -33,6 +32,7 @@ import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.settings.extensionOn
 import com.wasimaster.wmkeyboard.core.settings.extensionsResolved
 import com.wasimaster.wmkeyboard.core.settings.liveTools
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.core.ui.toolAccentPaint
 import com.wasimaster.wmkeyboard.ime.ui.SlotIcon
 import kotlinx.coroutines.launch
@@ -94,6 +94,7 @@ internal fun extensionTitle(extension: Extension): Int = when (extension) {
     Extension.SEND_FILES -> R.string.extension_send_files_title
     Extension.SMART_HOME -> R.string.extension_smart_home_title
     Extension.REMOTE -> R.string.extension_remote_title
+    Extension.BROWSER -> R.string.extension_browser_title
 }
 
 /** One line on what the bundle adds, drawn under its row and its heading. */
@@ -124,6 +125,7 @@ internal fun extensionDescription(extension: Extension): Int = when (extension) 
     Extension.SEND_FILES -> R.string.extension_send_files_desc
     Extension.SMART_HOME -> R.string.extension_smart_home_desc
     Extension.REMOTE -> R.string.extension_remote_desc
+    Extension.BROWSER -> R.string.extension_browser_desc
 }
 
 /** The bundle's glyph: the one its Home row or its first tool already wears, where it has one. */
@@ -169,6 +171,7 @@ internal fun extensionAccent(extension: Extension): Color = when (extension) {
     Extension.SEND_FILES -> Color(0xFF26A69A)
     Extension.SMART_HOME -> Color(0xFFFFCA28)
     Extension.REMOTE -> Color(0xFF546E7A)
+    Extension.BROWSER -> Color(0xFF00897B)
 }
 
 /**

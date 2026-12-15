@@ -1,7 +1,10 @@
 package com.wasimaster.wmkeyboard.app
 
 import android.content.Context
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
@@ -17,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -31,8 +35,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -45,6 +47,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.AutoAwesome
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ChevronRight
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FormatListBulleted
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Home
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.MoreVert
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Replay
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Restore
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.RestartAlt
@@ -109,65 +112,101 @@ private const val SearchScreenRoute = "search"
  * The buttons the user turned on, in [TopBarButton] order, all but search,
  * which the frame draws itself. Nothing outside the settings graph, and
  * nothing on the search screen.
+ *
+ * [room] is what the rest of the bar leaves. Buttons past it used to push
+ * search and the star off the edge of the screen (#1690); they now sit behind
+ * a More button, in the same order, with their names.
  */
 @Composable
-internal fun TopBarQuickButtons(route: String?) {
+internal fun TopBarQuickButtons(route: String?, room: Dp) {
     val shown = LocalTopBarButtons.current
     if (shown.all { it == TopBarButton.SEARCH }) return
-    if (route == SearchScreenRoute) return
-    val trail = LocalSettingsCrumbTrail.current ?: return
+    if (route == SearchScreenRoute || LocalSettingsCrumbTrail.current == null) return
     val repository = LocalSettingsRepository.current ?: return
     val history = repository.history
-    val context = LocalContext.current
     LaunchedEffect(history) { history.load() }
     val batches by history.batches.collectAsStateWithLifecycle()
     val actions = rememberHistoryActions(repository, redoShown = TopBarButton.REDO in shown)
-    for (button in TopBarButton.entries) {
-        if (button !in shown) continue
-        when (button) {
-            TopBarButton.UNDO -> UndoButton(actions, batches)
-            TopBarButton.REDO -> {
-                val canRedo = remember(batches) { history.lastRedoable() != null }
-                BarButton(
-                    Icons.AutoMirrored.Outlined.Redo,
-                    stringResource(R.string.top_bar_redo_title),
-                    dimmed = !canRedo,
-                    onClick = actions::redo,
-                )
-            }
-            TopBarButton.UNDO_TEN_MINUTES -> {
-                val now = System.currentTimeMillis()
-                val count = batches.count { it.undoable && it.at >= now - TEN_MINUTES_MS }
-                BarButton(
-                    Icons.Outlined.Replay,
-                    stringResource(R.string.top_bar_undo_ten_minutes_title),
-                    dimmed = count == 0,
-                    onClick = actions::undoTenMinutes,
-                )
-            }
-            TopBarButton.RESTORE_POINT -> RestorePointButton(repository)
-            TopBarButton.HISTORY -> BarButton(
-                Icons.Outlined.FormatListBulleted,
-                stringResource(R.string.top_bar_history_title),
-                onClick = actions::openHistory,
-            )
-            TopBarButton.RECENT_PAGES -> RecentPagesButton()
-            TopBarButton.WHATS_NEW -> {
-                val up = NewSettings.entries.isNotEmpty()
-                BarButton(
-                    Icons.Outlined.AutoAwesome,
-                    stringResource(if (up) R.string.top_bar_whats_new_hide_desc else R.string.top_bar_whats_new_show_desc),
-                    tint = if (up) NewSettingGold else LocalContentColor.current,
-                ) { toggleWhatsNew(context) }
-            }
-            TopBarButton.HOME -> if (route != HomeRoute) {
-                BarButton(Icons.Outlined.Home, stringResource(R.string.top_bar_home_title)) {
-                    trail.path.firstOrNull()?.let(trail::goTo)
+    val wanted = TopBarButton.entries.filter {
+        it in shown && it != TopBarButton.SEARCH && !(it == TopBarButton.HOME && route == HomeRoute)
+    }
+    val inBar = topBarButtonsInBar(wanted.size, (room / TopBarButtonSize).toInt())
+    for (button in wanted.take(inBar)) QuickButton(button, actions, batches, repository)
+    if (inBar < wanted.size) {
+        var more by remember { mutableStateOf(false) }
+        Box {
+            BarButton(Icons.Outlined.MoreVert, stringResource(R.string.top_bar_more_desc)) { more = true }
+            DropdownMenu(expanded = more, onDismissRequest = { more = false }) {
+                CompositionLocalProvider(LocalBarMenuClose provides { more = false }) {
+                    for (button in wanted.drop(inBar)) QuickButton(button, actions, batches, repository)
                 }
             }
-            TopBarButton.FORCE_RESTART -> ForceRestartButton()
-            TopBarButton.SEARCH -> Unit
         }
+    }
+}
+
+/**
+ * How many of [wanted] quick buttons stay in a bar with room for [slots]: all
+ * of them when they fit, else one fewer than fit, the last place being More's.
+ */
+internal fun topBarButtonsInBar(wanted: Int, slots: Int): Int =
+    if (wanted <= slots) wanted else (slots - 1).coerceAtLeast(0)
+
+/** Set inside the More menu, where a button is a named row: closes the menu. Null in the bar. */
+private val LocalBarMenuClose = compositionLocalOf<(() -> Unit)?> { null }
+
+/** One quick button, in the bar or as a row of its More menu. */
+@Composable
+private fun QuickButton(
+    button: TopBarButton,
+    actions: HistoryActions,
+    batches: List<SettingsHistory.Batch>,
+    repository: SettingsRepository,
+) {
+    val history = repository.history
+    val context = LocalContext.current
+    val trail = LocalSettingsCrumbTrail.current ?: return
+    when (button) {
+        TopBarButton.UNDO -> UndoButton(actions, batches)
+        TopBarButton.REDO -> {
+            val canRedo = remember(batches) { history.lastRedoable() != null }
+            BarButton(
+                Icons.AutoMirrored.Outlined.Redo,
+                stringResource(R.string.top_bar_redo_title),
+                dimmed = !canRedo,
+                onClick = actions::redo,
+            )
+        }
+        TopBarButton.UNDO_TEN_MINUTES -> {
+            val now = System.currentTimeMillis()
+            val count = batches.count { it.undoable && it.at >= now - TEN_MINUTES_MS }
+            BarButton(
+                Icons.Outlined.Replay,
+                stringResource(R.string.top_bar_undo_ten_minutes_title),
+                dimmed = count == 0,
+                onClick = actions::undoTenMinutes,
+            )
+        }
+        TopBarButton.RESTORE_POINT -> RestorePointButton(repository)
+        TopBarButton.HISTORY -> BarButton(
+            Icons.Outlined.FormatListBulleted,
+            stringResource(R.string.top_bar_history_title),
+            onClick = actions::openHistory,
+        )
+        TopBarButton.RECENT_PAGES -> RecentPagesButton()
+        TopBarButton.WHATS_NEW -> {
+            val up = NewSettings.entries.isNotEmpty()
+            BarButton(
+                Icons.Outlined.AutoAwesome,
+                stringResource(if (up) R.string.top_bar_whats_new_hide_desc else R.string.top_bar_whats_new_show_desc),
+                tint = if (up) NewSettingGold else LocalContentColor.current,
+            ) { toggleWhatsNew(context) }
+        }
+        TopBarButton.HOME -> BarButton(Icons.Outlined.Home, stringResource(R.string.top_bar_home_title)) {
+            trail.path.firstOrNull()?.let(trail::goTo)
+        }
+        TopBarButton.FORCE_RESTART -> ForceRestartButton()
+        TopBarButton.SEARCH -> Unit
     }
 }
 
@@ -183,7 +222,7 @@ private fun ForceRestartButton() {
     val context = LocalContext.current
     val snackbar = LocalSettingsSnackbar.current
     var asking by remember { mutableStateOf(false) }
-    BarButton(Icons.Outlined.RestartAlt, stringResource(R.string.top_bar_force_restart_title)) {
+    BarButton(Icons.Outlined.RestartAlt, stringResource(R.string.top_bar_force_restart_title), opensOwn = true) {
         val host = KeyboardControls.host
         if (host == null) {
             val text = context.getString(R.string.top_bar_force_restart_not_running)
@@ -224,6 +263,10 @@ private fun toggleWhatsNew(context: Context) {
  * A bar button that can also be held, which [androidx.compose.material3.IconButton]
  * cannot. [dimmed] draws it greyed while it has nothing to do; it still takes
  * the press and says so, rather than a tap that does nothing at all.
+ *
+ * In the More menu it is a row with its name. [opensOwn] marks a button whose
+ * press opens a menu or a question of its own, hung off the button itself:
+ * the More menu stays up under it, since closing would take it along.
  */
 @Composable
 private fun BarButton(
@@ -233,8 +276,23 @@ private fun BarButton(
     tint: Color = LocalContentColor.current,
     longDescription: String? = null,
     onLongClick: (() -> Unit)? = null,
+    opensOwn: Boolean = false,
     onClick: () -> Unit,
 ) {
+    val closeMenu = LocalBarMenuClose.current
+    if (closeMenu != null) {
+        DropdownMenuItem(
+            text = { Text(description, maxLines = 1) },
+            leadingIcon = {
+                Icon(icon, contentDescription = null, tint = if (dimmed) tint.copy(alpha = 0.38f) else tint)
+            },
+            onClick = {
+                if (!opensOwn) closeMenu()
+                onClick()
+            },
+        )
+        return
+    }
     Box(
         modifier = Modifier
             .size(TopBarButtonSize)
@@ -314,7 +372,9 @@ private fun UndoButton(actions: HistoryActions, batches: List<SettingsHistory.Ba
 private fun RestorePointButton(repository: SettingsRepository) {
     var open by remember { mutableStateOf(false) }
     Box {
-        BarButton(Icons.Outlined.Restore, stringResource(R.string.top_bar_restore_point_title)) { open = true }
+        BarButton(Icons.Outlined.Restore, stringResource(R.string.top_bar_restore_point_title), opensOwn = true) {
+            open = true
+        }
         RestorePointMenu(repository, expanded = open) { open = false }
     }
 }
@@ -361,7 +421,7 @@ private fun RestorePointMenu(repository: SettingsRepository, expanded: Boolean, 
             restoring = null
             val text = when (result) {
                 is HistoryResult.Applied ->
-                    context.resources.getQuantityString(R.plurals.restore_point_restored, result.count, result.count)
+                    context.resources.safeQuantityString(R.plurals.restore_point_restored, result.count, result.count)
                 HistoryResult.NothingToDo -> context.getString(R.string.restore_point_same)
                 HistoryResult.Missing -> context.getString(R.string.restore_point_missing)
                 HistoryResult.RolledBack -> context.getString(R.string.restore_rolled_back)
@@ -385,7 +445,9 @@ private fun RecentPagesButton() {
         visited.filter { it.link != hereLink }.take(RecentPages.SHOWN)
     }
     Box {
-        BarButton(Icons.Outlined.Schedule, stringResource(R.string.top_bar_recent_pages_title)) { menu = true }
+        BarButton(Icons.Outlined.Schedule, stringResource(R.string.top_bar_recent_pages_title), opensOwn = true) {
+            menu = true
+        }
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (pages.isEmpty()) {
                 DropdownMenuItem(
@@ -467,7 +529,7 @@ internal class HistoryActions(
     private fun report(result: HistoryResult, batch: SettingsHistory.Batch?, offerRedo: Boolean) {
         val text = when (result) {
             is HistoryResult.Applied ->
-                context.resources.getQuantityString(R.plurals.restore_undo_done, result.count, result.count)
+                context.resources.safeQuantityString(R.plurals.restore_undo_done, result.count, result.count)
             HistoryResult.NothingToDo -> context.getString(R.string.restore_nothing_to_undo)
             HistoryResult.Missing -> context.getString(R.string.restore_point_missing)
             HistoryResult.RolledBack -> context.getString(R.string.restore_rolled_back)

@@ -20,19 +20,19 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Search
 import com.wasimaster.wmkeyboard.core.layout.AssetLayouts
 import com.wasimaster.wmkeyboard.core.layout.BuiltInLayouts
 import com.wasimaster.wmkeyboard.core.layout.LayoutSpec
-import com.wasimaster.wmkeyboard.core.layout.findLayout
 import com.wasimaster.wmkeyboard.core.layout.isShippedLayoutId
 import com.wasimaster.wmkeyboard.core.script.LanguageDef
 import com.wasimaster.wmkeyboard.core.script.LanguageRegistry
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
+import com.wasimaster.wmkeyboard.core.settings.findShownLayout
 import com.wasimaster.wmkeyboard.core.ui.ScrollRailBox
 import com.wasimaster.wmkeyboard.core.ui.rememberScrollRailState
 import kotlinx.coroutines.CoroutineScope
@@ -106,7 +106,7 @@ private fun borrowedName(layout: BorrowableLayout): String =
  * switches it on. An earlier copy of the same layout is switched on instead of
  * copied twice. Reads the grid off the main thread: an asset layout is a file.
  *
- * Starts from whatever [findLayout] answers, so an edit the user made to the
+ * Starts from whatever [findShownLayout] answers, so an edit the user made to the
  * shipped grid comes along.
  */
 internal fun borrowLayout(
@@ -125,7 +125,7 @@ internal fun borrowLayout(
         }
         val id = existing?.id ?: run {
             val source: LayoutSpec = withContext(Dispatchers.IO) {
-                findLayout(current.customLayouts, picked.id)
+                current.findShownLayout(picked.id)
             } ?: return@launch
             val id = "custom_${System.currentTimeMillis()}"
             repository.upsertCustomLayout(source.copy(id = id, name = name, langId = target.id))

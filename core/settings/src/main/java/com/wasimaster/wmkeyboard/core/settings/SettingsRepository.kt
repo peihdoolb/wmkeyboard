@@ -91,6 +91,8 @@ import com.wasimaster.wmkeyboard.core.layout.KeymanLayoutPack
 import com.wasimaster.wmkeyboard.core.layout.Key as LayoutKey
 import com.wasimaster.wmkeyboard.core.layout.KeyRowCodec
 import com.wasimaster.wmkeyboard.core.layout.SymbolsPage
+import com.wasimaster.wmkeyboard.core.layout.KhiproSemicolon
+import com.wasimaster.wmkeyboard.core.layout.withKhiproSemicolon
 import com.wasimaster.wmkeyboard.core.layout.isShippedLayoutId
 import com.wasimaster.wmkeyboard.core.layout.BuiltInLayouts
 import com.wasimaster.wmkeyboard.core.layout.DefaultFingerSwipes
@@ -106,6 +108,7 @@ import com.wasimaster.wmkeyboard.core.layout.SpaceSwipeBindingCodec
 import com.wasimaster.wmkeyboard.core.layout.BottomRowPreset
 import com.wasimaster.wmkeyboard.core.layout.HoldActionsCodec
 import com.wasimaster.wmkeyboard.core.layout.HoldActionsKey
+import com.wasimaster.wmkeyboard.core.layout.CornerHintSource
 import com.wasimaster.wmkeyboard.core.layout.ShiftHintMode
 import com.wasimaster.wmkeyboard.core.layout.SpaceSwipeSlot
 import com.wasimaster.wmkeyboard.core.layout.SymbolChordCodec
@@ -228,6 +231,7 @@ import com.wasimaster.wmkeyboard.core.input.rime.RimeStore
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -2310,6 +2314,8 @@ data class AccessibilitySettings(
      * [KeyboardSettings.reduceMotion] stills these as well, either way.
      */
     val themeMotion: Boolean = true,
+    /** The optional animations of Appearance > Animations (#1860); see [AnimationSettings]. */
+    val animations: AnimationSettings = AnimationSettings(),
 )
 
 /** How long, in seconds, [ToolbarBehavior.keepToolsSeconds] can be set to. */
@@ -2424,6 +2430,13 @@ data class ToolbarBehavior(
      * under one (Telegram); a value saved in minutes is read as such.
      */
     val keepToolsSeconds: Int = 180,
+    /**
+     * The tool also comes back when the keyboard hid and returned inside the
+     * same app (#1795): after a message is sent, or a swipe down. Within the
+     * same [keepToolsSeconds], and only with [keepToolsAcrossApps]. Off by
+     * default: the next chat then opens on the keys (#1406).
+     */
+    val keepToolsInApp: Boolean = false,
     /**
      * Width of each pinned tool's background on the bar. 38 is the classic
      * circle; wider stretches it into a pill (pairs best with a low corner
@@ -3090,6 +3103,18 @@ data class ToolboxSettings(
      * typed.
      */
     val calcPaper: Boolean = false,
+    /**
+     * The "+" at the end of the grid while tools are left out of it (#1475).
+     * Off takes it away for someone who left them out on purpose and needs no
+     * way back to them in the grid.
+     */
+    val addCell: Boolean = true,
+    /**
+     * A row of the buttons beside the suggestions inside the toolbox, to drag
+     * tools onto, along and off ([StripButtons]). Off by default: the row
+     * takes its height off the grid, and the list in Settings does the same.
+     */
+    val stripButtonsRow: Boolean = false,
 ) {
     /** The caption size to draw at, resolving 0 against the toolbar's setting. */
     fun labelSizeOr(toolbarLabelSize: Int): Int =
@@ -3252,6 +3277,12 @@ data class HardwareKeyboardSettings(
      * changes what the keys type. Off by default.
      */
     val followOnScreenLayout: Boolean = false,
+    /**
+     * The layout the physical keys have, an id of
+     * [com.wasimaster.wmkeyboard.core.layout.PhysicalLayouts] (#1830), or empty
+     * for the one set on the phone.
+     */
+    val physicalLayout: String = "",
     /**
      * Badges spell their modifier out — `Ctrl+1`, `Shift+Q` — instead of using
      * the `⌃` and `⇧` glyphs. On by default: those glyphs are a Mac keycap
@@ -3660,6 +3691,12 @@ data class AutoTextSettings(
      */
     val capitalizeWords: Boolean = false,
     /**
+     * With [capitalizeWords], the letter after a mark inside a word gets a
+     * capital too, "Well-Known" and "And/Or" (#1621). Off by default: many
+     * titles keep the second part small.
+     */
+    val capitalizeWordParts: Boolean = false,
+    /**
      * Sentence capitals in a text field that asks for none (#1341): many
      * apps never set the flag, and their fields started in lower case. Not
      * in an email address, a web address, a password or a list filter.
@@ -3777,6 +3814,12 @@ data class AutoTextSettings(
      * layouts; the switch in Typing still rules them all.
      */
     val smartPunctuationOffLangs: Set<String> = emptySet(),
+    /**
+     * A caps lock the user put up stays on after a message is sent (#1687).
+     * Off, sending puts it down and the next message starts as any other
+     * does (#1819): a lock is for the text being written.
+     */
+    val capsLockAfterSend: Boolean = false,
 ) {
     /** Whether the smart punctuation key is on while typing [langId]. */
     fun smartPunctuationFor(langId: String): Boolean =
@@ -3807,6 +3850,33 @@ data class AutoTextSettings(
         const val HUG_PUNCTUATION_MARKS_MAX = 24
     }
 }
+
+/**
+ * WM Keyboard as Android's spell checker, the red underline in other apps:
+ * which languages it asks and what it goes by. It works whatever keyboard is
+ * in use.
+ */
+data class SpellCheckerSettings(
+    /**
+     * Squiggle spelling errors but offer no fix popup when Harper acts as the
+     * system spell checker. Only has an effect on Android 12+, where the
+     * framework honours the "mark but don't show suggestions UI" flag.
+     */
+    val noSuggestions: Boolean = false,
+    /**
+     * Check each word in every language of the keyboard rather than the one
+     * the field is in: a word any of them knows is not marked (#1833).
+     */
+    val allLanguages: Boolean = false,
+    /**
+     * Where a language has a Hunspell, GiellaLT or Voikko speller, let it
+     * decide alone: a word only the word list knows is marked. Counted lists
+     * hold misspellings, a speller's rules do not.
+     */
+    val enginesFirst: Boolean = false,
+    /** The fewest letters a word is checked with; 1 checks every word. */
+    val minWordLength: Int = 1,
+)
 
 /**
  * Where the suggestion strip's contents come from, and which fields it is
@@ -4060,6 +4130,8 @@ data class CalendarToolSettings(
      * date (#1445). Off by default: the swipe steps the date, as it always has.
      */
     val swipeChangesView: Boolean = false,
+    /** Events named in the month's cells where those are tall enough (#1790); dots alone when off. */
+    val monthTitles: Boolean = true,
     /** The header's view pill reads Month, Agenda, Day rather than Month, Day, Agenda (#1445). */
     val agendaInMiddle: Boolean = false,
     /** Holidays of [holidayCountry] in the month, day and agenda (#1589). Off by default. */
@@ -4162,6 +4234,8 @@ data class ScannerSettings(
     val qrScanHaptics: Boolean = true,
     /** Insert a scanned code into the field the moment it is spotted. */
     val qrScanAutoInsert: Boolean = false,
+    /** Keep every code read in the clipboard history, tagged as a scan (#1820). Needs the history on. */
+    val qrScanKeep: Boolean = false,
     /**
      * Read codes with zxing-cpp even where ML Kit's barcode reader can run.
      * ML Kit stays the default there; everywhere else zxing-cpp is the only
@@ -4387,6 +4461,8 @@ data class WebSearchSettings(
     val wikiLinksMarkdown: Boolean = false,
     /** Where the encyclopedia tool looks (#1589). The same as [WikiSource.ONLINE] until a file is added. */
     val wikiSource: WikiSource = WikiSource.ONLINE_THEN_FILES,
+    /** The Browser tool's own settings, and its bookmarks (#1783). */
+    val browser: BrowserSettings = BrowserSettings(),
 )
 
 /** Where the floating keyboard sits and how large it is. */
@@ -4433,6 +4509,13 @@ data class HandwritingBehaviorSettings(
     val handwritingAutoSpace: Boolean = true,
     /** How full-screen handwriting separates ink from app touches (see [HandwritingFullScreenMode]). */
     val handwritingFullScreenMode: HandwritingFullScreenMode = HandwritingFullScreenMode.MANUAL,
+    /**
+     * Where the small bar of full-screen handwriting was dragged to (#1814),
+     * as shares of its travel: 0 is the left or the top, 1 the right or the
+     * bottom. At the bottom, its default, the app makes room for it.
+     */
+    val fullScreenBarX: Float = 0.5f,
+    val fullScreenBarY: Float = 1f,
     /** The pen, its ink's way out and the panel's height, grouped (see [HandwritingInkSettings]). */
     val handwritingInk: HandwritingInkSettings = HandwritingInkSettings(),
     /**
@@ -5171,12 +5254,8 @@ data class KeyboardSettings(
      * one "Fix all" quietly rewrites behind the user's back.
      */
     val grammarHiddenKinds: Set<GrammarLintKind> = emptySet(),
-    /**
-     * Squiggle spelling errors but offer no fix popup when Harper acts as the
-     * system spell checker. Only has an effect on Android 12+, where the
-     * framework honours the "mark but don't show suggestions UI" flag.
-     */
-    val spellCheckerNoSuggestions: Boolean = false,
+    /** What the system spell checker checks, and by what (see [SpellCheckerSettings]). */
+    val spellChecker: SpellCheckerSettings = SpellCheckerSettings(),
     /**
      * User-supplied API key for the translate tool, overriding any key baked
      * into the build. Blank means "use the built-in key" (which may itself be
@@ -5304,6 +5383,8 @@ data class KeyboardSettings(
     val calcDegrees: Boolean get() = calculator.calcDegrees
     val calcPhoneLayout: Boolean get() = calculator.calcPhoneLayout
     val calcPrecision: Int get() = calculator.calcPrecision
+    val browser: BrowserSettings get() = webSearch.browser
+    val spellCheckerNoSuggestions: Boolean get() = spellChecker.noSuggestions
 
     /**
      * The faint incognito mark behind the keys (#1177); kept in
@@ -6068,6 +6149,7 @@ val LEARNED_DATA_FILES = listOf(
     "learning/language_mix.json",
     "learning/word_ranks.json",
     "learning/phonetic_picks.tsv",
+    "learning/word_spellings.tsv",
 )
 
 /**
@@ -6411,6 +6493,12 @@ data class AiSettings(
      * still picks it in Android's settings.
      */
     val assistant: Boolean = false,
+    /**
+     * The assistant gesture starts voice typing instead of opening the menu
+     * while the keyboard is up on a text field (#1681). Only means anything
+     * with [assistant] on and WM Keyboard picked as the assistant.
+     */
+    val assistantVoice: Boolean = false,
     /**
      * Keep a record of what the AI tool was asked and what it answered.
      *
@@ -6912,6 +7000,11 @@ data class LauncherToolSettings(
      * device like [pinned]: they hold app keys, and the apps differ by phone.
      */
     val folders: List<LauncherFolder> = emptyList(),
+    /**
+     * The user's notes on apps (#1836), by app key; see [cleanLauncherNote].
+     * Shown in the app's hold menu and searched with its name.
+     */
+    val appNotes: Map<String, String> = emptyMap(),
     /**
      * Lists the apps of the user's other profiles too (#924), a work profile
      * above all, each with a briefcase on its icon.
@@ -7803,6 +7896,14 @@ data class VoiceBarSettings(
      */
     val silenceStopMs: Int = 0,
     /**
+     * The longest clip an engine that takes one is given before it is cut and
+     * the next one starts (#1809), in seconds: one of [CLIP_CHOICES].
+     * [CLIP_AUTOMATIC], the default, is what suits the engine, 30 seconds to
+     * two minutes. A model that reads less than this at once hears the clip
+     * in pieces. The system recognizer ends its own phrases and ignores it.
+     */
+    val clipSeconds: Int = CLIP_AUTOMATIC,
+    /**
      * How long a dictation may go without a word before it ends by itself
      * (#1767), in seconds: one of [END_SILENCE_CHOICES], [END_SILENCE_NEVER]
      * for never. Counted from the last phrase that landed, the microphone
@@ -7918,6 +8019,28 @@ data class VoiceBarSettings(
      */
     val enginePicker: Boolean = false,
     /**
+     * The engine a dictation runs in when the microphone, or the Voice tool
+     * on the toolbar, is pressed and held (#1812), by engine id; blank, the
+     * default, for the same engine a tap uses. A tap then starts on the lift,
+     * since a press has to say which of the two it is first, and the Voice
+     * tool's hold does this in place of [holdPicksTypingMode]'s menu.
+     */
+    val holdEngine: String = "",
+    /**
+     * The on-device engine that stands in for a server (#1812), by engine id;
+     * blank, the default, for the first one that can take the language. Used
+     * with no connection when [DataSaverSettings.offlineFallback] is on, and
+     * in incognito with [incognitoOnDevice].
+     */
+    val offlineEngine: String = "",
+    /**
+     * In incognito, dictation stays on the phone (#1812): an engine that
+     * sends the audio away gives way to an on-device one, and no cloud model
+     * tidies the phrase. Off by default, the engine the user picked whatever
+     * the mode.
+     */
+    val incognitoOnDevice: Boolean = false,
+    /**
      * Engines the [enginePicker] chip's list and [enginePills] leave out
      * (#1477), by engine id (`system`, `whisper`, `parakeet`, `server`, …).
      * The per-language engine setting still lists them all; an engine left out
@@ -8019,6 +8142,12 @@ data class VoiceBarSettings(
 
         /** What [endAfterSilenceSeconds] can be, in the order the settings list them. */
         val END_SILENCE_CHOICES = listOf(5, 10, END_SILENCE_DEFAULT, 30, 60, 120, END_SILENCE_NEVER)
+
+        /** [clipSeconds] left to the engine. */
+        const val CLIP_AUTOMATIC = 0
+
+        /** What [clipSeconds] may be set to. Five minutes is 19 MB of audio held in memory. */
+        val CLIP_CHOICES = listOf(CLIP_AUTOMATIC, 15, 30, 60, 120, 300)
 
         /**
          * One block of speech at a time, the way voice typing has always
@@ -8879,6 +9008,8 @@ val HandwritingPenWidthRange = 1f..12f
 /** The handwriting canvas's look and size (#1038). */
 data class HandwritingInkSettings(
     val penWidthDp: Float = 4f,
+    /** Device-local Onyx raw ink; compiled only in BOOX builds. */
+    val onyxPen: Boolean = false,
     /** ARGB, or null for the theme's accent. */
     val penColor: Long? = null,
     val fade: InkFade = InkFade.DISSOLVE,
@@ -9116,11 +9247,11 @@ data class AppUiSettings(
     val settingsDepth: SettingsDepth = SettingsDepth.AUTO,
     /**
      * Whether a group whose rows sit above the settings depth ends in a
-     * "N more settings" row that opens them in place. Off, the rows are
-     * simply not there, which is what the depth is for; on is for someone
-     * who wants to know where the rest went.
+     * "N more settings" row that opens them in place. On until switched off
+     * (#1769): a page that left settings out without a word sent people
+     * looking for them elsewhere. Off, the rows are simply not there.
      */
-    val hiddenSettingsRows: Boolean = false,
+    val hiddenSettingsRows: Boolean = true,
     /**
      * Rows that only show while another setting turns them on are drawn all
      * the time, greyed out and untouchable while that setting is off (#1112),
@@ -9851,6 +9982,8 @@ data class ClipboardSettings(
      * while [detectEntities] is on.
      */
     val entityIcons: Boolean = false,
+    /** With [entityIcons] on, the strip of chips above the history stays as well (#1848). */
+    val entityIconsKeepChips: Boolean = false,
     /**
      * A fragment picked from a clip (a chip, or from Extract) goes onto the
      * clipboard as a clip of its own instead of into the text box (#472).
@@ -9888,9 +10021,9 @@ data class ClipboardSettings(
      * An abc / space / enter row along the bottom of the clipboard panel
      * (#615), the way the emoji panel ends: paste a link and press Go, or
      * paste several clips with a space or a line between them, without going
-     * back to the keys each time. Like the emoji panel's switch placement it
-     * reaches only the shipped panel; one the user laid out is drawn as laid
-     * out. Off by default, since it takes a row from the history.
+     * back to the keys each time. It goes under a panel the user laid out
+     * too, unless that one has any of these keys already. Off by default,
+     * since it takes a row from the history.
      */
     val keyRow: Boolean = false,
     /**
@@ -10774,6 +10907,13 @@ data class GestureSettings(
      */
     val twoThumbPausePinyin: Boolean = false,
     /**
+     * Whether a word built under [twoThumbGlide] that ends before its taps and
+     * swipes spell one goes in as the word they lead to, as Nintype does it.
+     * Off by default: the field keeps the start it shows, so a word the
+     * keyboard does not know can still be put together.
+     */
+    val twoThumbWordsOnly: Boolean = false,
+    /**
      * Two, three or four fingers swiped together across the keys run an
      * action instead of typing (issue #647). On by default: the swipe is
      * claimed only once every finger down has moved the same way, which a
@@ -10827,6 +10967,11 @@ data class GestureSettings(
      * while the capital or the hint flick is on that way.
      */
     val oneFingerDistanceDp: Int = 64,
+    /**
+     * A [oneFingerSwipes] swipe left deletes as the finger goes and one right
+     * puts the text back, in place of the two directions' actions (#1822).
+     */
+    val oneFingerDelete: OneFingerDelete = OneFingerDelete.OFF,
     /**
      * Holding `?123` still and tapping a key runs the action bound to that key
      * instead of typing it (issue #754). On by default: a tap that lands while
@@ -11589,6 +11734,14 @@ data class LayoutBehaviorSettings(
      */
     val symbolsPage: SymbolsPage = SymbolsPage.STANDARD,
     /**
+     * Both symbols pages show the bottom row of the letters in place of their
+     * own, and the number row a layout wrote for its letters (#1430). For
+     * someone who arranged those rows once, on the Letters tab of the layout
+     * editor, and wants them under every page. Off by default: a page keeps
+     * the rows it has.
+     */
+    val lettersRowsOnSymbols: Boolean = false,
+    /**
      * Key holds wait for Android's own "touch and hold delay" (Settings →
      * Accessibility) instead of the keyboard's own slider, so someone who
      * slowed it down system-wide for motor reasons gets the same wait on the
@@ -11697,6 +11850,21 @@ data class LayoutBehaviorSettings(
      * owner's call: a tap in the gap does nothing until someone asks for it.
      */
     val extendEdgeKeys: Boolean = false,
+    /**
+     * Every row reaches both edges of the board (#1839): the keys of a row
+     * narrower than the widest share the blank space at its ends between them,
+     * each growing by its own share, where the keyboard otherwise keeps every
+     * key the same width and centres the row. Off by default. A honeycomb
+     * keeps its widths, since its rows only fit together at one.
+     */
+    val fillRows: Boolean = false,
+    /**
+     * On a honeycomb, a key with a flick up is drawn in two halves (#1821):
+     * what the flick types above, the key's own below on a shaded half, the
+     * way Typewise draws its `!`/`?` key. Only where the arms are drawn at all
+     * ([flickHints]). Off by default.
+     */
+    val dividedFlickKeys: Boolean = false,
     /**
      * A short, quick swipe down on a key types its corner hint — the first of
      * its long-press characters — without waiting out the hold (issue #178).
@@ -11894,6 +12062,13 @@ data class LayoutBehaviorSettings(
      */
     val shiftHints: ShiftHintMode = ShiftHintMode.HIDE,
     /**
+     * Where a corner hint comes from (#1854): the first press and hold
+     * character, or the character Shift draws, which a Thai or Arabic board
+     * has on most keys and nowhere says. A layout, a layer or a key may say
+     * otherwise ([com.wasimaster.wmkeyboard.core.layout.LayoutSpec.cornerHintSource]).
+     */
+    val cornerHintSource: CornerHintSource = CornerHintSource.LONG_PRESS,
+    /**
      * The main label moved sideways and down from the key's centre, in dp
      * (#970): out of the way of a large corner hint. Negative moves it left
      * (toward the start) and up.
@@ -11911,6 +12086,12 @@ data class LayoutBehaviorSettings(
      * [TransliterationHintMode] picks how much of the cluster it shows.
      */
     val transliterationHints: TransliterationHintMode = TransliterationHintMode.OFF,
+    /**
+     * Where the `;` key of Khipro Classic and Khipro Dark sits (#1794). Read
+     * through [shownLayout] and [findShownLayout]: it moves the key on the
+     * layouts as they ship and never on an edit of the user's own.
+     */
+    val khiproSemicolon: KhiproSemicolon = KhiproSemicolon.RIGHT_OF_SPACE,
     /**
      * When on, holding shift on the letters layer swaps the extra number row's
      * digits for the symbol layer's bracket/math fill row (`=\<>[]{}|~`), so
@@ -13294,6 +13475,12 @@ data class SuggestionStripSettings(
      */
     val wordPairsOffLangs: Set<String> = emptySet(),
     /**
+     * Languages whose own words stay off the strip, which then offers only
+     * what the languages under "Also suggest from" have (#1685). Counts only
+     * while one of those is picked: see [secondariesOnlyFor].
+     */
+    val secondariesOnlyLangs: Set<String> = emptySet(),
+    /**
      * Next-word suggestions: the words the strip offers after a space, and
      * whether the punctuation marks ride beside them. One switch for what
      * [wordPairsOffLangs] and the punctuation row each do in part.
@@ -13535,6 +13722,10 @@ data class SuggestionStripSettings(
      * opposed to the user's imported lists alone. See [importedOnlyLangs].
      */
     fun shippedDictionaryEnabledFor(langId: String): Boolean = langId !in importedOnlyLangs
+
+    /** Whether the strip leaves out [langId]'s own words, [others] being the languages it also suggests from. */
+    fun secondariesOnlyFor(langId: String, others: List<String>?): Boolean =
+        langId in secondariesOnlyLangs && !others.isNullOrEmpty()
 
     /** Whether predictions read [langId]'s downloaded word-pair data. */
     fun wordPairsEnabledFor(langId: String): Boolean = langId !in wordPairsOffLangs
@@ -14008,6 +14199,7 @@ class SettingsRepository(private val context: Context) {
         private val FLOATING_BUTTON_MENU_HOLD_FLOATS = booleanPreferencesKey("floating_button_menu_hold_floats")
         private val FLOATING_BUTTON_WHILE_TYPING = booleanPreferencesKey("floating_button_while_typing")
         private val FLOATING_BUTTON_HIDE_LANDSCAPE = booleanPreferencesKey("floating_button_hide_landscape")
+        private val FLOATING_BUTTON_STAY_AWAY = booleanPreferencesKey("floating_button_stay_away")
         private val FLOATING_BUTTON_HAPTICS = booleanPreferencesKey("floating_button_haptics")
         private val FLOATING_BUTTON_CATEGORIES = stringPreferencesKey("floating_button_categories")
         private val FLOATING_BUTTON_MENU_GAP = intPreferencesKey("floating_button_menu_gap")
@@ -14198,6 +14390,7 @@ class SettingsRepository(private val context: Context) {
         private val DICTIONARY_CAPITALS = booleanPreferencesKey("dictionary_capitals")
         private val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
         private val AUTO_CAPITALIZE_WORDS = booleanPreferencesKey("auto_capitalize_words")
+        private val AUTO_CAPITALIZE_WORD_PARTS = booleanPreferencesKey("auto_capitalize_word_parts")
         private val AUTO_CAPITALIZE_ANY_FIELD = booleanPreferencesKey("auto_capitalize_any_field")
         private val CAPITALS_BY_APP = stringSetPreferencesKey("capitals_by_app")
         private val DOUBLE_SPACE_PERIOD = booleanPreferencesKey("double_space_period")
@@ -14322,6 +14515,7 @@ class SettingsRepository(private val context: Context) {
         private val RAW_KEYS_CHIP_OFF_LANGS = stringSetPreferencesKey("raw_keys_chip_off_langs")
         private val IMPORTED_ONLY_LANGS = stringSetPreferencesKey("imported_only_langs")
         private val WORD_PAIRS_OFF_LANGS = stringSetPreferencesKey("word_pairs_off_langs")
+        private val SECONDARIES_ONLY_LANGS = stringSetPreferencesKey("secondary_languages_only")
         private val NEXT_WORD_SUGGESTIONS = stringPreferencesKey("next_word_suggestions")
         private val NEXT_WORD_AMOUNT = stringPreferencesKey("next_word_amount")
         private val WORD_MENU_ITEMS = stringSetPreferencesKey("word_menu_items")
@@ -14455,6 +14649,7 @@ class SettingsRepository(private val context: Context) {
         private val SYMBOLS_NUMPAD_KEY = booleanPreferencesKey("symbols_numpad_key")
         private val SYMBOLS_TEXT_EDIT_KEY = booleanPreferencesKey("symbols_text_edit_key")
         private val SYMBOLS_PAGE = stringPreferencesKey("symbols_page")
+        private val LETTERS_ROWS_ON_SYMBOLS = booleanPreferencesKey("letters_rows_on_symbols")
         private val LONG_PRESS_FOLLOWS_SYSTEM = booleanPreferencesKey("long_press_follows_system")
         private val MULTITAP_TIMEOUT = intPreferencesKey("multitap_timeout_ms")
         private val ENTER_LONGPRESS_EMOJI = booleanPreferencesKey("enter_longpress_emoji")
@@ -14472,6 +14667,8 @@ class SettingsRepository(private val context: Context) {
         private val MODIFIER_DRAG = booleanPreferencesKey("modifier_drag")
         private val LAYER_DRAG = booleanPreferencesKey("layer_drag")
         private val EXTEND_EDGE_KEYS = booleanPreferencesKey("extend_edge_keys")
+        private val FILL_ROWS = booleanPreferencesKey("fill_rows")
+        private val DIVIDED_FLICK_KEYS = booleanPreferencesKey("divided_flick_keys")
         private val GLOBE_IN_ONE_PLACE = booleanPreferencesKey("globe_in_one_place")
         private val GLOBE_TOOL = stringPreferencesKey("globe_tool")
         private val HINT_FLICK = booleanPreferencesKey("hint_flick")
@@ -14488,6 +14685,7 @@ class SettingsRepository(private val context: Context) {
         private val HINT_OFFSET_X = intPreferencesKey("hint_offset_x_dp")
         private val HINT_CORNER = stringPreferencesKey("hint_corner")
         private val SHIFT_HINTS = stringPreferencesKey("shift_hints")
+        private val CORNER_HINT_SOURCE = stringPreferencesKey("corner_hint_source")
         private val LABEL_OFFSET_X = intPreferencesKey("label_offset_x_dp")
         private val LABEL_OFFSET_Y = intPreferencesKey("label_offset_y_dp")
         private val FLICK_HINTS = booleanPreferencesKey("flick_hints")
@@ -14497,6 +14695,7 @@ class SettingsRepository(private val context: Context) {
         private val FLICK_ONTO_LETTER_GLIDES = booleanPreferencesKey("flick_onto_letter_glides")
         private val SWIPE_ONLY_TAP_SHOWS_ARMS = booleanPreferencesKey("swipe_only_tap_shows_arms")
         private val TRANSLITERATION_HINTS = stringPreferencesKey("transliteration_hints")
+        private val KHIPRO_SEMICOLON = stringPreferencesKey("khipro_semicolon")
         private val FANCY_STYLE = stringPreferencesKey("fancy_style")
         private val FANCY_TOOL_STYLE = stringPreferencesKey("fancy_tool_style")
         private val FANCY_TOOL_KEEPS_LANGUAGE =
@@ -14658,6 +14857,7 @@ class SettingsRepository(private val context: Context) {
         private val DS_CLOUD_GRAMMAR = stringPreferencesKey("data_saver_cloud_grammar")
         private val DS_CLOUD_MUSIC = stringPreferencesKey("data_saver_cloud_music")
         private val DS_SPEED_TEST = stringPreferencesKey("data_saver_speed_test")
+        private val DS_BROWSER = stringPreferencesKey("data_saver_browser")
         private val OFFLINE_FALLBACK = booleanPreferencesKey("offline_fallback")
         private val BACKSPACE_SWIPE_DELETE = booleanPreferencesKey("backspace_swipe_delete")
         private val HARDWARE_KEYBOARD_INPUT = booleanPreferencesKey("hardware_keyboard_input")
@@ -14675,6 +14875,7 @@ class SettingsRepository(private val context: Context) {
         private val HW_LANGUAGE_SWITCH_ALT_SPACE = booleanPreferencesKey("hw_language_switch_alt_space")
         private val HW_LANGUAGE_SWITCH_SHIFT_SPACE = booleanPreferencesKey("hw_language_switch_shift_space")
         private val HW_FOLLOW_ON_SCREEN_LAYOUT = booleanPreferencesKey("hw_follow_on_screen_layout")
+        private val HW_PHYSICAL_LAYOUT = stringPreferencesKey("hw_physical_layout")
         private val HW_HINT_MODIFIER_WORDS = booleanPreferencesKey("hw_hint_modifier_words")
         private val HW_AUTO_SHOW_UI = booleanPreferencesKey("hw_auto_show_ui")
         private val HW_LEADER = stringPreferencesKey("hw_leader")
@@ -14846,6 +15047,7 @@ class SettingsRepository(private val context: Context) {
             booleanPreferencesKey("clipboard_clear_after_password_paste")
         private val CLIPBOARD_DETECT_ENTITIES = booleanPreferencesKey("clipboard_detect_entities")
         private val CLIPBOARD_ENTITY_ICONS = booleanPreferencesKey("clipboard_entity_icons")
+        private val CLIPBOARD_ENTITY_ICONS_KEEP_CHIPS = booleanPreferencesKey("clipboard_entity_icons_keep_chips")
         private val CLIPBOARD_ENTITY_TO_CLIPBOARD = booleanPreferencesKey("clipboard_entity_to_clipboard")
         private val CLIPBOARD_PHONE_FORMATS = stringSetPreferencesKey("clipboard_phone_formats")
         private val CLIPBOARD_FULL_BLEED = booleanPreferencesKey("clipboard_full_bleed")
@@ -15022,6 +15224,11 @@ class SettingsRepository(private val context: Context) {
         private val FILES_THUMBNAILS = booleanPreferencesKey("files_thumbnails")
         private val FILES_SHOW_HIDDEN = booleanPreferencesKey("files_show_hidden")
         private val FILES_FOLDERS_FIRST = booleanPreferencesKey("files_folders_first")
+        private val BROWSER_KEEP_HISTORY = booleanPreferencesKey("browser_keep_history")
+        private val BROWSER_TALL = booleanPreferencesKey("browser_tall")
+        private val BROWSER_TEXT_ZOOM = intPreferencesKey("browser_text_zoom")
+        private val BROWSER_OPEN_RESULTS = booleanPreferencesKey("browser_open_search_results")
+        private val BROWSER_BOOKMARKS = stringPreferencesKey("browser_bookmarks")
         private val TOOL_COLOR_OVERRIDES = stringPreferencesKey("tool_color_overrides")
         private val TOOL_ICON_GRADIENTS = booleanPreferencesKey("tool_icon_gradients")
         private val TOOL_COLOR_END_OVERRIDES = stringPreferencesKey("tool_color_end_overrides")
@@ -15047,6 +15254,7 @@ class SettingsRepository(private val context: Context) {
         private val TOOLS_KEEP_ACROSS_APPS = booleanPreferencesKey("tools_keep_across_apps")
         private val TOOLS_KEEP_MINUTES = intPreferencesKey("tools_keep_minutes")
         private val TOOLS_KEEP_SECONDS = intPreferencesKey("tools_keep_seconds")
+        private val TOOLS_KEEP_IN_APP = booleanPreferencesKey("tools_keep_in_app")
         private val TOOLBAR_LABELS = booleanPreferencesKey("toolbar_labels")
         private val TOOLBAR_LABEL_SIZE = intPreferencesKey("toolbar_label_size")
         private val TOOL_CIRCLE_RADIUS = intPreferencesKey("tool_circle_radius")
@@ -15243,6 +15451,7 @@ class SettingsRepository(private val context: Context) {
         private val CALENDAR_SAVE_MODE = stringPreferencesKey("calendar_save_mode")
         private val CALENDAR_EVENT_WEATHER = booleanPreferencesKey("calendar_event_weather")
         private val CALENDAR_SWIPE_VIEW = booleanPreferencesKey("calendar_swipe_view")
+        private val CALENDAR_MONTH_TITLES = booleanPreferencesKey("calendar_month_titles")
         private val CALENDAR_AGENDA_MIDDLE = booleanPreferencesKey("calendar_agenda_middle")
         private val CALENDAR_HOLIDAYS = booleanPreferencesKey("calendar_holidays")
         private val CALENDAR_HOLIDAY_COUNTRY = stringPreferencesKey("calendar_holiday_country")
@@ -15251,9 +15460,12 @@ class SettingsRepository(private val context: Context) {
         private val CALENDAR_ON_THIS_DAY = booleanPreferencesKey("calendar_on_this_day")
         private val CALENDAR_ON_THIS_DAY_LANGUAGE = stringPreferencesKey("calendar_on_this_day_lang")
         private val HANDWRITING_STYLUS_ONLY = booleanPreferencesKey("handwriting_stylus_only")
+        private val HANDWRITING_ONYX_PEN = booleanPreferencesKey("handwriting_onyx_pen")
         private val HANDWRITING_COMMIT_DELAY = intPreferencesKey("handwriting_commit_delay")
         private val HANDWRITING_AUTO_SPACE = booleanPreferencesKey("handwriting_auto_space")
         private val HANDWRITING_FULL_SCREEN_MODE = stringPreferencesKey("handwriting_full_screen_mode")
+        private val HANDWRITING_FULL_SCREEN_BAR_X = floatPreferencesKey("handwriting_full_screen_bar_x")
+        private val HANDWRITING_FULL_SCREEN_BAR_Y = floatPreferencesKey("handwriting_full_screen_bar_y")
         private val HANDWRITING_ZINNIA = booleanPreferencesKey("handwriting_zinnia")
         private val HANDWRITING_PEN_WIDTH = floatPreferencesKey("handwriting_pen_width")
         private val HANDWRITING_PEN_COLOR = longPreferencesKey("handwriting_pen_color")
@@ -15274,6 +15486,7 @@ class SettingsRepository(private val context: Context) {
         private val VOICE_SILENCE_STOP_MS = intPreferencesKey("voice_silence_stop_ms")
         private val VOICE_KEEP_SCREEN_ON = booleanPreferencesKey("voice_keep_screen_on")
         private val VOICE_MODEL_KEEP_MINUTES = intPreferencesKey("voice_model_keep_minutes")
+        private val VOICE_CLIP_S = intPreferencesKey("voice_clip_s")
         private val VOICE_END_AFTER_SILENCE_S = intPreferencesKey("voice_end_after_silence_s")
         private val VOICE_HOLD_TO_TALK_MS = intPreferencesKey("voice_hold_to_talk_ms")
         private val VOICE_HOLD_PICKS_MODE = booleanPreferencesKey("voice_hold_picks_mode")
@@ -15297,6 +15510,9 @@ class SettingsRepository(private val context: Context) {
         private val VOICE_AI_TIDY = booleanPreferencesKey("voice_ai_tidy")
         private val VOICE_MASK_SWEARING = booleanPreferencesKey("voice_mask_swearing")
         private val VOICE_SUPPRESS_SYMBOLS = booleanPreferencesKey("voice_suppress_symbols")
+        private val VOICE_HOLD_ENGINE = stringPreferencesKey("voice_hold_engine")
+        private val VOICE_OFFLINE_ENGINE = stringPreferencesKey("voice_offline_engine")
+        private val VOICE_INCOGNITO_ON_DEVICE = booleanPreferencesKey("voice_incognito_on_device")
         private val VOICE_UI_RETURN_MODE = stringPreferencesKey("voice_ui_return_mode")
         private val VOICE_BAR_INLINE = booleanPreferencesKey("voice_bar_inline")
         private val VOICE_CONTINUOUS = booleanPreferencesKey("voice_continuous")
@@ -15500,6 +15716,7 @@ class SettingsRepository(private val context: Context) {
         private val OCR_ONLINE_KEY = stringPreferencesKey("ocr_online_key")
         private val QR_SCAN_HAPTICS = booleanPreferencesKey("qr_scan_haptics")
         private val QR_SCAN_AUTO_INSERT = booleanPreferencesKey("qr_scan_auto_insert")
+        private val QR_SCAN_KEEP = booleanPreferencesKey("qr_scan_keep")
         private val QR_SCAN_ZXING = booleanPreferencesKey("qr_scan_zxing")
         private val QR_SCAN_LINK_PREVIEWS = booleanPreferencesKey("qr_scan_link_previews")
         private val CURRENCY_DECIMALS = intPreferencesKey("currency_decimals")
@@ -15548,6 +15765,8 @@ class SettingsRepository(private val context: Context) {
         private val TOOLBOX_SEARCH_AT_END = booleanPreferencesKey("toolbox_search_at_end")
         private val TOOLBOX_CONVERTER_TABS = booleanPreferencesKey("toolbox_converter_tabs")
         private val CALC_PAPER = booleanPreferencesKey("calc_paper")
+        private val TOOLBOX_ADD_CELL = booleanPreferencesKey("toolbox_add_cell")
+        private val TOOLBOX_STRIP_ROW = booleanPreferencesKey("toolbox_strip_row")
         private val CALC_SHEET = stringPreferencesKey("calc_sheet")
         private val TOOLBOX_SORT = stringPreferencesKey("toolbox_sort")
         private val TOOLBOX_SEARCH_SORT = stringPreferencesKey("toolbox_search_sort")
@@ -15605,6 +15824,15 @@ class SettingsRepository(private val context: Context) {
         private val GRAMMAR_HIDDEN_KINDS = stringSetPreferencesKey("grammar_hidden_kinds")
         private val SPELL_CHECKER_NO_SUGGESTIONS =
             booleanPreferencesKey("spell_checker_no_suggestions")
+        private val SPELL_CHECKER_ALL_LANGUAGES =
+            booleanPreferencesKey("spell_checker_all_languages")
+        private val SPELL_CHECKER_ENGINES_FIRST =
+            booleanPreferencesKey("spell_checker_engines_first")
+        private val SPELL_CHECKER_MIN_WORD_LENGTH =
+            intPreferencesKey("spell_checker_min_word_length")
+
+        /** What the system spell checker's shortest word can be set to. */
+        val SPELL_CHECKER_MIN_LENGTHS = 1..8
         private val TRANSLATE_API_KEY = stringPreferencesKey("translate_api_key")
         private val KLIPY_API_KEY = stringPreferencesKey("klipy_api_key")
         private val BRAVE_API_KEY = stringPreferencesKey("brave_api_key")
@@ -15697,6 +15925,7 @@ class SettingsRepository(private val context: Context) {
         private val LAUNCHER_OPEN_MODE = stringPreferencesKey("launcher_open_mode")
         private val LAUNCHER_COMBOS = stringPreferencesKey("launcher_combos")
         private val LAUNCHER_FOLDERS = stringPreferencesKey("launcher_folders")
+        private val LAUNCHER_APP_NOTES = stringPreferencesKey("launcher_app_notes")
         private val LAUNCHER_WORK_APPS = booleanPreferencesKey("launcher_work_apps")
         private val LAUNCHER_OPEN_SOLE = booleanPreferencesKey("launcher_open_sole_match")
         private val LAUNCHER_FLOAT_FALLBACK = stringPreferencesKey("launcher_float_fallback")
@@ -15954,6 +16183,7 @@ class SettingsRepository(private val context: Context) {
         private val AI_STRIP_MARKDOWN = booleanPreferencesKey("ai_strip_markdown")
         private val AI_SELECTION_MENU = booleanPreferencesKey("ai_selection_menu")
         private val AI_ASSISTANT = booleanPreferencesKey("ai_assistant")
+        private val AI_ASSISTANT_VOICE = booleanPreferencesKey("ai_assistant_voice")
         private val AI_CUSTOM_ACTIONS = stringPreferencesKey("ai_custom_actions")
         private val AI_ACTION_ORDER = stringPreferencesKey("ai_action_order")
         private val AI_ACTIONS_OFF = stringPreferencesKey("ai_actions_off")
@@ -16479,6 +16709,7 @@ class SettingsRepository(private val context: Context) {
                 handwritingInk = HandwritingInkSettings(
                     penWidthDp = p[HANDWRITING_PEN_WIDTH]?.coerceIn(HandwritingPenWidthRange)
                         ?: defaults.handwritingInk.penWidthDp,
+                    onyxPen = p[HANDWRITING_ONYX_PEN] ?: defaults.handwritingInk.onyxPen,
                     penColor = p[HANDWRITING_PEN_COLOR],
                     fade = p[HANDWRITING_INK_FADE]?.let { runCatching { InkFade.valueOf(it) }.getOrNull() }
                         ?: defaults.handwritingInk.fade,
@@ -16492,6 +16723,10 @@ class SettingsRepository(private val context: Context) {
                 handwritingFullScreenMode = p[HANDWRITING_FULL_SCREEN_MODE]
                     ?.let { runCatching { HandwritingFullScreenMode.valueOf(it) }.getOrNull() }
                     ?: defaults.handwritingFullScreenMode,
+                fullScreenBarX = p[HANDWRITING_FULL_SCREEN_BAR_X]?.coerceIn(0f, 1f)
+                    ?: defaults.handwritingBehavior.fullScreenBarX,
+                fullScreenBarY = p[HANDWRITING_FULL_SCREEN_BAR_Y]?.coerceIn(0f, 1f)
+                    ?: defaults.handwritingBehavior.fullScreenBarY,
             ),
             voiceBar = readVoiceBar(p, defaults),
             voiceContinuous = p[VOICE_CONTINUOUS] ?: defaults.voiceContinuous,
@@ -16556,8 +16791,7 @@ class SettingsRepository(private val context: Context) {
                 ?.let { runCatching { GrammarDialect.valueOf(it) }.getOrNull() }
                 ?: defaults.grammarDialect,
             grammarHiddenKinds = readGrammarHiddenKinds(p, defaults),
-            spellCheckerNoSuggestions = p[SPELL_CHECKER_NO_SUGGESTIONS]
-                ?: defaults.spellCheckerNoSuggestions,
+            spellChecker = readSpellChecker(p, defaults),
             translateApiKey = p[TRANSLATE_API_KEY] ?: defaults.translateApiKey,
             webSearch = readWebSearch(p, defaults),
             symbolRecents = p[SYMBOL_RECENTS]?.split('\t')?.filter { it.isNotEmpty() }
@@ -16804,6 +17038,7 @@ class SettingsRepository(private val context: Context) {
             toolResultMotion = p[TOOL_RESULT_MOTION] ?: defaults.accessibility.toolResultMotion,
             themeEffectsWithReduceMotion = p[THEME_EFFECTS_WITH_REDUCE_MOTION]
                 ?: defaults.accessibility.themeEffectsWithReduceMotion,
+            animations = AnimationPrefs.read(p, defaults.accessibility.animations),
         )
 
     private fun readCorrection(p: Preferences, defaults: KeyboardSettings) =
@@ -16842,6 +17077,7 @@ class SettingsRepository(private val context: Context) {
             curlyApostrophe = p[CURLY_APOSTROPHE] ?: defaults.autoText.curlyApostrophe,
             capitalize = p[AUTO_CAPITALIZE] ?: defaults.autoText.capitalize,
             capitalizeWords = p[AUTO_CAPITALIZE_WORDS] ?: defaults.autoText.capitalizeWords,
+            capitalizeWordParts = p[AUTO_CAPITALIZE_WORD_PARTS] ?: defaults.autoText.capitalizeWordParts,
             capitalizeAnyField = p[AUTO_CAPITALIZE_ANY_FIELD] ?: defaults.autoText.capitalizeAnyField,
             // "1:com.example" is sentence capitals only, "0:com.example" none.
             capitalsByApp = p[CAPITALS_BY_APP]?.mapNotNull { entry ->
@@ -16866,6 +17102,7 @@ class SettingsRepository(private val context: Context) {
             smartPunctuation = p[SMART_PUNCTUATION] ?: defaults.autoText.smartPunctuation,
             smartPunctuationComma = p[SMART_PUNCTUATION_COMMA] ?: defaults.autoText.smartPunctuationComma,
             smartPunctuationOffLangs = p[SMART_PUNCTUATION_OFF_LANGS] ?: defaults.autoText.smartPunctuationOffLangs,
+            capsLockAfterSend = CapsLockPrefs.afterSend(p) ?: defaults.autoText.capsLockAfterSend,
         )
 
     private fun readSuggestionSources(p: Preferences, defaults: KeyboardSettings) =
@@ -16935,6 +17172,7 @@ class SettingsRepository(private val context: Context) {
             twoThumbRetractWindowSet = p[GESTURE_TWO_THUMB_RETRACT_MS] != null,
             twoThumbPauseBand = p[GESTURE_TWO_THUMB_PAUSE_BAND] ?: defaults.gesture.twoThumbPauseBand,
             twoThumbPausePinyin = TwoThumbPinyinPausePrefs.ends(p) ?: defaults.gesture.twoThumbPausePinyin,
+            twoThumbWordsOnly = TwoThumbWordsOnlyPrefs.only(p) ?: defaults.gesture.twoThumbWordsOnly,
             multiFingerSwipes = p[GESTURE_MULTI_FINGER] ?: defaults.gesture.multiFingerSwipes,
             fingerSwipes = p[GESTURE_FINGER_SWIPES]?.let(FingerSwipeCodec::decode)
                 ?: defaults.gesture.fingerSwipes,
@@ -16945,6 +17183,7 @@ class SettingsRepository(private val context: Context) {
             oneFingerBindings = p[GESTURE_ONE_FINGER_BINDINGS]?.let(OneFingerSwipeCodec::decode)
                 ?: defaults.gesture.oneFingerBindings,
             oneFingerDistanceDp = OneFingerSwipePrefs.distanceDp(p) ?: defaults.gesture.oneFingerDistanceDp,
+            oneFingerDelete = OneFingerSwipePrefs.delete(p) ?: defaults.gesture.oneFingerDelete,
             symbolChords = p[GESTURE_SYMBOL_CHORDS] ?: defaults.gesture.symbolChords,
             chords = p[GESTURE_CHORDS]?.let(SymbolChordCodec::decode) ?: defaults.gesture.chords,
             shakeAction = p[GESTURE_SHAKE_ACTION]?.let(ShakeActionCodec::decode) ?: defaults.gesture.shakeAction,
@@ -17097,6 +17336,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.hardwareKeyboard.languageSwitchShiftSpace,
             followOnScreenLayout = p[HW_FOLLOW_ON_SCREEN_LAYOUT]
                 ?: defaults.hardwareKeyboard.followOnScreenLayout,
+            physicalLayout = p[HW_PHYSICAL_LAYOUT] ?: defaults.hardwareKeyboard.physicalLayout,
             hintModifierWords = p[HW_HINT_MODIFIER_WORDS]
                 ?: defaults.hardwareKeyboard.hintModifierWords,
             autoShowUi = p[HW_AUTO_SHOW_UI] ?: defaults.hardwareKeyboard.autoShowUi,
@@ -17319,6 +17559,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.clipboard.clearAfterPasswordPaste,
             detectEntities = p[CLIPBOARD_DETECT_ENTITIES] ?: defaults.clipboard.detectEntities,
             entityIcons = p[CLIPBOARD_ENTITY_ICONS] ?: defaults.clipboard.entityIcons,
+            entityIconsKeepChips = p[CLIPBOARD_ENTITY_ICONS_KEEP_CHIPS] ?: defaults.clipboard.entityIconsKeepChips,
             entityToClipboard = p[CLIPBOARD_ENTITY_TO_CLIPBOARD] ?: defaults.clipboard.entityToClipboard,
             fragmentsOnStrip = p[CLIPBOARD_FRAGMENTS_ON_STRIP] ?: defaults.clipboard.fragmentsOnStrip,
             phoneFormats = p[CLIPBOARD_PHONE_FORMATS] ?: seededPhoneFormats(),
@@ -17656,6 +17897,8 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.suggestionStrip.importedOnlyLangs,
             wordPairsOffLangs = p[WORD_PAIRS_OFF_LANGS]
                 ?: defaults.suggestionStrip.wordPairsOffLangs,
+            secondariesOnlyLangs = p[SECONDARIES_ONLY_LANGS]
+                ?: defaults.suggestionStrip.secondariesOnlyLangs,
             nextWords = p[NEXT_WORD_SUGGESTIONS]
                 ?.let { runCatching { NextWordSuggestions.valueOf(it) }.getOrNull() }
                 ?: defaults.suggestionStrip.nextWords,
@@ -17780,6 +18023,11 @@ class SettingsRepository(private val context: Context) {
     private fun systemLongPressTimeoutMs(): Int? =
         runCatching { ViewConfiguration.getLongPressTimeout() }.getOrNull()?.takeIf { it in 100..3000 }
 
+    private fun khiproSemicolonIn(p: Preferences, defaults: KeyboardSettings): KhiproSemicolon =
+        p[KHIPRO_SEMICOLON]
+            ?.let { runCatching { KhiproSemicolon.valueOf(it) }.getOrNull() }
+            ?: defaults.layoutBehavior.khiproSemicolon
+
     private fun readLayoutBehavior(p: Preferences, defaults: KeyboardSettings) =
         LayoutBehaviorSettings(
             incognitoWatermark = p[INCOGNITO_WATERMARK] ?: defaults.layoutBehavior.incognitoWatermark,
@@ -17793,6 +18041,7 @@ class SettingsRepository(private val context: Context) {
             symbolsPage = p[SYMBOLS_PAGE]
                 ?.let { runCatching { SymbolsPage.valueOf(it) }.getOrNull() }
                 ?: defaults.layoutBehavior.symbolsPage,
+            lettersRowsOnSymbols = p[LETTERS_ROWS_ON_SYMBOLS] ?: defaults.layoutBehavior.lettersRowsOnSymbols,
             longPressFollowsSystem =
                 p[LONG_PRESS_FOLLOWS_SYSTEM] ?: defaults.layoutBehavior.longPressFollowsSystem,
             multitapTimeoutMs = p[MULTITAP_TIMEOUT] ?: defaults.layoutBehavior.multitapTimeoutMs,
@@ -17810,6 +18059,8 @@ class SettingsRepository(private val context: Context) {
             modifierDrag = p[MODIFIER_DRAG] ?: defaults.layoutBehavior.modifierDrag,
             layerDrag = p[LAYER_DRAG] ?: defaults.layoutBehavior.layerDrag,
             extendEdgeKeys = p[EXTEND_EDGE_KEYS] ?: defaults.layoutBehavior.extendEdgeKeys,
+            fillRows = p[FILL_ROWS] ?: defaults.layoutBehavior.fillRows,
+            dividedFlickKeys = p[DIVIDED_FLICK_KEYS] ?: defaults.layoutBehavior.dividedFlickKeys,
             globeInOnePlace = p[GLOBE_IN_ONE_PLACE] ?: defaults.layoutBehavior.globeInOnePlace,
             globeTool = p[GLOBE_TOOL]?.let { name -> ToolbarTool.entries.firstOrNull { it.name == name } }
                 ?: defaults.layoutBehavior.globeTool,
@@ -17846,6 +18097,9 @@ class SettingsRepository(private val context: Context) {
             hintOffsetXDp = p[HINT_OFFSET_X]?.coerceIn(HintOffsetRange) ?: defaults.layoutBehavior.hintOffsetXDp,
             shiftHints = p[SHIFT_HINTS]?.let { name -> ShiftHintMode.entries.firstOrNull { it.name == name } }
                 ?: defaults.layoutBehavior.shiftHints,
+            cornerHintSource = p[CORNER_HINT_SOURCE]
+                ?.let { name -> CornerHintSource.entries.firstOrNull { it.name == name } }
+                ?: defaults.layoutBehavior.cornerHintSource,
             hintCorner = p[HINT_CORNER]?.let { name -> HintCorner.entries.firstOrNull { it.name == name } }
                 ?: defaults.layoutBehavior.hintCorner,
             labelOffsetXDp = p[LABEL_OFFSET_X]?.coerceIn(LabelOffsetRange) ?: defaults.layoutBehavior.labelOffsetXDp,
@@ -17861,6 +18115,7 @@ class SettingsRepository(private val context: Context) {
             transliterationHints = p[TRANSLITERATION_HINTS]
                 ?.let { runCatching { TransliterationHintMode.valueOf(it) }.getOrNull() }
                 ?: defaults.layoutBehavior.transliterationHints,
+            khiproSemicolon = khiproSemicolonIn(p, defaults),
             fancyStyleId = p[FANCY_STYLE] ?: legacyFancyStyle(p)
                 ?: defaults.layoutBehavior.fancyStyleId,
             // An empty string is how "no pinned style" is stored, so the
@@ -18043,6 +18298,7 @@ class SettingsRepository(private val context: Context) {
             keepToolsSeconds = p[TOOLS_KEEP_SECONDS]?.coerceIn(KeepToolsSecondsRange)
                 ?: p[TOOLS_KEEP_MINUTES]?.let { (it * 60).coerceIn(KeepToolsSecondsRange) }
                 ?: defaults.toolbarBehavior.keepToolsSeconds,
+            keepToolsInApp = p[TOOLS_KEEP_IN_APP] ?: defaults.toolbarBehavior.keepToolsInApp,
             toolWidthDp = p[TOOLBAR_TOOL_WIDTH] ?: defaults.toolbarBehavior.toolWidthDp,
             iconSizeDp = p[TOOLBAR_ICON_SIZE] ?: defaults.toolbarBehavior.iconSizeDp,
             toolHeightDp = p[TOOLBAR_TOOL_HEIGHT] ?: defaults.toolbarBehavior.toolHeightDp,
@@ -18226,6 +18482,8 @@ class SettingsRepository(private val context: Context) {
             customButtons = decodeCustomButtons(p[CUSTOM_BUTTONS]),
             converterTabs = p[TOOLBOX_CONVERTER_TABS] ?: defaults.toolbox.converterTabs,
             calcPaper = p[CALC_PAPER] ?: defaults.toolbox.calcPaper,
+            addCell = p[TOOLBOX_ADD_CELL] ?: defaults.toolbox.addCell,
+            stripButtonsRow = p[TOOLBOX_STRIP_ROW] ?: defaults.toolbox.stripButtonsRow,
         )
 
     private fun readSensorTools(p: Preferences, defaults: KeyboardSettings) =
@@ -18293,6 +18551,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.calendarTool.saveMode,
             weatherOnEvents = p[CALENDAR_EVENT_WEATHER] ?: defaults.calendarTool.weatherOnEvents,
             swipeChangesView = p[CALENDAR_SWIPE_VIEW] ?: defaults.calendarTool.swipeChangesView,
+            monthTitles = p[CALENDAR_MONTH_TITLES] ?: defaults.calendarTool.monthTitles,
             agendaInMiddle = p[CALENDAR_AGENDA_MIDDLE] ?: defaults.calendarTool.agendaInMiddle,
             holidays = p[CALENDAR_HOLIDAYS] ?: defaults.calendarTool.holidays,
             holidayCountry = p[CALENDAR_HOLIDAY_COUNTRY] ?: defaults.calendarTool.holidayCountry,
@@ -18320,6 +18579,8 @@ class SettingsRepository(private val context: Context) {
             dockBias = p[VOICE_BAR_DOCK_BIAS] ?: defaults.voiceBar.dockBias,
             holdToTalkMs = p[VOICE_HOLD_TO_TALK_MS] ?: defaults.voiceBar.holdToTalkMs,
             silenceStopMs = p[VOICE_SILENCE_STOP_MS] ?: defaults.voiceBar.silenceStopMs,
+            clipSeconds = p[VOICE_CLIP_S]?.takeIf { it in VoiceBarSettings.CLIP_CHOICES }
+                ?: defaults.voiceBar.clipSeconds,
             endAfterSilenceSeconds = p[VOICE_END_AFTER_SILENCE_S]?.takeIf { it in VoiceBarSettings.END_SILENCE_CHOICES }
                 ?: defaults.voiceBar.endAfterSilenceSeconds,
             keepScreenOn = p[VOICE_KEEP_SCREEN_ON] ?: defaults.voiceBar.keepScreenOn,
@@ -18340,6 +18601,9 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.voiceBar.micGainDb,
             micSwitch = p[VOICE_MIC_SWITCH] ?: defaults.voiceBar.micSwitch,
             enginePicker = p[VOICE_ENGINE_PICKER] ?: defaults.voiceBar.enginePicker,
+            holdEngine = p[VOICE_HOLD_ENGINE] ?: defaults.voiceBar.holdEngine,
+            offlineEngine = p[VOICE_OFFLINE_ENGINE] ?: defaults.voiceBar.offlineEngine,
+            incognitoOnDevice = p[VOICE_INCOGNITO_ON_DEVICE] ?: defaults.voiceBar.incognitoOnDevice,
             hiddenEngines = p[VOICE_HIDDEN_ENGINES]?.split(',')?.filter { it.isNotBlank() }?.toSet()
                 ?: defaults.voiceBar.hiddenEngines,
             enginePills = p[VOICE_ENGINE_PILLS] ?: defaults.voiceBar.enginePills,
@@ -18435,6 +18699,7 @@ class SettingsRepository(private val context: Context) {
             ocrOnlineKey = p[OCR_ONLINE_KEY] ?: defaults.scanner.ocrOnlineKey,
             qrScanHaptics = p[QR_SCAN_HAPTICS] ?: defaults.scanner.qrScanHaptics,
             qrScanAutoInsert = p[QR_SCAN_AUTO_INSERT] ?: defaults.scanner.qrScanAutoInsert,
+            qrScanKeep = p[QR_SCAN_KEEP] ?: defaults.scanner.qrScanKeep,
             qrZxing = p[QR_SCAN_ZXING] ?: defaults.scanner.qrZxing,
             qrScanLinkPreviews = p[QR_SCAN_LINK_PREVIEWS]
                 ?: defaults.scanner.qrScanLinkPreviews,
@@ -18753,6 +19018,15 @@ class SettingsRepository(private val context: Context) {
             autoFetch = p[CURRENCY_AUTO_FETCH] ?: defaults.rateSources.autoFetch,
         )
 
+    private fun readSpellChecker(p: Preferences, defaults: KeyboardSettings) =
+        SpellCheckerSettings(
+            noSuggestions = p[SPELL_CHECKER_NO_SUGGESTIONS] ?: defaults.spellChecker.noSuggestions,
+            allLanguages = p[SPELL_CHECKER_ALL_LANGUAGES] ?: defaults.spellChecker.allLanguages,
+            enginesFirst = p[SPELL_CHECKER_ENGINES_FIRST] ?: defaults.spellChecker.enginesFirst,
+            minWordLength = p[SPELL_CHECKER_MIN_WORD_LENGTH]?.coerceIn(SPELL_CHECKER_MIN_LENGTHS)
+                ?: defaults.spellChecker.minWordLength,
+        )
+
     private fun readTranslate(p: Preferences, defaults: KeyboardSettings) =
         TranslateSettings(
             engine = p[TRANSLATE_ENGINE]
@@ -18812,6 +19086,7 @@ class SettingsRepository(private val context: Context) {
             wikiLinksMarkdown = p[WIKI_LINKS_MARKDOWN]
                 ?: defaults.webSearch.wikiLinksMarkdown,
             wikiSource = WikiSource.entries.firstOrNull { it.name == p[WIKI_SOURCE] } ?: defaults.webSearch.wikiSource,
+            browser = readBrowser(p, defaults.webSearch.browser),
         )
 
     private fun readBarOrder(p: Preferences, defaults: KeyboardSettings) =
@@ -18957,6 +19232,14 @@ class SettingsRepository(private val context: Context) {
             achievements = p[TT_ACHIEVEMENTS] ?: defaults.typingTest.achievements,
         )
 
+    private fun readBrowser(p: Preferences, defaults: BrowserSettings) = BrowserSettings(
+        keepHistory = p[BROWSER_KEEP_HISTORY] ?: defaults.keepHistory,
+        tall = p[BROWSER_TALL] ?: defaults.tall,
+        textZoom = (p[BROWSER_TEXT_ZOOM] ?: defaults.textZoom).coerceIn(BrowserSettings.MIN_ZOOM, BrowserSettings.MAX_ZOOM),
+        openSearchResults = p[BROWSER_OPEN_RESULTS] ?: defaults.openSearchResults,
+        bookmarks = BrowserBookmarks.decode(p[BROWSER_BOOKMARKS]),
+    )
+
     private fun readSpeedTest(p: Preferences, defaults: KeyboardSettings): SpeedTestSettings {
         val d = defaults.speedTest
         return SpeedTestSettings(
@@ -19033,6 +19316,7 @@ class SettingsRepository(private val context: Context) {
             stripMarkdown = p[AI_STRIP_MARKDOWN] ?: defaults.ai.stripMarkdown,
             selectionMenu = p[AI_SELECTION_MENU] ?: defaults.ai.selectionMenu,
             assistant = p[AI_ASSISTANT] ?: defaults.ai.assistant,
+            assistantVoice = p[AI_ASSISTANT_VOICE] ?: defaults.ai.assistantVoice,
             historyEnabled = p[AI_HISTORY_ENABLED] ?: defaults.ai.historyEnabled,
             historyMax = p[AI_HISTORY_MAX] ?: defaults.ai.historyMax,
             keepChats = p[AI_KEEP_CHATS] ?: defaults.ai.keepChats,
@@ -19143,6 +19427,7 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.launcher.openMode,
             combos = LauncherSplitCombo.decode(p[LAUNCHER_COMBOS]),
             folders = decodeLauncherFolders(p[LAUNCHER_FOLDERS]),
+            appNotes = decodeLauncherNotes(p[LAUNCHER_APP_NOTES]),
             showWorkApps = p[LAUNCHER_WORK_APPS] ?: defaults.launcher.showWorkApps,
             openSoleMatch = p[LAUNCHER_OPEN_SOLE] ?: defaults.launcher.openSoleMatch,
             floatFallback = p[LAUNCHER_FLOAT_FALLBACK]
@@ -19620,6 +19905,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun clearLauncherFolders() = editPrefs { it.remove(LAUNCHER_FOLDERS) }
 
+    /** The note on one app (#1836), by its key; a blank one takes it off. */
+    suspend fun setLauncherAppNote(key: String, note: String) = editPrefs { prefs ->
+        val encoded = encodeLauncherNotes(decodeLauncherNotes(prefs[LAUNCHER_APP_NOTES]).withLauncherNote(key, note))
+        if (encoded == null) prefs.remove(LAUNCHER_APP_NOTES) else prefs[LAUNCHER_APP_NOTES] = encoded
+    }
+
+    suspend fun clearLauncherAppNotes() = editPrefs { it.remove(LAUNCHER_APP_NOTES) }
+
     suspend fun setLauncherMaxRecents(value: Int) = editPrefs { prefs ->
         val cap = value.coerceIn(
             LauncherToolSettings.RECENTS_RANGE.first,
@@ -20031,7 +20324,7 @@ class SettingsRepository(private val context: Context) {
         editPrefs { it[KEY_SOUND_STYLE] = value.name }
 
     suspend fun setKeySoundVolume(value: Float) =
-        editPrefs { it[KEY_SOUND_VOLUME] = value.coerceIn(0.05f, 2f) }
+        editPrefs { it[KEY_SOUND_VOLUME] = value.coerceIn(0.01f, 2f) }
 
     /**
      * Picks an installed sound and switches the style to
@@ -20272,6 +20565,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setCalendarSwipeChangesView(value: Boolean) =
         editPrefs { it[CALENDAR_SWIPE_VIEW] = value }
 
+    suspend fun setCalendarMonthTitles(value: Boolean) =
+        editPrefs { it[CALENDAR_MONTH_TITLES] = value }
+
     suspend fun setCalendarAgendaInMiddle(value: Boolean) =
         editPrefs { it[CALENDAR_AGENDA_MIDDLE] = value }
 
@@ -20350,8 +20646,17 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHandwritingStylusOnly(value: Boolean) =
         editPrefs { it[HANDWRITING_STYLUS_ONLY] = value }
 
+    suspend fun setHandwritingOnyxPen(value: Boolean) =
+        editPrefs { it[HANDWRITING_ONYX_PEN] = value }
+
     suspend fun setHandwritingZinnia(value: Boolean) =
         editPrefs { it[HANDWRITING_ZINNIA] = value }
+
+    /** See [HandwritingBehaviorSettings.fullScreenBarX]. */
+    suspend fun setHandwritingFullScreenBar(x: Float, y: Float) = editPrefs {
+        it[HANDWRITING_FULL_SCREEN_BAR_X] = x.coerceIn(0f, 1f)
+        it[HANDWRITING_FULL_SCREEN_BAR_Y] = y.coerceIn(0f, 1f)
+    }
 
     suspend fun setHandwritingCommitDelayMs(value: Int) =
         editPrefs { it[HANDWRITING_COMMIT_DELAY] = value.coerceIn(300, 2000) }
@@ -20463,6 +20768,18 @@ class SettingsRepository(private val context: Context) {
     /** [VoiceBarSettings.suppressSymbols]. */
     suspend fun setVoiceSuppressSymbols(value: Boolean) =
         editPrefs { it[VOICE_SUPPRESS_SYMBOLS] = value }
+
+    /** [VoiceBarSettings.holdEngine]; blank for the engine a tap uses. */
+    suspend fun setVoiceHoldEngine(value: String) =
+        editPrefs { it[VOICE_HOLD_ENGINE] = value }
+
+    /** [VoiceBarSettings.offlineEngine]; blank for whichever can take the language. */
+    suspend fun setVoiceOfflineEngine(value: String) =
+        editPrefs { it[VOICE_OFFLINE_ENGINE] = value }
+
+    /** [VoiceBarSettings.incognitoOnDevice]. */
+    suspend fun setVoiceIncognitoOnDevice(value: Boolean) =
+        editPrefs { it[VOICE_INCOGNITO_ON_DEVICE] = value }
 
     suspend fun setVoiceBarActive(value: Boolean) =
         editPrefs { it[VOICE_BAR_ACTIVE] = value }
@@ -21128,6 +21445,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setQrScanAutoInsert(value: Boolean) =
         editPrefs { it[QR_SCAN_AUTO_INSERT] = value }
 
+    suspend fun setQrScanKeep(value: Boolean) =
+        editPrefs { it[QR_SCAN_KEEP] = value }
+
     suspend fun setQrScanZxing(value: Boolean) =
         editPrefs { it[QR_SCAN_ZXING] = value }
 
@@ -21234,6 +21554,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setToolboxSearchAtEnd(value: Boolean) =
         editPrefs { it[TOOLBOX_SEARCH_AT_END] = value }
+
+    /** See [ToolboxSettings.addCell]. */
+    suspend fun setToolboxAddCell(value: Boolean) =
+        editPrefs { it[TOOLBOX_ADD_CELL] = value }
+
+    /** See [ToolboxSettings.stripButtonsRow]. */
+    suspend fun setToolboxStripRow(value: Boolean) =
+        editPrefs { it[TOOLBOX_STRIP_ROW] = value }
 
     suspend fun setToolboxConverterTabs(value: Boolean) =
         editPrefs { it[TOOLBOX_CONVERTER_TABS] = value }
@@ -21443,6 +21771,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setKeepToolsAcrossApps(value: Boolean) =
         editPrefs { it[TOOLS_KEEP_ACROSS_APPS] = value }
 
+    suspend fun setKeepToolsInApp(value: Boolean) =
+        editPrefs { it[TOOLS_KEEP_IN_APP] = value }
+
     suspend fun setKeepToolsSeconds(value: Int) =
         editPrefs {
             it[TOOLS_KEEP_SECONDS] = value.coerceIn(KeepToolsSecondsRange)
@@ -21587,6 +21918,25 @@ class SettingsRepository(private val context: Context) {
     suspend fun setStripCustomAtEnd(id: String, atEnd: Boolean) = editPrefs { prefs ->
         val current = prefs[TOOLBAR_STRIP_END_CUSTOM]?.split(',')?.filter { it.isNotEmpty() }?.toSet().orEmpty()
         prefs[TOOLBAR_STRIP_END_CUSTOM] = (if (atEnd) current + id else current - id).joinToString(",")
+    }
+
+    /**
+     * The buttons beside the suggestions after a drag in the toolbox: both
+     * ends, tools and custom buttons, in one write. A side stored for a tool
+     * that is no button here, the English words switch among them, is kept.
+     */
+    suspend fun setStripButtons(buttons: StripButtons) = editPrefs { prefs ->
+        val before = readStripShortcuts(prefs) ?: SettingsDefaults.toolbarBehavior.stripShortcuts
+        val endTools = buttons.end.builtinTools()
+        val tools = (buttons.start.builtinTools() + endTools).distinct()
+        val keptSides = readStripEndTools(prefs).orEmpty() - before.toSet() - tools.toSet()
+        prefs[TOOLBAR_STRIP_SHORTCUTS] = tools.joinToString(",") { it.name }
+        prefs.remove(TOOLBAR_STRIP_SHORTCUT)
+        prefs[TOOLBAR_STRIP_END_TOOLS] = (keptSides + endTools).joinToString(",") { it.name }
+        val endCustom = buttons.end.mapNotNull { it.customButtonId }
+        val custom = (buttons.start.mapNotNull { it.customButtonId } + endCustom).distinct()
+        prefs[TOOLBAR_STRIP_CUSTOM] = custom.joinToString(",")
+        prefs[TOOLBAR_STRIP_END_CUSTOM] = endCustom.joinToString(",")
     }
 
     /**
@@ -21921,12 +22271,15 @@ class SettingsRepository(private val context: Context) {
      *
      * An id with no stored layout resolves to the built-in of that id, so the
      * first edit to an inherited built-in writes the override rather than
-     * silently doing nothing.
+     * silently doing nothing. That built-in has Khipro's `;` key where the
+     * user put it ([KhiproSemicolon]), as the editor shows it: the setting
+     * stops at an edit, so the edit has to hold the key's place itself.
      */
     suspend fun updateCustomLayout(id: String, transform: (LayoutSpec) -> LayoutSpec) =
         editPrefs { prefs ->
             val current = prefs[CUSTOM_LAYOUTS]?.let { LayoutCodec.decodeList(it) }.orEmpty()
-            val next = transform(resolveLayout(current, id))
+            val base = resolveLayout(current, id).withKhiproSemicolon(khiproSemicolonIn(prefs, storedDefaults))
+            val next = transform(base)
             prefs[CUSTOM_LAYOUTS] =
                 LayoutCodec.encodeList(current.filter { it.id != next.id } + next)
         }
@@ -22269,7 +22622,8 @@ class SettingsRepository(private val context: Context) {
 
     /**
      * Puts a downloaded photo on a theme, with the credit that has to travel
-     * with it, and hands back the file it replaced so the caller can delete it.
+     * with it. The file it replaced is left for the sweep: a copy of the theme
+     * can share it, and it can be a photo of the collection (#1817).
      *
      * Zeroing the board colour's alpha on the portrait slot is what the device
      * photo picker already does: the fresh photo shows at full strength, and
@@ -22284,8 +22638,7 @@ class SettingsRepository(private val context: Context) {
         credit: PhotoAttribution?,
         landscape: Boolean,
         onKeys: Boolean = false,
-    ): String? {
-        var replaced: String? = null
+    ) {
         editPrefs { prefs ->
             val photoAlpha = prefs[PHOTO_KEY_OPACITY] ?: PHOTO_KEY_ALPHA
             val current = prefs.customThemes()
@@ -22293,7 +22646,6 @@ class SettingsRepository(private val context: Context) {
             // family that carries it.
             val family = current.findThemeFamily(themeId) ?: return@editPrefs
             val theme = family.selfAndVariants().find { it.id == themeId } ?: return@editPrefs
-            replaced = if (landscape) theme.backgroundImageLandscape else theme.backgroundImage
             val next = if (landscape) {
                 theme.copy(backgroundImageLandscape = path, backgroundPhotoLandscape = credit)
             } else {
@@ -22301,25 +22653,46 @@ class SettingsRepository(private val context: Context) {
             }
             val nextFamily = family.replacingMember(themeId) { next }
             prefs.putCustomThemes(current.filter { it.id != family.id } + nextFamily)
+            prefs.showOwnThemePhoto(themeId)
         }
-        return replaced?.takeIf { it != path }
     }
 
     /**
      * Takes a photo off a theme and puts back what applying it changed; see
-     * [withoutBackgroundImage].
+     * [withoutBackgroundImage]. Its file is left for the sweep, as in
+     * [applyThemePhoto].
      */
-    suspend fun clearThemePhoto(themeId: String, landscape: Boolean): String? {
-        var removed: String? = null
+    suspend fun clearThemePhoto(themeId: String, landscape: Boolean) {
         editPrefs { prefs ->
             val current = prefs.customThemes()
             val family = current.findThemeFamily(themeId) ?: return@editPrefs
             val theme = family.selfAndVariants().find { it.id == themeId } ?: return@editPrefs
-            removed = if (landscape) theme.backgroundImageLandscape else theme.backgroundImage
             val nextFamily = family.replacingMember(themeId) { theme.withoutBackgroundImage(landscape) }
             prefs.putCustomThemes(current.filter { it.id != family.id } + nextFamily)
+            prefs.showOwnThemePhoto(themeId)
         }
-        return removed
+    }
+
+    /**
+     * Takes the rotation's photo off [themeId] until its next change is due,
+     * for when the user has just picked, cropped or removed the theme's own.
+     */
+    suspend fun showOwnThemePhoto(themeId: String) = editPrefs { it.showOwnThemePhoto(themeId) }
+
+    /**
+     * A rotation lays its photo over the theme's own, so a picture picked by
+     * hand never showed: the keyboard went on with one from the collection,
+     * which is every picture picked for any theme (#1817). An entry with no
+     * photo draws the theme as it is, and its time restarts the schedule.
+     */
+    private fun MutablePreferences.showOwnThemePhoto(themeId: String) {
+        val states = this[PHOTO_ROTATION_STATE]?.let { RotationStateCodec.decode(it) }.orEmpty()
+        if (themeId !in states && this[PHOTO_ROTATE_ENABLED] != true) return
+        val own = RotationState(
+            rotatedAtEpochMs = System.currentTimeMillis(),
+            rotatedAtElapsedMs = SystemClock.elapsedRealtime(),
+        )
+        this[PHOTO_ROTATION_STATE] = RotationStateCodec.encode(states + (themeId to own))
     }
 
     /**
@@ -22771,6 +23144,7 @@ class SettingsRepository(private val context: Context) {
             whileTyping = p[FLOATING_BUTTON_WHILE_TYPING] ?: d.whileTyping,
             overKeyboard = p[FLOATING_BUTTON_OVER_KEYBOARD] ?: d.overKeyboard,
             hideInLandscape = p[FLOATING_BUTTON_HIDE_LANDSCAPE] ?: d.hideInLandscape,
+            stayAway = p[FLOATING_BUTTON_STAY_AWAY] ?: d.stayAway,
             haptics = p[FLOATING_BUTTON_HAPTICS] ?: d.haptics,
             boxClosesOutside = p[FLOATING_BOX_CLOSE_OUTSIDE] ?: d.boxClosesOutside,
             boxGestures = p[FLOATING_BOX_GESTURES] ?: d.boxGestures,
@@ -23047,6 +23421,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setFloatingButtonHideInLandscape(value: Boolean) =
         editFloatingButton { it[FLOATING_BUTTON_HIDE_LANDSCAPE] = value }
 
+    suspend fun setFloatingButtonStayAway(value: Boolean) =
+        editFloatingButton { it[FLOATING_BUTTON_STAY_AWAY] = value }
+
     suspend fun setFloatingButtonHaptics(value: Boolean) =
         editFloatingButton { it[FLOATING_BUTTON_HAPTICS] = value }
 
@@ -23150,7 +23527,35 @@ class SettingsRepository(private val context: Context) {
          * would go on covering; see [ThemeSizePins].
          */
         themeId: String? = null,
+        /**
+         * The custom layout on the board, when it has sizes of its own. Those
+         * win over the theme's and the settings', so upright they go into the
+         * layout for the same reason.
+         */
+        layoutId: String? = null,
     ) = editPrefs { prefs ->
+        val layoutPins = layoutId?.takeUnless { variant.isOverride }?.let { id ->
+            val layouts = prefs[CUSTOM_LAYOUTS]?.let { LayoutCodec.decodeList(it) }.orEmpty()
+            val layout = layouts.find { it.id == id } ?: return@let null
+            val appearance = layout.appearance ?: return@let null
+            val held = appearance.sizePins().takeIf { it.any } ?: return@let null
+            val next = appearance.withResizedSizes(
+                keyHeightDp = keyHeightDp?.coerceIn(KEY_HEIGHT_MIN_DP, KEY_HEIGHT_MAX_DP),
+                sidePadLeftScale = sidePadLeftScale?.coerceIn(SidePadScaleRange.start, SidePadScaleRange.endInclusive),
+                sidePadRightScale = sidePadRightScale?.coerceIn(SidePadScaleRange.start, SidePadScaleRange.endInclusive),
+            )
+            if (next != appearance) {
+                prefs[CUSTOM_LAYOUTS] = LayoutCodec.encodeList(
+                    layouts.map { if (it.id == id) it.copy(appearance = next) else it },
+                )
+            }
+            held
+        } ?: ThemeSizePins()
+        // What the layout holds is settled above; the theme and the settings
+        // see only the rest, so neither is changed behind it.
+        val keyHeight = keyHeightDp.takeUnless { layoutPins.keyHeight }
+        val padLeft = sidePadLeftScale.takeUnless { layoutPins.sidePadLeft }
+        val padRight = sidePadRightScale.takeUnless { layoutPins.sidePadRight }
         val pins = themeId?.takeUnless { variant.isOverride }?.let { id ->
             val themes = prefs.customThemes()
             val family = themes.findThemeFamily(id) ?: return@let null
@@ -23158,10 +23563,10 @@ class SettingsRepository(private val context: Context) {
             val held = member.sizePins().takeIf { it.any } ?: return@let null
             val next = family.replacingMember(id) {
                 it.withResizedSizes(
-                    keyHeightDp = keyHeightDp?.coerceIn(KEY_HEIGHT_MIN_DP, KEY_HEIGHT_MAX_DP),
+                    keyHeightDp = keyHeight?.coerceIn(KEY_HEIGHT_MIN_DP, KEY_HEIGHT_MAX_DP),
                     numberRowHeightDp = numberRowHeightDp?.coerceIn(KEY_HEIGHT_MIN_DP, KEY_HEIGHT_MAX_DP),
-                    sidePadLeftScale = sidePadLeftScale?.coerceIn(SidePadScaleRange.start, SidePadScaleRange.endInclusive),
-                    sidePadRightScale = sidePadRightScale?.coerceIn(SidePadScaleRange.start, SidePadScaleRange.endInclusive),
+                    sidePadLeftScale = padLeft?.coerceIn(SidePadScaleRange.start, SidePadScaleRange.endInclusive),
+                    sidePadRightScale = padRight?.coerceIn(SidePadScaleRange.start, SidePadScaleRange.endInclusive),
                     toolbarHeightDp = toolbarHeightDp?.coerceIn(ToolbarHeightRange),
                 )
             }
@@ -23173,11 +23578,11 @@ class SettingsRepository(private val context: Context) {
         writeResizeSizes(
             prefs = prefs,
             variant = variant,
-            keyHeightDp = keyHeightDp.takeUnless { pins.keyHeight },
+            keyHeightDp = keyHeight.takeUnless { pins.keyHeight },
             numberRowHeightDp = numberRowHeightDp.takeUnless { pins.numberRow },
             bottomPaddingDp = bottomPaddingDp,
-            sidePadLeftScale = sidePadLeftScale.takeUnless { pins.sidePadLeft },
-            sidePadRightScale = sidePadRightScale.takeUnless { pins.sidePadRight },
+            sidePadLeftScale = padLeft.takeUnless { pins.sidePadLeft },
+            sidePadRightScale = padRight.takeUnless { pins.sidePadRight },
             fullWidthBars = fullWidthBars,
             toolbarHeightDp = toolbarHeightDp.takeUnless { pins.toolbar },
         )
@@ -23229,7 +23634,13 @@ class SettingsRepository(private val context: Context) {
      * bars and the toolbar height. On the portrait base that is the shipped
      * defaults; on a screen shape of its own, the portrait values again.
      */
-    suspend fun resetResizeValues(variant: ScreenVariant) = editPrefs { prefs ->
+    suspend fun resetResizeValues(
+        variant: ScreenVariant,
+        /** The custom theme and layout whose own sizes cover the settings'; see [setVariantSizing]. */
+        themeId: String? = null,
+        layoutId: String? = null,
+    ) = editPrefs { prefs ->
+        if (!variant.isOverride) clearHeldSizes(prefs, themeId, layoutId)
         if (variant.isOverride) {
             prefs.remove(keyHeightKey(variant))
             prefs.remove(numberRowHeightKey(variant))
@@ -23246,6 +23657,29 @@ class SettingsRepository(private val context: Context) {
             prefs.remove(SIDE_PAD_RIGHT_SCALE)
             prefs.remove(FULL_WIDTH_BARS)
             prefs.remove(TOOLBAR_HEIGHT)
+        }
+    }
+
+    /**
+     * Takes the resize tool's sizes off the theme and the layout on the board:
+     * left there, they went on covering the settings the tool had just reset.
+     */
+    private fun clearHeldSizes(prefs: MutablePreferences, themeId: String?, layoutId: String?) {
+        if (themeId != null) {
+            val themes = prefs.customThemes()
+            val family = themes.findThemeFamily(themeId)
+            val next = family?.replacingMember(themeId) { it.withoutResizeSizes() }
+            if (next != null && next != family) {
+                prefs.putCustomThemes(themes.filter { it.id != next.id } + next)
+            }
+        }
+        if (layoutId != null) {
+            val layouts = prefs[CUSTOM_LAYOUTS]?.let { LayoutCodec.decodeList(it) }.orEmpty()
+            if (layouts.any { it.id == layoutId && it.appearance.sizePins().any }) {
+                prefs[CUSTOM_LAYOUTS] = LayoutCodec.encodeList(
+                    layouts.map { if (it.id == layoutId) it.copy(appearance = it.appearance?.withoutResizeSizes()) else it },
+                )
+            }
         }
     }
 
@@ -23528,6 +23962,7 @@ class SettingsRepository(private val context: Context) {
             cloudGrammar = p.policy(DS_CLOUD_GRAMMAR, d.cloudGrammar),
             cloudMusic = p.policy(DS_CLOUD_MUSIC, d.cloudMusic),
             speedTest = p.policy(DS_SPEED_TEST, d.speedTest),
+            browser = p.policy(DS_BROWSER, d.browser),
             offlineFallback = p[OFFLINE_FALLBACK] ?: d.offlineFallback,
         )
     }
@@ -24044,20 +24479,7 @@ class SettingsRepository(private val context: Context) {
      */
     private fun stickerSection(): JsonElement? {
         val manifest = readStore(stickerManifestPath) ?: return null
-        val root = File(context.filesDir, StickerPackStore.DIR_NAME)
-        val files = buildJsonObject {
-            for (pack in StickerPackStore.get(context).packs()) {
-                for (sticker in pack.stickers) {
-                    val file = File(File(root, pack.id), sticker.fileName)
-                    if (!file.isFile) continue
-                    val bytes = runCatching { file.readBytes() }.getOrNull() ?: continue
-                    put(
-                        "${pack.id}/${sticker.fileName}",
-                        JsonPrimitive(Base64.encodeToString(bytes, Base64.NO_WRAP)),
-                    )
-                }
-            }
-        }
+        val files = embedded(stickerFiles())
         if (files.isEmpty()) return null
         return buildJsonObject {
             put("manifest", manifest)
@@ -24065,13 +24487,83 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    /** Replaces the sticker directory with the bundle's packs and images. */
-    private fun restoreStickers(section: JsonObject): Boolean {
+    private fun stickerFiles(): Map<String, File> {
+        val root = File(context.filesDir, StickerPackStore.DIR_NAME)
+        val files = LinkedHashMap<String, File>()
+        for (pack in StickerPackStore.get(context).packs()) {
+            for (sticker in pack.stickers) {
+                val file = File(File(root, pack.id), sticker.fileName)
+                if (file.isFile) files["${pack.id}/${sticker.fileName}"] = file
+            }
+        }
+        return files
+    }
+
+    /** [files] as a section carries them, held whole: for sync, which compares sections. */
+    private fun embedded(files: Map<String, File>): JsonObject = buildJsonObject {
+        for ((path, file) in files) {
+            val bytes = runCatching { file.readBytes() }.getOrNull() ?: continue
+            put(path, JsonPrimitive(Base64.encodeToString(bytes, Base64.NO_WRAP)))
+        }
+    }
+
+    /** The files of one of [BackupFiles.SECTIONS], by the name each has in the bundle. */
+    private fun sectionFiles(section: ConfigBackup.Section): Map<String, File> = when (section) {
+        ConfigBackup.Section.STICKERS -> stickerFiles()
+        ConfigBackup.Section.ICONS -> iconFiles()
+        ConfigBackup.Section.DYNAMIC_STICKERS -> dynStickerFiles()
+        else -> emptyMap()
+    }
+
+    /** One of [BackupFiles.SECTIONS] without its [sectionFiles], which the writer puts in from disk. */
+    private fun sectionWithoutFiles(section: ConfigBackup.Section): JsonElement? = when (section) {
+        ConfigBackup.Section.STICKERS ->
+            readStore(stickerManifestPath)?.takeIf { stickerFiles().isNotEmpty() }
+                ?.let { JsonObject(mapOf("manifest" to it)) }
+        ConfigBackup.Section.ICONS -> {
+            val manifest = readStore(iconManifestPath)?.takeIf { iconFiles().isNotEmpty() }
+            JsonObject(
+                listOfNotNull(manifest?.let { "manifest" to it }, iconLibrarySection()?.let { "library" to it }).toMap(),
+            ).takeIf { it.isNotEmpty() }
+        }
+        ConfigBackup.Section.DYNAMIC_STICKERS ->
+            if (dynStickerFiles().isEmpty()) null else JsonObject(listOfNotNull(dynStickerState()?.let { "state" to it }).toMap())
+        else -> null
+    }
+
+    /** Where a restore keeps the files it is reading; see [RestoredFiles]. */
+    private val restoreDir: File get() = File(context.cacheDir, "restore")
+
+    /** The bytes an entry of a bundle's `files` holds: base64, or a file the restore has put aside. */
+    private fun fileBytes(value: JsonElement): ByteArray? {
+        val text = (value as? JsonPrimitive)?.contentOrNull ?: return null
+        RestoredFiles.find(restoreDir, text)?.let { return runCatching { it.readBytes() }.getOrNull() }
+        return runCatching { Base64.decode(text, Base64.DEFAULT) }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** Puts an entry of a bundle's `files` at [target], moving it when it is on disk already. */
+    private fun placeFile(value: JsonElement, target: File) {
+        val aside = (value as? JsonPrimitive)?.contentOrNull?.let { RestoredFiles.find(restoreDir, it) }
+        if (aside != null) {
+            target.parentFile?.mkdirs()
+            target.delete()
+            if (aside.renameTo(target)) return
+        }
+        val bytes = fileBytes(value) ?: return
+        target.parentFile?.mkdirs()
+        target.writeBytes(bytes)
+    }
+
+    /**
+     * Replaces the sticker directory with the bundle's packs and images, or
+     * with [merged] puts the bundle's images beside the ones here.
+     */
+    private fun restoreStickers(section: JsonObject, merged: Boolean): Boolean {
         val manifest = section["manifest"] as? JsonObject ?: return false
         val files = section["files"] as? JsonObject ?: JsonObject(emptyMap())
         val root = File(context.filesDir, StickerPackStore.DIR_NAME)
         return runCatching {
-            root.deleteRecursively()
+            if (!merged) root.deleteRecursively()
             root.mkdirs()
             val rootPath = root.canonicalPath
             for ((path, value) in files) {
@@ -24087,11 +24579,7 @@ class SettingsRepository(private val context: Context) {
                 val target = File(packDir, name)
                 if (packDir.canonicalPath != "$rootPath${File.separator}$packId") continue
                 if (target.canonicalPath != "${packDir.canonicalPath}${File.separator}$name") continue
-                val bytes = (value as? JsonPrimitive)?.contentOrNull
-                    ?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
-                    ?: continue
-                target.parentFile?.mkdirs()
-                target.writeBytes(bytes)
+                placeFile(value, target)
             }
             File(root, "packs.json").writeText(manifest.toString())
             // Whatever the bundle claimed but couldn't deliver is dropped here.
@@ -24114,24 +24602,28 @@ class SettingsRepository(private val context: Context) {
      * switched off, starred, recent) as it is.
      */
     private fun dynStickerSection(): JsonElement? {
-        val dirs = ownDynStickerPackDirs()
-        if (dirs.isEmpty()) return null
-        val files = buildJsonObject {
-            for (dir in dirs) {
-                dir.walkTopDown().filter { it.isFile }.forEach { file ->
-                    val relative = file.relativeTo(dir).invariantSeparatorsPath
-                    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return@forEach
-                    put("${dir.name}/$relative", JsonPrimitive(Base64.encodeToString(bytes, Base64.NO_WRAP)))
-                }
-            }
-        }
-        val stateFile = File(context.filesDir, "${com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.DIR_NAME}/state.json")
-        val state = stateFile.takeIf { it.isFile }?.let { runCatching { Json.parseToJsonElement(it.readText()) }.getOrNull() }
+        val files = dynStickerFiles()
+        if (files.isEmpty()) return null
         return buildJsonObject {
-            put("files", files)
-            state?.let { put("state", it) }
+            put("files", embedded(files))
+            dynStickerState()?.let { put("state", it) }
         }
     }
+
+    private fun dynStickerFiles(): Map<String, File> {
+        val files = LinkedHashMap<String, File>()
+        for (dir in ownDynStickerPackDirs()) {
+            dir.walkTopDown().filter { it.isFile }.forEach { file ->
+                files["${dir.name}/${file.relativeTo(dir).invariantSeparatorsPath}"] = file
+            }
+        }
+        return files
+    }
+
+    private fun dynStickerState(): JsonElement? =
+        File(context.filesDir, "${com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.DIR_NAME}/state.json")
+            .takeIf { it.isFile }
+            ?.let { runCatching { Json.parseToJsonElement(it.readText()) }.getOrNull() }
 
     /**
      * Puts a bundle's dynamic sticker packs back, replacing packs of the same
@@ -24151,11 +24643,7 @@ class SettingsRepository(private val context: Context) {
                 if (parts.size !in 2..DYN_STICKER_PATH_DEPTH || parts.any { !SAFE_STICKER_NAME.matches(it) }) continue
                 val target = File(root, parts.joinToString(File.separator))
                 if (!target.canonicalPath.startsWith(rootPath + File.separator + parts[0] + File.separator)) continue
-                val bytes = (value as? JsonPrimitive)?.contentOrNull
-                    ?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
-                    ?: continue
-                target.parentFile?.mkdirs()
-                target.writeBytes(bytes)
+                placeFile(value, target)
             }
             (section["state"] as? JsonObject)?.let { state ->
                 File(root.parentFile, "state.json").writeText(state.toString())
@@ -24328,29 +24816,27 @@ class SettingsRepository(private val context: Context) {
         val library = iconLibrarySection()
         val manifest = readStore(iconManifestPath)
             ?: return library?.let { buildJsonObject { put("library", it) } }
-        val store = IconPackStore.get(context)
-        val root = File(context.filesDir, IconPackStore.DIR_NAME)
-        val files = buildJsonObject {
-            for (pack in store.packs()) {
-                for (slot in pack.slots) {
-                    val file = store.fileFor(pack.id, slot) ?: continue
-                    if (!file.isFile) continue
-                    val bytes = runCatching { file.readBytes() }.getOrNull() ?: continue
-                    // The file's own name: a raster icon is `slot.png`, and
-                    // carried as `slot.svg` it would come back unreadable.
-                    put(
-                        "${pack.id}/${file.name}",
-                        JsonPrimitive(Base64.encodeToString(bytes, Base64.NO_WRAP)),
-                    )
-                }
-            }
-        }
+        val files = embedded(iconFiles())
         if (files.isEmpty()) return library?.let { buildJsonObject { put("library", it) } }
         return buildJsonObject {
             put("manifest", manifest)
             put("files", files)
             library?.let { put("library", it) }
         }
+    }
+
+    private fun iconFiles(): Map<String, File> {
+        val store = IconPackStore.get(context)
+        val files = LinkedHashMap<String, File>()
+        for (pack in store.packs()) {
+            for (slot in pack.slots) {
+                val file = store.fileFor(pack.id, slot)?.takeIf { it.isFile } ?: continue
+                // The file's own name: a raster icon is `slot.png`, and
+                // carried as `slot.svg` it would come back unreadable.
+                files["${pack.id}/${file.name}"] = file
+            }
+        }
+        return files
     }
 
     /**
@@ -24379,12 +24865,12 @@ class SettingsRepository(private val context: Context) {
      * under the name its own bytes hash to, whatever the bundle called it, so a
      * name in the file can never become a path.
      */
-    private fun restoreIconLibrary(section: JsonObject): Boolean {
+    private fun restoreIconLibrary(section: JsonObject, merged: Boolean): Boolean {
         val manifest = section["manifest"] as? JsonObject ?: return false
         val files = section["files"] as? JsonObject ?: JsonObject(emptyMap())
         val root = File(context.filesDir, IconLibrary.DIR_NAME)
         return runCatching {
-            root.deleteRecursively()
+            if (!merged) root.deleteRecursively()
             root.mkdirs()
             for ((_, value) in files) {
                 val bytes = (value as? JsonPrimitive)?.contentOrNull
@@ -24400,14 +24886,17 @@ class SettingsRepository(private val context: Context) {
         }.getOrDefault(false)
     }
 
-    /** Replaces the icon-pack directory with the bundle's packs and SVGs. */
-    private fun restoreIcons(section: JsonObject): Boolean {
-        val libraryRestored = (section["library"] as? JsonObject)?.let { restoreIconLibrary(it) } == true
+    /**
+     * Replaces the icon-pack directory with the bundle's packs and SVGs, or
+     * with [merged] puts the bundle's icons in beside the ones here.
+     */
+    private fun restoreIcons(section: JsonObject, merged: Boolean): Boolean {
+        val libraryRestored = (section["library"] as? JsonObject)?.let { restoreIconLibrary(it, merged) } == true
         val manifest = section["manifest"] as? JsonObject ?: return libraryRestored
         val files = section["files"] as? JsonObject ?: JsonObject(emptyMap())
         val root = File(context.filesDir, IconPackStore.DIR_NAME)
         return runCatching {
-            root.deleteRecursively()
+            if (!merged) root.deleteRecursively()
             root.mkdirs()
             val rootPath = root.canonicalPath
             for ((path, value) in files) {
@@ -24419,9 +24908,7 @@ class SettingsRepository(private val context: Context) {
                 if (parts.size != 2) continue
                 val (packId, name) = parts
                 if (!SAFE_ICON_NAME.matches(packId) || !SAFE_ICON_FILE.matches(name)) continue
-                val bytes = (value as? JsonPrimitive)?.contentOrNull
-                    ?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
-                    ?: continue
+                val bytes = fileBytes(value) ?: continue
                 // Backups before 0.6.6 named a raster icon `slot.svg`: give it
                 // back the extension its bytes say it is.
                 val raster = RasterIcons.formatOf(bytes)
@@ -24434,6 +24921,12 @@ class SettingsRepository(private val context: Context) {
                 val target = File(packDir, fileName)
                 if (packDir.canonicalPath != "$rootPath${File.separator}$packId") continue
                 if (target.canonicalPath != "${packDir.canonicalPath}${File.separator}$fileName") continue
+                // One picture per slot: the one here may be of another kind.
+                if (merged) {
+                    packDir.listFiles().orEmpty()
+                        .filter { it.name != fileName && it.nameWithoutExtension == target.nameWithoutExtension }
+                        .forEach { it.delete() }
+                }
                 target.parentFile?.mkdirs()
                 target.writeBytes(bytes)
             }
@@ -24468,11 +24961,11 @@ class SettingsRepository(private val context: Context) {
         return files
     }
 
-    /** Replaces the custom-word-list directory with the bundle's lists. */
-    private fun restoreWordlists(section: JsonObject): Boolean {
+    /** Replaces the custom-word-list directory with the bundle's lists; [merged] leaves the others there. */
+    private fun restoreWordlists(section: JsonObject, merged: Boolean): Boolean {
         val root = CustomDictionaries.root(context.filesDir)
         return runCatching {
-            root.deleteRecursively()
+            if (!merged) root.deleteRecursively()
             root.mkdirs()
             val rootPath = root.canonicalPath
             for ((path, value) in section) {
@@ -24533,15 +25026,16 @@ class SettingsRepository(private val context: Context) {
     /**
      * Restores the vocabulary section. Only the user's own files are replaced —
      * a downloaded catalogue pack on this device stays, since the bundle never
-     * carried it — and the learning record is written whole.
+     * carried it — and the learning record is written whole. [merged] leaves
+     * the user's own files there too, but for one of the same name.
      */
-    private fun restoreVocab(section: JsonObject): Boolean = runCatching {
+    private fun restoreVocab(section: JsonObject, merged: Boolean): Boolean = runCatching {
         val root = VocabPacks.root(context.filesDir)
         root.mkdirs()
         val rootPath = root.canonicalPath
         for (langId in VocabPacks.languages(context.filesDir)) {
             for (file in VocabPacks.files(context.filesDir, langId)) {
-                if (!VocabPacks.isCatalogPack(file)) VocabPacks.remove(file)
+                if (!merged && !VocabPacks.isCatalogPack(file)) VocabPacks.remove(file)
             }
         }
         val packs = section["packs"]?.jsonObject.orEmpty()
@@ -24798,7 +25292,8 @@ class SettingsRepository(private val context: Context) {
      * [exportConfig] written straight to [out], never held whole as a string
      * (#693), and built one section at a time: each is encoded and let go of
      * before the next is read in, so the heap holds the largest section
-     * rather than all of them (#1080).
+     * rather than all of them (#1080). Stickers and icons go from disk to
+     * [out] a file at a time, so how many there are does not matter.
      */
     suspend fun exportConfigTo(
         out: java.io.OutputStream,
@@ -24810,8 +25305,12 @@ class SettingsRepository(private val context: Context) {
         /** Whether the caller encrypts the file; see [exportSections]. */
         encrypted: Boolean = false,
     ) {
-        ConfigBackup.encodeSectionsTo(out, appVersion, appVersionName, sections) { section ->
-            exportSections(setOf(section), includeSecrets, excludeKeys, encrypted)[section]
+        ConfigBackup.encodeSectionsTo(out, appVersion, appVersionName, sections, files = ::sectionFiles) { section ->
+            if (section in BackupFiles.SECTIONS) {
+                sectionWithoutFiles(section)
+            } else {
+                exportSections(setOf(section), includeSecrets, excludeKeys, encrypted)[section]
+            }
         }
     }
 
@@ -24848,7 +25347,7 @@ class SettingsRepository(private val context: Context) {
             // another phone.
             val themes = prefs.customThemes().map { it.withEmbeddedImages() }
             if (themes.isNotEmpty()) {
-                runCatching { bundleJson.parseToJsonElement(ThemeCodec.encodeList(themes)) }
+                runCatching { ThemeCodec.encodeListToTree(themes) }
                     .getOrNull()
                     ?.let { out[ConfigBackup.Section.THEMES] = it }
             }
@@ -25043,18 +25542,23 @@ class SettingsRepository(private val context: Context) {
      * of before the next one is, so the heap holds about two sections at
      * most, never the bundle.
      */
-    suspend fun importConfig(open: () -> java.io.InputStream): ConfigImportResult =
+    suspend fun importConfig(open: () -> java.io.InputStream): ConfigImportResult = importConfig(null, open)
+
+    /** [importConfig] for only what [choice] names (#1796), or for everything when it is null. */
+    suspend fun importConfig(choice: SelectiveRestore.Choice?, open: () -> java.io.InputStream): ConfigImportResult =
         withContext(Dispatchers.IO) {
             if (!open().buffered().use(ConfigBackup::isComplete)) return@withContext ConfigImportResult.NotABackup
             val restored = ArrayList<ConfigBackup.Section>()
             var settingsFailed = false
             var appVersion: Int? = null
-            kotlinx.coroutines.coroutineScope {
+            // What a restore that was killed left there.
+            restoreDir.deleteRecursively()
+            RestoredFiles(restoreDir).use { files -> kotlinx.coroutines.coroutineScope {
                 val parsed = kotlinx.coroutines.channels.Channel<Pair<ConfigBackup.Section, JsonElement>>()
                 val reader = launch(Dispatchers.IO) {
                     try {
                         appVersion = open().buffered().use { input ->
-                            ConfigBackup.readSections(input) { section, element ->
+                            ConfigBackup.readSections(input, files) { section, element ->
                                 // Blocks the parser until the section before
                                 // is applied: one in hand, one being parsed.
                                 parsed.trySendBlocking(section to element).getOrThrow()
@@ -25066,7 +25570,11 @@ class SettingsRepository(private val context: Context) {
                 }
                 try {
                     for ((section, element) in parsed) {
-                        val applied = importSections(mapOf(section to element))
+                        val applied = if (choice == null) {
+                            importSections(mapOf(section to element))
+                        } else {
+                            importChosen(section, element, choice) ?: continue
+                        }
                         restored += applied.restored
                         settingsFailed = settingsFailed || applied.settingsFailed
                     }
@@ -25076,13 +25584,112 @@ class SettingsRepository(private val context: Context) {
                     parsed.cancel()
                 }
                 reader.join()
-            }
+            } }
             if (appVersion == null) {
                 ConfigImportResult.NotABackup
             } else {
                 ConfigImportResult.Applied(restored, settingsFailed)
             }
         }
+
+    /**
+     * The items of the bundle in [open] and which of them are on this device,
+     * for choosing what comes back (#1796). Read a section at a time like the
+     * summary, so only the names stay in memory. Null when the file stopped
+     * reading.
+     */
+    suspend fun listConfig(open: () -> java.io.InputStream): List<SelectiveRestore.Listed>? =
+        withContext(Dispatchers.IO) {
+            val prefs = context.dataStore.data.first()
+            val listed = ArrayList<SelectiveRestore.Listed>()
+            runCancellable {
+                open().buffered().use { input ->
+                    ConfigBackup.readSections(input, BackupFileValues.NAMES_ONLY) { section, element ->
+                        val count = describeConfig(ConfigBackup.Parsed(0, mapOf(section to element)))[section] ?: 0
+                        val here = runCatching { hereForMerge(section, prefs) }.getOrNull()
+                        listed += SelectiveRestore.list(section, element, count, here)
+                    }
+                }
+            }.getOrNull()?.let { listed.sortedBy { it.part } }
+        }
+
+    /** One section of a bundle as [choice] wants it, or null when it wants nothing of it. */
+    private suspend fun importChosen(
+        section: ConfigBackup.Section,
+        element: JsonElement,
+        choice: SelectiveRestore.Choice,
+    ): ConfigImportResult.Applied? {
+        val prefs = context.dataStore.data.first()
+        val ready = SelectiveRestore.ready(section, element, choice) { hereForMerge(section, prefs) } ?: return null
+        return importSections(mapOf(section to ready.element), alreadyMerged = ready.merged)
+    }
+
+    /**
+     * What this device has of [section], in the bundle's shape but with no
+     * files in it: enough to tell what is here already and to merge into.
+     * Unlike an export it leaves nothing out (locked notes, clips that are
+     * pictures), because what a merge is not given it would delete.
+     */
+    private fun hereForMerge(section: ConfigBackup.Section, prefs: Preferences): JsonElement? {
+        fun manifestOf(path: String) = readStore(path)?.let { JsonObject(mapOf("manifest" to it)) }
+        // Names with nothing under them, where a section is a map of files.
+        fun names(paths: List<String>) = JsonObject(paths.associateWith { JsonNull })
+        return when (section) {
+            ConfigBackup.Section.SETTINGS -> SettingsBackup.encodeSettings(prefs, includeSecrets = true)
+            ConfigBackup.Section.THEMES -> ThemeCodec.encodeListToTree(prefs.customThemes())
+            ConfigBackup.Section.DICTIONARY -> dictionaryForMerge()
+            ConfigBackup.Section.CLIPBOARD -> readStore("clipboard/history.json")
+            ConfigBackup.Section.SNIPPETS -> readStore("snippets/snippets.json")
+            ConfigBackup.Section.STICKERS -> manifestOf(stickerManifestPath)
+            ConfigBackup.Section.ICONS -> {
+                val library = manifestOf("${IconLibrary.DIR_NAME}/${IconLibrary.MANIFEST}")
+                val packs = manifestOf(iconManifestPath)
+                JsonObject(packs.orEmpty() + listOfNotNull(library?.let { SelectiveRestore.ICON_LIBRARY to it }))
+            }
+            ConfigBackup.Section.WORDLISTS -> names(
+                CustomDictionaries.root(context.filesDir).listFiles().orEmpty().filter { it.isDirectory }
+                    .flatMap { dir -> CustomDictionaries.lists(context.filesDir, dir.name).map { "${dir.name}/${it.name}" } },
+            )
+            ConfigBackup.Section.EMOJI -> readStore("learning/emoji_usage.json")
+            ConfigBackup.Section.VOCAB -> readStore(VocabProgress.FILE_PATH)?.let { JsonObject(mapOf("progress" to it)) }
+            ConfigBackup.Section.ADDONS -> readStore("addons/repos.json")
+            ConfigBackup.Section.NOTES -> readStore(NoteStore.FILE_PATH)
+            ConfigBackup.Section.CLOCK ->
+                if (com.wasimaster.wmkeyboard.core.clock.ClockStore.exists(context)) {
+                    com.wasimaster.wmkeyboard.core.clock.ClockBackup.here(context)
+                } else {
+                    null
+                }
+            ConfigBackup.Section.KAOMOJI -> readStore(KAOMOJI_FILE)
+            ConfigBackup.Section.AI_MEMORY -> readStore(AiMemoryStore.FILE_PATH)
+            ConfigBackup.Section.TODO -> readStore(TodoStore.FILE_PATH)
+            ConfigBackup.Section.DYNAMIC_STICKERS -> {
+                val state = readStore("${com.wasimaster.wmkeyboard.core.stickers.dynamic.DynStickerStore.DIR_NAME}/state.json")
+                JsonObject(
+                    mapOf<String, JsonElement>("files" to names(ownDynStickerPackDirs().map { it.name })) +
+                        listOfNotNull(state?.let { "state" to it }),
+                )
+            }
+            // Never merged, and nothing in them to mark as being here.
+            ConfigBackup.Section.STATISTICS, ConfigBackup.Section.SWIPE -> null
+        }
+    }
+
+    /** The learned words and what rides along with them, as the export puts them together. */
+    private fun dictionaryForMerge(): JsonObject? {
+        val parts = listOfNotNull(
+            (readStore("learning/word_ranks.json") as? JsonObject)?.let { WORD_RANKS_KEY to it },
+            (readStore(LEARNED_CORRECTIONS_FILE) as? JsonObject)?.let { LEARNED_CORRECTIONS_KEY to it },
+            (readStore(TAP_MODEL_FILE) as? JsonObject)?.let { TAP_MODEL_KEY to it },
+            rimeLayerSection()?.let { RIME_LAYER_KEY to it },
+            ChewingRuntime.exportLearned(context.filesDir)
+                ?.let { CHEWING_LEARNED_KEY to JsonPrimitive(Base64.encodeToString(it, Base64.NO_WRAP)) },
+            (readStore(CJK_HISTORY_FILE) as? JsonObject)?.let { CJK_HISTORY_KEY to it },
+        )
+        val words = readStore("learning/user_lexicon.json") as? JsonObject
+        if (words == null && parts.isEmpty()) return null
+        return JsonObject(words.orEmpty() + parts)
+    }
 
     /**
      * What a bundle read from [open] holds, for the confirmation dialog,
@@ -25097,7 +25704,7 @@ class SettingsRepository(private val context: Context) {
             val counts = LinkedHashMap<ConfigBackup.Section, Int>()
             var hasSecrets = false
             val appVersion = open().buffered().use { input ->
-                ConfigBackup.readSections(input) { section, element ->
+                ConfigBackup.readSections(input, BackupFileValues.NAMES_ONLY) { section, element ->
                     val one = ConfigBackup.Parsed(0, mapOf(section to element))
                     counts += describeConfig(one)
                     hasSecrets = hasSecrets || configContainsSecrets(one)
@@ -25113,9 +25720,14 @@ class SettingsRepository(private val context: Context) {
      * Restores [sections], as [importConfig] does once it has them: the
      * settings first, checked and rolled back on their own, then each
      * file-backed store.
+     *
+     * [alreadyMerged] says the sections hold what this device had as well,
+     * with only the new files beside it (see [SelectiveRestore.merge]): the
+     * ones here then stay instead of being cleared first.
      */
     suspend fun importSections(
         sections: Map<ConfigBackup.Section, JsonElement>,
+        alreadyMerged: Boolean = false,
     ): ConfigImportResult.Applied {
         val parsed = ConfigBackup.Parsed(0, sections)
         val restored = ArrayList<ConfigBackup.Section>()
@@ -25145,7 +25757,7 @@ class SettingsRepository(private val context: Context) {
         }
 
         (parsed.sections[ConfigBackup.Section.THEMES] as? JsonArray)?.let { array ->
-            val decoded = runCatching { ThemeCodec.decodeList(array.toString()) }.getOrNull()
+            val decoded = runCatching { ThemeCodec.decodeListFromTree(array) }.getOrNull()
             // Not `decoded` directly: a non-empty array that decodes to nothing
             // is a parse failure, and taking it at face value would replace
             // every custom theme with nothing and report success.
@@ -25186,7 +25798,8 @@ class SettingsRepository(private val context: Context) {
         }
         (parsed.sections[ConfigBackup.Section.CLIPBOARD] as? JsonObject)?.let { obj ->
             // Checked item by item first (#1215): a backup file is not trusted.
-            if (writeStore("clipboard/history.json", portableClipboard(obj))) {
+            // A merge checked the file's, and the rest are this device's own.
+            if (writeStore("clipboard/history.json", if (alreadyMerged) obj else portableClipboard(obj))) {
                 restored.add(ConfigBackup.Section.CLIPBOARD)
             }
         }
@@ -25198,13 +25811,13 @@ class SettingsRepository(private val context: Context) {
             }
         }
         (parsed.sections[ConfigBackup.Section.STICKERS] as? JsonObject)?.let { obj ->
-            if (restoreStickers(obj)) restored.add(ConfigBackup.Section.STICKERS)
+            if (restoreStickers(obj, alreadyMerged)) restored.add(ConfigBackup.Section.STICKERS)
         }
         (parsed.sections[ConfigBackup.Section.ICONS] as? JsonObject)?.let { obj ->
-            if (restoreIcons(obj)) restored.add(ConfigBackup.Section.ICONS)
+            if (restoreIcons(obj, alreadyMerged)) restored.add(ConfigBackup.Section.ICONS)
         }
         (parsed.sections[ConfigBackup.Section.WORDLISTS] as? JsonObject)?.let { obj ->
-            if (restoreWordlists(obj)) {
+            if (restoreWordlists(obj, alreadyMerged)) {
                 restored.add(ConfigBackup.Section.WORDLISTS)
                 bumpCustomDictVersion()
             }
@@ -25231,7 +25844,7 @@ class SettingsRepository(private val context: Context) {
         }
 
         (parsed.sections[ConfigBackup.Section.VOCAB] as? JsonObject)?.let { obj ->
-            if (restoreVocab(obj)) restored.add(ConfigBackup.Section.VOCAB)
+            if (restoreVocab(obj, alreadyMerged)) restored.add(ConfigBackup.Section.VOCAB)
         }
         (parsed.sections[ConfigBackup.Section.SWIPE] as? JsonObject)?.let { obj ->
             if (restoreSwipeStyle(obj)) {
@@ -25818,6 +26431,13 @@ class SettingsRepository(private val context: Context) {
     suspend fun setThemeEffectsWithReduceMotion(value: Boolean) =
         editPrefs { it[THEME_EFFECTS_WITH_REDUCE_MOTION] = value }
 
+    /**
+     * Changes one thing on Appearance > Animations. [change] sees what is
+     * stored now, so two quick picks never undo each other.
+     */
+    suspend fun updateAnimations(change: (AnimationSettings) -> AnimationSettings) =
+        editPrefs { AnimationPrefs.update(it, change) }
+
     suspend fun setNumberRow(value: Boolean) =
         editPrefs { it[NUMBER_ROW] = value }
 
@@ -25894,8 +26514,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAutoCapitalizeWords(value: Boolean) =
         editPrefs { it[AUTO_CAPITALIZE_WORDS] = value }
+    suspend fun setAutoCapitalizeWordParts(value: Boolean) =
+        editPrefs { it[AUTO_CAPITALIZE_WORD_PARTS] = value }
     suspend fun setAutoCapitalizeAnyField(value: Boolean) =
         editPrefs { it[AUTO_CAPITALIZE_ANY_FIELD] = value }
+
+    suspend fun setCapsLockAfterSend(value: Boolean) =
+        editPrefs { CapsLockPrefs.setAfterSend(it, value) }
 
     /** Sets [pkg]'s capitals: sentence ones only (true), none (false), or null to follow its fields again. */
     suspend fun setCapitalsForApp(pkg: String, sentencesOnly: Boolean?) = editPrefs { prefs ->
@@ -26368,6 +26993,7 @@ class SettingsRepository(private val context: Context) {
         it.remove(TOOLS_KEEP_ACROSS_APPS)
         it.remove(TOOLS_KEEP_MINUTES)
         it.remove(TOOLS_KEEP_SECONDS)
+        it.remove(TOOLS_KEEP_IN_APP)
         it.remove(TOOLBAR_LABELS)
         it.remove(TOOLBAR_LABEL_SIZE)
         it.remove(SUGGESTION_TEXT_SCALE)
@@ -26405,6 +27031,8 @@ class SettingsRepository(private val context: Context) {
         it.remove(TOOLBOX_SORT)
         it.remove(TOOLBOX_SEARCH_SORT)
         it.remove(TOOLBOX_BUTTON_HOLD)
+        it.remove(TOOLBOX_ADD_CELL)
+        it.remove(TOOLBOX_STRIP_ROW)
     }
 
     suspend fun setHoldToTalkMs(value: Int) = editPrefs {
@@ -26417,6 +27045,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun setVoiceModelKeepMinutes(value: Int) {
         if (value !in VoiceBarSettings.MODEL_KEEP_CHOICES) return
         editPrefs { it[VOICE_MODEL_KEEP_MINUTES] = value }
+    }
+
+    /** [VoiceBarSettings.clipSeconds]; a value not on offer is not stored. */
+    suspend fun setVoiceClipSeconds(seconds: Int) {
+        if (seconds !in VoiceBarSettings.CLIP_CHOICES) return
+        editPrefs { it[VOICE_CLIP_S] = seconds }
     }
 
     /** [VoiceBarSettings.endAfterSilenceSeconds]; a value not on offer is not stored. */
@@ -26794,6 +27428,13 @@ class SettingsRepository(private val context: Context) {
             it[IMPORTED_ONLY_LANGS] = if (enabled) off - langId else off + langId
         }
 
+    /** Keeps [langId]'s own words off the strip, or lets them back on (#1685). */
+    suspend fun setSecondariesOnly(langId: String, only: Boolean) =
+        editPrefs {
+            val on = it[SECONDARIES_ONLY_LANGS].orEmpty()
+            it[SECONDARIES_ONLY_LANGS] = if (only) on + langId else on - langId
+        }
+
     /** Turn one language's downloaded word-pair data on or off. */
     suspend fun setWordPairsEnabled(langId: String, enabled: Boolean) =
         editPrefs {
@@ -26999,6 +27640,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setGestureTwoThumbPausePinyin(value: Boolean) =
         editPrefs { TwoThumbPinyinPausePrefs.setEnds(it, value) }
 
+    /** [GestureSettings.twoThumbWordsOnly]. */
+    suspend fun setGestureTwoThumbWordsOnly(value: Boolean) =
+        editPrefs { TwoThumbWordsOnlyPrefs.setOnly(it, value) }
+
     suspend fun setMultiFingerSwipes(value: Boolean) =
         editPrefs { it[GESTURE_MULTI_FINGER] = value }
 
@@ -27046,6 +27691,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setOneFingerDistanceDp(value: Int) =
         editPrefs { OneFingerSwipePrefs.setDistanceDp(it, value) }
+
+    suspend fun setOneFingerDelete(value: OneFingerDelete) =
+        editPrefs { OneFingerSwipePrefs.setDelete(it, value) }
 
     suspend fun setSymbolChords(value: Boolean) =
         editPrefs { it[GESTURE_SYMBOL_CHORDS] = value }
@@ -27445,6 +28093,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSymbolsPage(value: SymbolsPage) =
         editPrefs { it[SYMBOLS_PAGE] = value.name }
 
+    /** See [LayoutBehaviorSettings.lettersRowsOnSymbols]. */
+    suspend fun setLettersRowsOnSymbols(value: Boolean) =
+        editPrefs { it[LETTERS_ROWS_ON_SYMBOLS] = value }
+
     suspend fun setLongPressFollowsSystem(value: Boolean) =
         editPrefs { it[LONG_PRESS_FOLLOWS_SYSTEM] = value }
 
@@ -27515,6 +28167,14 @@ class SettingsRepository(private val context: Context) {
     suspend fun setExtendEdgeKeys(value: Boolean) =
         editPrefs { it[EXTEND_EDGE_KEYS] = value }
 
+    /** See [LayoutBehaviorSettings.fillRows]. */
+    suspend fun setFillRows(value: Boolean) =
+        editPrefs { it[FILL_ROWS] = value }
+
+    /** See [LayoutBehaviorSettings.dividedFlickKeys]. */
+    suspend fun setDividedFlickKeys(value: Boolean) =
+        editPrefs { it[DIVIDED_FLICK_KEYS] = value }
+
     suspend fun setGlobeInOnePlace(value: Boolean) =
         editPrefs { it[GLOBE_IN_ONE_PLACE] = value }
 
@@ -27558,6 +28218,10 @@ class SettingsRepository(private val context: Context) {
     suspend fun setHintOffsetXDp(value: Int) =
         editPrefs { it[HINT_OFFSET_X] = value.coerceIn(HintOffsetRange) }
 
+    /** See [LayoutBehaviorSettings.cornerHintSource]. */
+    suspend fun setCornerHintSource(value: CornerHintSource) =
+        editPrefs { it[CORNER_HINT_SOURCE] = value.name }
+
     /** See [LayoutBehaviorSettings.shiftHints]. */
     suspend fun setShiftHints(value: ShiftHintMode) =
         editPrefs { it[SHIFT_HINTS] = value.name }
@@ -27591,6 +28255,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setTransliterationHints(value: TransliterationHintMode) =
         editPrefs { it[TRANSLITERATION_HINTS] = value.name }
+
+    suspend fun setKhiproSemicolon(value: KhiproSemicolon) =
+        editPrefs { it[KHIPRO_SEMICOLON] = value.name }
 
     suspend fun setNumberRowShiftSymbols(value: Boolean) =
         editPrefs { it[NUMBER_ROW_SHIFT_SYMBOLS] = value }
@@ -27861,6 +28528,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setDataSaverSpeedTest(value: MeteredPolicy) =
         editPrefs { it[DS_SPEED_TEST] = value.name }
 
+    suspend fun setDataSaverBrowser(value: MeteredPolicy) =
+        editPrefs { it[DS_BROWSER] = value.name }
+
     suspend fun setDataSaverFileSend(value: MeteredPolicy) =
         editPrefs { it[DS_FILE_SEND] = value.name }
 
@@ -27947,6 +28617,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHwFollowOnScreenLayout(value: Boolean) =
         editPrefs { it[HW_FOLLOW_ON_SCREEN_LAYOUT] = value }
+
+    /** Stores a `PhysicalLayouts` id, or empty for the phone's own layout. */
+    suspend fun setHwPhysicalLayout(value: String) =
+        editPrefs { it[HW_PHYSICAL_LAYOUT] = value }
 
     suspend fun setHwHintModifierWords(value: Boolean) =
         editPrefs { it[HW_HINT_MODIFIER_WORDS] = value }
@@ -28672,6 +29346,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setClipboardEntityIcons(value: Boolean) =
         editPrefs { it[CLIPBOARD_ENTITY_ICONS] = value }
 
+    suspend fun setClipboardEntityIconsKeepChips(value: Boolean) =
+        editPrefs { it[CLIPBOARD_ENTITY_ICONS_KEEP_CHIPS] = value }
+
     suspend fun setClipboardEntityToClipboard(value: Boolean) =
         editPrefs { it[CLIPBOARD_ENTITY_TO_CLIPBOARD] = value }
 
@@ -29385,6 +30062,21 @@ class SettingsRepository(private val context: Context) {
     suspend fun setFilesFoldersFirst(value: Boolean) =
         editPrefs { it[FILES_FOLDERS_FIRST] = value }
 
+    suspend fun setBrowserKeepHistory(value: Boolean) =
+        editPrefs { it[BROWSER_KEEP_HISTORY] = value }
+
+    suspend fun setBrowserTall(value: Boolean) =
+        editPrefs { it[BROWSER_TALL] = value }
+
+    suspend fun setBrowserTextZoom(value: Int) =
+        editPrefs { it[BROWSER_TEXT_ZOOM] = value.coerceIn(BrowserSettings.MIN_ZOOM, BrowserSettings.MAX_ZOOM) }
+
+    suspend fun setBrowserOpenSearchResults(value: Boolean) =
+        editPrefs { it[BROWSER_OPEN_RESULTS] = value }
+
+    suspend fun setBrowserBookmarks(value: List<BrowserBookmark>) =
+        editPrefs { it[BROWSER_BOOKMARKS] = BrowserBookmarks.encode(value) }
+
     suspend fun setToolIconGradients(value: Boolean) =
         editPrefs { it[TOOL_ICON_GRADIENTS] = value }
 
@@ -29452,9 +30144,10 @@ class SettingsRepository(private val context: Context) {
         }
 
     /**
-     * Puts every slot wearing library picture [id] back on its default, for
-     * when the picture is deleted. The keyboard would fall back anyway; this
-     * keeps the Icons screen from naming a picture that is gone.
+     * Puts every slot and custom button wearing library picture [id] back on
+     * its default, for when the picture is deleted. The keyboard would fall
+     * back anyway; this keeps the Icons screen from naming a picture that is
+     * gone.
      */
     suspend fun forgetLibraryIcon(id: String) =
         editPrefs { prefs ->
@@ -29462,6 +30155,11 @@ class SettingsRepository(private val context: Context) {
                 .filterValues { it != IconOverrides.librarySource(id) }
             if (kept.isEmpty()) prefs.remove(ICON_OVERRIDES)
             else prefs[ICON_OVERRIDES] = IconOverrides.encode(kept)
+            val buttons = decodeCustomButtons(prefs[CUSTOM_BUTTONS])
+            if (buttons.any { it.icon == IconOverrides.librarySource(id) }) {
+                val plain = buttons.map { if (it.icon == IconOverrides.librarySource(id)) it.copy(icon = "") else it }
+                encodeCustomButtons(plain)?.let { prefs[CUSTOM_BUTTONS] = it }
+            }
         }
 
     /**
@@ -29815,6 +30513,15 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSpellCheckerNoSuggestions(value: Boolean) =
         editPrefs { it[SPELL_CHECKER_NO_SUGGESTIONS] = value }
+
+    suspend fun setSpellCheckerAllLanguages(value: Boolean) =
+        editPrefs { it[SPELL_CHECKER_ALL_LANGUAGES] = value }
+
+    suspend fun setSpellCheckerEnginesFirst(value: Boolean) =
+        editPrefs { it[SPELL_CHECKER_ENGINES_FIRST] = value }
+
+    suspend fun setSpellCheckerMinWordLength(value: Int) =
+        editPrefs { it[SPELL_CHECKER_MIN_WORD_LENGTH] = value.coerceIn(SPELL_CHECKER_MIN_LENGTHS) }
 
     suspend fun setTranslateApiKey(value: String) =
         editPrefs { it[TRANSLATE_API_KEY] = value.trim() }
@@ -30913,6 +31620,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAiAssistant(value: Boolean) =
         editPrefs { it[AI_ASSISTANT] = value }
+
+    suspend fun setAiAssistantVoice(value: Boolean) =
+        editPrefs { it[AI_ASSISTANT_VOICE] = value }
 
     suspend fun setAiHistoryEnabled(value: Boolean) =
         editPrefs { it[AI_HISTORY_ENABLED] = value }

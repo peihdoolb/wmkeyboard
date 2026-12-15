@@ -35,6 +35,10 @@
     <!-- #348: the article panel grown up the screen, and back. -->
     <string name="ime_wiki_expand_desc">Make the article taller</string>
     <string name="ime_wiki_shrink_desc">Make the article the keyboard\'s height again</string>
+    <string name="ime_wiki_read_aloud_desc">Read the article aloud</string>
+    <string name="ime_wiki_stop_reading_desc">Stop reading</string>
+    <string name="ime_wiki_picture_open_desc">See the picture bigger</string>
+    <string name="ime_wiki_picture_back_desc">Back to the article</string>
     <string name="ime_wiki_open_browser_desc">Open the article in the browser</string>
     <!-- A selected passage inserted as a quote. %1$s is the passage, %2$s the article title, %3$s its address. The markdown form is used when Wikipedia links are inserted as markdown. -->
     <string name="ime_wiki_quote_markdown">\"%1$s\" (from [Wikipedia: %2$s](%3$s))</string>
@@ -270,6 +274,11 @@
     <string name="ime_units_swap_desc">Swap the units</string>
     <!-- Inserts the converted value at the cursor. -->
     <string name="ime_units_insert_action">Insert</string>
+    <string name="ime_currency_search_desc">Search for a currency</string>
+    <string name="ime_currency_search_from_hint">Convert from: code or name</string>
+    <string name="ime_currency_search_to_hint">Convert to: code or name</string>
+    <string name="ime_currency_search_close">Close search</string>
+    <string name="ime_currency_search_empty">No currency by that name in the rates</string>
     <string name="ime_currency_progress">Downloading the exchange rates…</string>
     <string name="ime_currency_swap_desc">Swap the currencies</string>
     <string name="ime_currency_refresh_desc">Update the exchange rates</string>

@@ -1,5 +1,7 @@
 package com.wasimaster.wmkeyboard.core.tools
 
+import com.wasimaster.wmkeyboard.core.phone.PhoneMetadata
+import com.wasimaster.wmkeyboard.core.phone.PhoneNumbers
 import com.wasimaster.wmkeyboard.core.settings.NumberGrouping
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import org.junit.Assert.assertEquals
@@ -48,6 +50,24 @@ class SmartSuggestTest {
         assertEquals("18,000.00 Taka", h?.result)
         // Only "150 usd" is replaced, not the sentence around it.
         assertEquals("150 usd".length, h?.replaceSpan)
+    }
+
+    @Test
+    fun theCurrencyToAnswerInCanBeNamed() {
+        for (typed in listOf("10 usd to eur", "10 USD in EUR", "$10 to euros", "10 dollars in €", "10usd as eur")) {
+            val h = hit("that is $typed")
+            assertEquals(typed, "9.00 Euro", h?.result)
+            assertEquals(typed, typed.length, h?.replaceSpan)
+            assertEquals(typed, ToolPrefill.Currency("USD", "EUR", "10"), h?.prefill)
+        }
+        // "Pound" and "Dollar" are several currencies, so the code says which.
+        assertEquals("8.00 GBP", hit("10 usd to gbp")?.result)
+        val cad = ctx.copy(rates = rates.copy(rates = rates.rates + ("CAD" to 1.4)))
+        assertEquals("1.40 CAD", hit("1 USD to CAD", cad)?.result)
+        assertEquals("1.40 CAD", hit("1 usd", cad.copy(currencyTo = "CAD"))?.result)
+        // Into itself, or into a word that is no currency, there is nothing to say.
+        assertNull(hit("10 usd to usd"))
+        assertNull(hit("10 usd to spend"))
     }
 
     @Test
@@ -618,6 +638,35 @@ class SmartSuggestTest {
         assertEquals("8", hit("12-4")?.result)
         assertEquals("75", hit("100-25")?.result)
         assertNull(hit("2024-25"))
+    }
+
+    @Test
+    fun aSpacedDashIsASum() {
+        assertEquals("-4099", hit("466 - 4565")?.result)
+        assertEquals("1500", hit("2000 - 500")?.result)
+        assertNull("a run of years", hit("2020 - 2024"))
+        assertEquals("36", hit("2026 - 1990")?.result)
+    }
+
+    @Test
+    fun thePhonesCountryDecidesWhatIsAPhoneNumber() {
+        val asset = listOf("src/main/assets", "app/src/main/assets").map { java.io.File(it, PhoneMetadata.ASSET) }.first { it.exists() }
+        val table = PhoneMetadata.parse(asset.readText())
+        try {
+            PhoneNumbers.install(table, "BD")
+            assertEquals("-4099", hit("466-4565")?.result)
+            assertEquals("1200", hit("1500-300")?.result)
+            assertNull(hit("1711-123456"))
+            assertNull("a season", hit("2024-25"))
+            assertNull("a month", hit("2024-7"))
+            PhoneNumbers.install(table, "US")
+            assertNull(hit("466-4565"))
+            assertNull(hit("212-555-2368"))
+            assertEquals("1200", hit("1500-300")?.result)
+            assertEquals("-4099", hit("466 - 4565")?.result)
+        } finally {
+            PhoneNumbers.install(null, null)
+        }
     }
 
     @Test

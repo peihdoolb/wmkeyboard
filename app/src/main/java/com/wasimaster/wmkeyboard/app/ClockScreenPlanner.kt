@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.icu.util.MeasureUnit
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -45,7 +47,6 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -177,7 +178,15 @@ internal fun PlannerSection(config: ClockConfig, hour24: Boolean) {
     ) {
         FilledTonalButton(onClick = { plan.best?.let { picked = it } }) { Text(stringResource(ImeR.string.ime_clock_best_time)) }
         OutlinedButton(onClick = {
-            copy(context, ClockFormats.conversionLine(at, names.zip(zones), hour24))
+            val away = { t: Long ->
+                android.text.format.DateUtils.getRelativeTimeSpanString(
+                    t, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS,
+                ).toString()
+            }
+            copy(
+                context,
+                ClockFormats.everyClock(config.allClocksFormat, config.allClocksRelative, at, names.zip(zones), hour24, away),
+            )
         }) { Text(stringResource(R.string.clock_copy_times)) }
         OutlinedButton(onClick = {
             copy(context, ClockFormats.discord(at, DiscordStyle.of(config.discordStyle) ?: DiscordStyle.LONG_DATE_TIME))
@@ -291,7 +300,7 @@ internal fun DateMathsSection() {
                 stringResource(ImeR.string.ime_clock_tile_workdays) to "${kotlin.math.abs(d.workdays)} (${stringResource(ImeR.string.ime_clock_tile_mon_fri)})",
             ),
         )
-        val text = context.resources.getQuantityString(
+        val text = context.resources.safeQuantityString(
             ImeR.plurals.ime_clock_dates_between_text, days.toInt(),
             ClockFormats.longDate(a.startMillis(zone), zone),
             ClockFormats.longDate(b.startMillis(zone), zone),

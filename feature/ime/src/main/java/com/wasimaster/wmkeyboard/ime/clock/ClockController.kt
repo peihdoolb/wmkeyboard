@@ -3,16 +3,20 @@ package com.wasimaster.wmkeyboard.ime.clock
 import android.content.Context
 import android.text.format.DateUtils
 import com.wasimaster.wmkeyboard.app.ChannelFeatures
+import com.wasimaster.wmkeyboard.app.ClockSoundPickActivity
 import com.wasimaster.wmkeyboard.app.SpecialAccess
 import com.wasimaster.wmkeyboard.app.SpecialAccessActivity
 import com.wasimaster.wmkeyboard.core.clock.AlarmMath
 import com.wasimaster.wmkeyboard.core.clock.ClockActions
+import com.wasimaster.wmkeyboard.core.clock.ClockAppEntry
 import com.wasimaster.wmkeyboard.core.clock.ClockEngine
 import com.wasimaster.wmkeyboard.core.clock.ClockFormats
 import com.wasimaster.wmkeyboard.core.clock.ClockNotifications
 import com.wasimaster.wmkeyboard.core.clock.ClockPrefs
+import com.wasimaster.wmkeyboard.core.clock.ClockSounds
 import com.wasimaster.wmkeyboard.core.clock.ClockStore
 import com.wasimaster.wmkeyboard.core.clock.ClockTab
+import com.wasimaster.wmkeyboard.core.clock.ClockTemplate
 import com.wasimaster.wmkeyboard.core.clock.DateMath
 import com.wasimaster.wmkeyboard.core.clock.HistoryEntry
 import com.wasimaster.wmkeyboard.core.clock.HistoryKind
@@ -27,6 +31,8 @@ import com.wasimaster.wmkeyboard.core.clock.ZoneEntry
 import com.wasimaster.wmkeyboard.core.clock.ZoneCatalog
 import com.wasimaster.wmkeyboard.core.notify.WmNotifications
 import com.wasimaster.wmkeyboard.core.script.DeviceLocales
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.ime.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -78,11 +84,20 @@ internal class ClockController(
     fun onPanelOpen() {
         if (watch == null) {
             watch = scope.launch {
+                // A sound picked for the alarm being edited (#1791), from the
+                // activity that ran the picker over the keyboard.
+                launch {
+                    ClockSounds.picked.collect { sound ->
+                        _state.update { it.copy(alarmEdit = it.alarmEdit?.copy(sound = sound)) }
+                    }
+                }
                 combine(ClockStore.get(app).state, ClockPrefs.state(app)) { d, c -> d to c }
                     .collect { (d, c) -> _state.update { it.copy(data = d, config = c) } }
             }
         }
         ClockEngine.prune(app)
+        // The shade's clock opens this one while no other app answers it (#1797).
+        ClockAppEntry.sync(app)
         val config = ClockPrefs.get(app)
         _state.update {
             it.copy(
@@ -263,6 +278,14 @@ internal class ClockController(
                 insertText(formatFor(action.zoneId, action.format, action.at ?: insertAt(action.zoneId, now)))
                 _state.update { it.copy(insertZone = null, insertWhen = null) }
             }
+            is ClockAction.InsertOwn -> {
+                insertText(ownFormat(action.zoneId, action.template, insertAt(action.zoneId, now)))
+                _state.update { it.copy(insertZone = null, insertWhen = null) }
+            }
+            is ClockAction.SetDefaultOwn -> {
+                haptic()
+                ClockPrefs.update(app) { it.copy(insertFormat = action.template) }
+            }
             is ClockAction.InsertDiscord -> {
                 insertText(ClockFormats.discord(insertAt(action.zoneId, now), action.style))
                 _state.update { it.copy(insertZone = null, insertWhen = null) }
@@ -272,7 +295,16 @@ internal class ClockController(
                 ClockPrefs.update(app) { it.copy(insertFormat = InsertFormat.DISCORD.id, discordStyle = action.style.code.toString()) }
             }
             is ClockAction.SetInsertWhen -> _state.update { it.copy(insertWhen = action.at) }
-            is ClockAction.InsertDefault -> insertText(formatFor(action.zoneId, _state.value.insertFormat, now))
+            is ClockAction.InsertDefault -> {
+                val own = _state.value.ownDefault
+                insertText(
+                    if (own != null) {
+                        ownFormat(action.zoneId, own, now)
+                    } else {
+                        formatFor(action.zoneId, _state.value.insertFormat, now)
+                    },
+                )
+            }
             is ClockAction.SetDefaultFormat -> {
                 haptic()
                 ClockPrefs.update(app) { it.copy(insertFormat = action.format.id) }
@@ -294,6 +326,10 @@ internal class ClockController(
             is ClockAction.AlarmDraft -> _state.update { it.copy(alarmEdit = action.edit) }
             ClockAction.AlarmLabel -> _state.value.alarmEdit?.let {
                 startText(ClockTextEntry(ClockTextField.ALARM_LABEL, it.label))
+            }
+            is ClockAction.AlarmSound -> _state.value.alarmEdit?.let { edit ->
+                val current = edit.sound ?: _state.value.config.alarmSound
+                runCatching { context.startActivity(ClockSoundPickActivity.intent(context, action.file, current)) }
             }
             ClockAction.SaveAlarm -> saveAlarm()
             ClockAction.CancelAlarmEdit -> {
@@ -343,6 +379,8 @@ internal class ClockController(
             is ClockAction.TimerAdd -> _state.update { s ->
                 s.copy(timerDigits = digitsOf((msOfDigits(s.timerDigits) + action.ms).coerceAtMost(MAX_TIMER_MS)))
             }
+            is ClockAction.TimerSet -> _state.update { it.copy(timerDigits = digitsOf(action.ms.coerceIn(0, MAX_TIMER_MS))) }
+            is ClockAction.TimerWheel -> ClockPrefs.update(app) { it.copy(timerWheel = action.on) }
             ClockAction.TimerLabel -> startText(ClockTextEntry(ClockTextField.TIMER_LABEL, _state.value.timerLabel))
             ClockAction.StartTimer -> {
                 val ms = msOfDigits(_state.value.timerDigits)
@@ -608,6 +646,20 @@ internal class ClockController(
             discordStyle = _state.value.discordStyle,
         )
 
+    /** One of the user's own formats for [zoneId]'s clock. */
+    private fun ownFormat(zoneId: String, template: String, at: Long): String =
+        ClockTemplate.render(template, at, zoneFor(zoneId), _state.value.hour24, placeName(zoneId), ::relativeTo)
+
+    /** "now" within the minute, else Android's own "in 3 hours". */
+    private fun relativeTo(at: Long): String {
+        val now = System.currentTimeMillis()
+        return if (kotlin.math.abs(at - now) < DateUtils.MINUTE_IN_MILLIS) {
+            context.getString(R.string.ime_clock_relative_now)
+        } else {
+            DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString()
+        }
+    }
+
     /** The moment the insert sheet picked on [zoneId]'s clock, or [now]. */
     private fun insertAt(zoneId: String, now: Long): Long =
         _state.value.insertWhen?.let { w -> ClockFormats.atLocal(now, zoneFor(zoneId), w.dayOffset, w.hour, w.minute) } ?: now
@@ -616,7 +668,10 @@ internal class ClockController(
     private fun conversionLine(at: Long): String {
         val places = listOf(placeName("") to TimeZone.getDefault()) +
             _state.value.config.shownZones(at).map { placeName(it.zoneId) to TimeZone.getTimeZone(it.zoneId) }
-        return ClockFormats.conversionLine(at, places, _state.value.hour24)
+        val config = _state.value.config
+        return ClockFormats.everyClock(
+            config.allClocksFormat, config.allClocksRelative, at, places, _state.value.hour24, ::relativeTo,
+        )
     }
 
     fun plannerDay(now: Long): PlannerDay {
@@ -631,17 +686,17 @@ internal class ClockController(
 
     private fun lapsText(total: Long, laps: List<Long>): String = buildString {
         laps.forEachIndexed { i, ms ->
-            appendLine(context.getString(R.string.ime_clock_lap_line, i + 1, ClockFormats.stopwatch(ms)))
+            appendLine(context.safeString(R.string.ime_clock_lap_line, i + 1, ClockFormats.stopwatch(ms)))
         }
-        append(context.getString(R.string.ime_clock_total_line, ClockFormats.stopwatch(total)))
+        append(context.safeString(R.string.ime_clock_total_line, ClockFormats.stopwatch(total)))
     }
 
     private fun countdownText(title: String, target: Long, now: Long): String {
         val days = (LocalDay.of(target, TimeZone.getDefault()).epochDay - LocalDay.of(now, TimeZone.getDefault()).epochDay).toInt()
         return when {
-            days > 0 -> context.resources.getQuantityString(R.plurals.ime_clock_countdown_until, days, days, title)
-            days < 0 -> context.resources.getQuantityString(R.plurals.ime_clock_countdown_since, -days, -days, title)
-            else -> context.getString(R.string.ime_clock_countdown_today, title)
+            days > 0 -> context.resources.safeQuantityString(R.plurals.ime_clock_countdown_until, days, days, title)
+            days < 0 -> context.resources.safeQuantityString(R.plurals.ime_clock_countdown_since, -days, -days, title)
+            else -> context.safeString(R.string.ime_clock_countdown_today, title)
         }
     }
 
@@ -654,7 +709,7 @@ internal class ClockController(
                 val from = d.from ?: t
                 val to = d.to ?: t
                 val dist = DateMath.between(from, to)
-                context.resources.getQuantityString(
+                context.resources.safeQuantityString(
                     R.plurals.ime_clock_dates_between_text, kotlin.math.abs(dist.days).toInt(),
                     ClockFormats.longDate(from.startMillis(zone), zone),
                     ClockFormats.longDate(to.startMillis(zone), zone),

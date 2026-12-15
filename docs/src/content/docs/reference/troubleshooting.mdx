@@ -48,6 +48,16 @@ If letters themselves are landing late rather than the strip just being slow to 
 
 To confirm it is the suggestion pass before you start changing things, turn **Suggestions** off under <SettingsPath path="Typing / Suggestions" /> and type a line. If the lag goes away, it's the pass, and one of the levers above will help. If it doesn't, it's something else and worth [filing](#filing-a-useful-bug-report) with a diagnostics report attached.
 
+## A key clicks but its letter doesn't appear
+
+The sound and the vibration come when your finger lands; the letter is typed when it lifts. Slide more than half a key away before lifting and the press is taken back, which is there so you can change your mind. Fast typing can slide that far by accident, most easily on layouts with eleven or twelve letters in a row, such as Persian, whose keys are narrower. From 0.6.9 a quick slide to the side still types its letter, up to a whole key away, and so does a short slide glide typing finds no word in.
+
+If letters still go missing, these are worth a look:
+
+- **Ignore repeated presses**, under <SettingsPath path="Accessibility" />, drops a second press of the same key inside the time you set. It's off out of the box.
+- **Glide typing** reads a longer slide across the letters as a word. Turn it off for a while to see whether that's where they go.
+- [Multi-finger swipes](/typing/gestures/#swiping-with-several-fingers) and [One-finger swipes](/typing/gestures/#swiping-one-finger-across-the-letters) take the touch from the keys.
+
 ## Text seems to jump back with a glass theme
 
 If words you type seem to vanish, or the field seems to jump back to what it said a moment ago, while taps still land in the right place, look at the theme before anything else. With **Blur behind the keyboard** on, some phones show an old picture of the app above the keyboard: the phone draws that blur itself, and on these phones it keeps showing a frame or two from before your last keystroke. The text in the app is right; only the picture of it is late.
@@ -61,6 +71,10 @@ Some apps ask for the keyboard to be hidden and then ask for it again a fraction
 On Android 15 and older, WM Keyboard catches that in Messenger. A hide the app asks for waits a split second for the box that comes next, and when that box asks for the keyboard, the keyboard simply stays where it is. If nothing asks, the keyboard goes down about a tenth of a second later than it otherwise would. Your own hides (Back, the hide button, swiping the toolbar down) are never held. Android 16 moves the keyboard before telling it about the hide, so there's nothing to catch there. There's no setting for this.
 
 If another app does the same thing, [file it](#filing-a-useful-bug-report) with the app's name and what you tapped.
+
+## An app's text field stays behind the keyboard
+
+The keyboard tells Android how tall it is and the app moves its own field above it. Instagram's comment sheet could miss that while the keyboard was sliding in, and left the field behind the keys until something opened over the keyboard, such as the language menu. From 0.6.9 the keyboard reports its full height from the first frame, and in Instagram, or wherever its height changed on the way in, it reports it once more after the slide. If another app does the same, [file it](#filing-a-useful-bug-report) with the app's name and a diagnostics report shared right after it happens.
 
 ## The keyboard goes down when you tap a misspelled word
 

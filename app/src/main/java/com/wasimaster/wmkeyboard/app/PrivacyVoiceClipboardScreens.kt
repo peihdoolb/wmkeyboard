@@ -1,6 +1,8 @@
 package com.wasimaster.wmkeyboard.app
 
 import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.core.voice.whisper.WhisperCatalog
 import com.wasimaster.wmkeyboard.core.ui.DisabledReason
 import com.wasimaster.wmkeyboard.core.download.DataMirror
@@ -10,7 +12,7 @@ import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Spacer
@@ -38,8 +40,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -420,6 +420,7 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
         item { VoiceLanguageRow(repository, settings) }
         item { VoiceEngineLanguagesRow(repository, settings) }
     }
+    VoiceEngineSwitchGroup(repository, settings)
     SettingsGroup(stringResource(R.string.voice_dictation_group)) {
         item(level = SettingLevel.STANDARD) {
             ChoiceSetting(
@@ -575,6 +576,7 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
                 scope.launch { repository.setVoiceSilenceStopMs((picked / 250f).roundToInt() * 250) }
             }
         }
+        item(level = SettingLevel.ADVANCED) { VoiceClipLengthSetting(repository, settings, scope) }
         // Only the engines that decode as they hear end a phrase by a detector
         // of their own (#976); the others keep the recorder's loudness stop.
         val liveListed = etListed.any { it.live }
@@ -680,6 +682,7 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
     // What most people never change: kept in reach, out of the way.
     // The engine chip's own rows (#1477) only mean something with the chip on.
     val enginePickerOn = settings.watch { it.voiceBar.enginePicker }
+    val holdHasEngine = settings.watch { it.voiceBar.holdEngine.isNotEmpty() }
     SettingsGroup(
         stringResource(R.string.tooldetail_advanced_group),
         foldKey = "voice_advanced",
@@ -798,9 +801,10 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
                 default = SettingsDefaults.voiceBar.enginePills,
             ) { scope.launch { repository.setVoiceEnginePills(it) } }
         }
-        // Only the panel's mic reads a hold: the strip and collapsed-bar mics
-        // are plain taps, and the panel is never opened in those modes.
-        if (voiceUiMode == com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MODE_PANEL) item {
+        // Only the panel's mic reads a hold, unless the hold has an engine of
+        // its own (#1812): the strip and collapsed-bar mics are plain taps
+        // otherwise, and the panel is never opened in those modes.
+        if (voiceUiMode == com.wasimaster.wmkeyboard.core.settings.VoiceBarSettings.MODE_PANEL || holdHasEngine) item {
             val holdMsFormat = stringResource(R.string.typing_value_milliseconds)
             SliderSetting(
                 R.string.voice_hold_title,
@@ -1640,6 +1644,7 @@ internal fun ClipboardChipsSettings(
     val suggestRecent = settings.watch { it.clipboard.suggestRecent }
     val tuckOn = settings.watch { it.clipboard.tuckExpiredChip }
     val detectEntities = settings.watch { it.clipboard.detectEntities }
+    val entityIcons = settings.watch { it.clipboard.entityIcons }
     // Every row here reads a clip as it is stored, and nothing is stored with
     // history off. The banner says so and offers the switch, where the old
     // group simply drew nothing.
@@ -1773,10 +1778,19 @@ internal fun ClipboardChipsSettings(
             ToggleSetting(
                 R.string.clipboard_entity_icons_title,
                 stringResource(R.string.clipboard_entity_icons_subtitle),
-                settings.watch { it.clipboard.entityIcons },
+                entityIcons,
                 info = stringResource(R.string.clipboard_entity_icons_info),
                 default = SettingsDefaults.clipboard.entityIcons,
             ) { scope.launch { repository.setClipboardEntityIcons(it) } }
+        }
+        item(visible = detectEntities && entityIcons, level = SettingLevel.ADVANCED) {
+            ToggleSetting(
+                R.string.clipboard_entity_icons_keep_chips_title,
+                stringResource(R.string.clipboard_entity_icons_keep_chips_subtitle),
+                settings.watch { it.clipboard.entityIconsKeepChips },
+                info = stringResource(R.string.clipboard_entity_icons_keep_chips_info),
+                default = SettingsDefaults.clipboard.entityIconsKeepChips,
+            ) { scope.launch { repository.setClipboardEntityIconsKeepChips(it) } }
         }
         item(visible = detectEntities, level = SettingLevel.ADVANCED) {
             ToggleSetting(

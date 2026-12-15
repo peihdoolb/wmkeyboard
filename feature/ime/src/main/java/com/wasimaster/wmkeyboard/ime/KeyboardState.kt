@@ -10,6 +10,7 @@ import com.wasimaster.wmkeyboard.core.gesture.GlideCase
 import com.wasimaster.wmkeyboard.core.gesture.KeyCenter
 import com.wasimaster.wmkeyboard.core.emoji.EmojiEntry
 import com.wasimaster.wmkeyboard.core.emoji.EmojiVariantIndex
+import com.wasimaster.wmkeyboard.core.layout.AddressHolds
 import com.wasimaster.wmkeyboard.core.layout.CompiledSequenceRules
 import com.wasimaster.wmkeyboard.core.layout.BuiltInLayouts
 import com.wasimaster.wmkeyboard.core.layout.BuiltInPanelLayouts
@@ -24,6 +25,7 @@ import com.wasimaster.wmkeyboard.core.layout.LayoutLayer
 import com.wasimaster.wmkeyboard.core.layout.Layouts
 import com.wasimaster.wmkeyboard.core.layout.hasAmbiguousKeys
 import com.wasimaster.wmkeyboard.core.layout.hasKanaVariantKeys
+import com.wasimaster.wmkeyboard.core.layout.holdTexts
 import com.wasimaster.wmkeyboard.core.layout.isAmbiguous
 import com.wasimaster.wmkeyboard.core.layout.letterOwners
 import com.wasimaster.wmkeyboard.core.layout.letterSet
@@ -463,6 +465,11 @@ data class LayoutSet(
      * with none, which is the test the keypress path makes first.
      */
     val sequenceRules: CompiledSequenceRules? = null,
+    /**
+     * What this layout hangs on its comma and full stop in an address field
+     * (`LayoutSpec.addressHolds`, #1430); null for the keyboard's own.
+     */
+    val addressHolds: AddressHolds? = null,
 ) {
     /**
      * Rows the key grid reserves.
@@ -569,7 +576,7 @@ data class LayoutSet(
                 digraphAnchors[key]?.let(::add)
                 take(key.output ?: key.label)
                 take(key.shiftTyped)
-                for (alternate in key.longPress) take(alternate)
+                for (alternate in key.holdTexts()) take(alternate)
             }
         }
     }
@@ -630,7 +637,7 @@ data class LayoutSet(
                             digraphAnchors[key]?.let { out.putIfAbsent(it, anchor) }
                         }
                         SHIFT_PASS -> claim(key.shiftTyped, anchor)
-                        else -> for (alternate in key.longPress) claim(alternate, anchor)
+                        else -> for (alternate in key.holdTexts()) claim(alternate, anchor)
                     }
                 }
             }
@@ -737,7 +744,7 @@ data class LayoutSet(
                             digraphAnchors[key]?.let { out.add(KeyCenter(it, x, y)) }
                         }
                         SHIFT_PASS -> emit(key.shiftTyped, x, y)
-                        else -> for (alternate in key.longPress) emit(alternate, x, y)
+                        else -> for (alternate in key.holdTexts()) emit(alternate, x, y)
                     }
                 }
             }
@@ -895,6 +902,13 @@ enum class PanelMode {
 
     /** The Remote tool (#1576): a TV remote's pad. Its state is `ime.remote.RemoteController`'s. */
     REMOTE,
+
+    /**
+     * The Browser tool (#1783): web pages on Android's WebView. Its state is
+     * `ime.browser.BrowserController`'s; its address bar, and the fields
+     * inside its pages, take the keys through the `BROWSER_*` capture targets.
+     */
+    BROWSER,
 
     /**
      * The Home Assistant tool: the house's entities as tiles, live from the
@@ -1148,6 +1162,8 @@ fun panelFocusRegions(panel: PanelMode): List<FocusRegion> = when (panel) {
     PanelMode.WM_CHROMA -> emptyList()
     // The pad's keys are touch targets with no [PanelFocusTarget] yet.
     PanelMode.REMOTE -> emptyList()
+    // The page is touched; typing reaches the address bar and the page's fields.
+    PanelMode.BROWSER -> emptyList()
     // The room tabs, the tiles, then the open tile's controls.
     PanelMode.HOME_ASSISTANT -> listOf(FocusRegion.CHIPS, FocusRegion.RESULTS, FocusRegion.ACTIONS)
     // The album and filter chips, the grid, then the send bar.
@@ -1233,12 +1249,17 @@ data class LauncherDetailUi(
 /**
  * Where the app-launcher grid is (#919): [folderOpen] is the id of the open
  * folder, or null for the whole grid, and [nameDraft] the folder's name while
- * the keys are typing a new one into it.
+ * the keys are typing a new one into it. [note] is the app whose note (#1836)
+ * the keys are typing instead, with the text so far.
  */
 data class LauncherUi(
     val folderOpen: String? = null,
     val nameDraft: String? = null,
+    val note: LauncherNoteDraft? = null,
 )
+
+/** A note being typed on one app of the launcher; see [LauncherUi.note]. */
+data class LauncherNoteDraft(val app: LauncherApp, val text: String)
 
 /**
  * Readiness of the handwriting panel's recognition model. UNSUPPORTED: no
@@ -1269,6 +1290,8 @@ data class HandwritingUi(
     val download: com.wasimaster.wmkeyboard.core.handwriting.HandwritingDownloadProgress? = null,
     /** What this language's model installs to, or 0 when ML Kit lists no size. */
     val modelBytes: Long = 0,
+    /** The panel writes with an earlier version of the model; its download brings the better one. */
+    val newerModel: Boolean = false,
     /**
      * The recogniser's engine library is not on the phone yet, so a download
      * fetches it before the model. The offer to download names both.
@@ -1636,6 +1659,13 @@ sealed interface VoiceBarAction {
      * the engine picked in settings.
      */
     data class PickEngine(val languageId: String, val choice: String) : VoiceBarAction
+
+    /**
+     * A microphone held down ([down] true) and let go (false), with an engine
+     * of its own picked for the hold (#1812): it dictates for as long as the
+     * finger stays.
+     */
+    data class HoldMic(val down: Boolean) : VoiceBarAction
 }
 
 /**
@@ -1670,13 +1700,20 @@ sealed interface SizingAction {
         val toolbarHeightDp: Int? = null,
         /** The custom theme whose own layout holds some of these sizes (#1690). */
         val themeId: String? = null,
+        /** The custom layout with sizes of its own, which beat the theme's. */
+        val layoutId: String? = null,
     ) : SizingAction
 
     /** Leave the inline resize tool without persisting anything. */
     data object ResizeCancel : SizingAction
 
     /** The inline resize tool's Defaults (#1415): forget its sizes for [variant] and leave. */
-    data class ResizeDefaults(val variant: ScreenVariant) : SizingAction
+    data class ResizeDefaults(
+        val variant: ScreenVariant,
+        /** Where else sizes are held, as on [ResizeCommit]. */
+        val themeId: String? = null,
+        val layoutId: String? = null,
+    ) : SizingAction
 }
 
 /** One change made from the password generator panel (all persisted). */
@@ -1995,8 +2032,28 @@ sealed interface WikiUi {
          */
         val pictures: List<com.wasimaster.wmkeyboard.core.tools.zim.ZimArticle.Picture> = emptyList(),
         val pictureFile: String? = null,
+        /** The wiki's subdomain or the file's language code, for the voice that reads it (#1793). */
+        val language: String = "",
+        /** The article is being read aloud. */
+        val reading: Boolean = false,
     ) : WikiUi
 }
+
+/**
+ * What the Wikipedia panel asks of the service. One object, so the panel host
+ * passes a single parameter down for all of it.
+ */
+class WikiActions(
+    val onOpen: (WikiTarget) -> Unit = {},
+    val onSearchIn: (com.wasimaster.wmkeyboard.core.settings.WikiPlace) -> Unit = {},
+    val onBack: () -> Unit = {},
+    val onLoadLinks: () -> Unit = {},
+    val onLoadFull: () -> Unit = {},
+    /** Reads a text of the open article aloud, or stops when one is being read. */
+    val onReadAloud: (String) -> Unit = {},
+    /** The article left the screen: a reading of it ends. */
+    val onStopReading: () -> Unit = {},
+)
 
 /** Currency converter state; rates are cross-computed from one USD table. */
 sealed interface CurrencyUi {
@@ -2660,6 +2717,12 @@ data class TypingTestUi(
     /** The language the prompt was dealt in — also the personal-best key's suffix. */
     val languageId: String = "en",
     /**
+     * The same language once a prompt has been asked for, and null before. The
+     * keyboard's layout may be another language's, as long as it can type this
+     * one; the words the engine suggests and swipes follow this, not the layout.
+     */
+    val dealtLanguageId: String? = null,
+    /**
      * True when the language has no word list to deal a prompt from: nothing
      * shipped, nothing downloaded, nothing imported. The panel explains
      * instead of showing an empty prompt.
@@ -2710,9 +2773,9 @@ sealed interface TypingTestAction {
     /** Show word suggestions during a run. */
     data class Suggestions(val on: Boolean) : TypingTestAction
     /**
-     * Switch the test — and the keyboard under it — to the layout with this
-     * id. The panel picks a language; the layout is how the keyboard is told,
-     * since the prompt has to be typed on that language's keys.
+     * Deal the test in the language of the layout with this id. The keyboard
+     * stays on the layout it is on when that can type the language, and only
+     * otherwise goes to this one for the length of the test (#1763).
      */
     data class Language(val layoutId: String) : TypingTestAction
     /** A suggestion chip tapped: finishes the current word with [word]. */
@@ -2887,6 +2950,12 @@ sealed interface StripOfferAction {
 
     /** The same chip's ✕: leave the text as it is. */
     data object DismissDeleteUndo : StripOfferAction
+
+    /** The "Undo rewrite" chip (#1813): put back the text an AI result replaced. */
+    data object UndoAiRewrite : StripOfferAction
+
+    /** The same chip's ✕: keep the AI's text. */
+    data object DismissAiRewriteUndo : StripOfferAction
 }
 
 /**
@@ -3702,6 +3771,12 @@ data class UndoChips(
      * moves the caret.
      */
     val deletionUndo: DeletionChip? = null,
+    /**
+     * An AI result has just replaced the user's text, and the text it
+     * replaced can be put back (#1813): an "Undo rewrite" chip on the AI
+     * panel, and on the strip for a few seconds once the panel is closed.
+     */
+    val aiRewrite: Boolean = false,
 )
 /** What the enter key and the smart punctuation key show in place of their laid-out faces. */
 data class KeyFaces(
@@ -4996,6 +5071,7 @@ data class KeyboardUiState(
     val capturingScreen: Boolean get() = pictures.capturingScreen
     val correctionUndo: String? get() = undoChips.correctionUndo
     val deletionUndo: DeletionChip? get() = undoChips.deletionUndo
+    val aiRewriteUndo: Boolean get() = undoChips.aiRewrite
     val glideWord: String? get() = glideStroke.glideWord
     val glidePhrase: List<String> get() = glideStroke.glidePhrase
     val glideCase: GlideCase get() = glideStroke.glideCase
@@ -5264,9 +5340,9 @@ data class KeyboardUiState(
     val calcTypingActive: Boolean
         get() = panel == PanelMode.CALCULATOR && unicodeQuery == null
 
-    /** Keystrokes belong to the converters' amount while either panel is up. */
+    /** Keystrokes belong to the converters' amount while either panel is up, and no currency is being searched for. */
     val converterTypingActive: Boolean
-        get() = panel == PanelMode.UNIT_CONVERT || panel == PanelMode.CURRENCY
+        get() = panel == PanelMode.UNIT_CONVERT || panel == PanelMode.CURRENCY && toolText.currencySearch == null
 
     /**
      * Whether keystrokes belong to the AI Custom-action instruction rather
@@ -5441,7 +5517,7 @@ data class KeyboardUiState(
 
     /** Whether the file manager's box has the keys; panel *and* box, as [clockTypingActive]. */
     val filesTypingActive: Boolean
-        get() = panel == PanelMode.FILES && filesText != null
+        get() = toolUp(PanelMode.FILES) && filesText != null
 
     /** Whether the notes vault's box has the keys; panel *and* box, as [filesTypingActive]. */
     val vaultTypingActive: Boolean
@@ -5461,6 +5537,17 @@ data class KeyboardUiState(
     /** Whether the WM Pass tool's text box has the keys; panel *and* box, as [sendTypingActive]. */
     val wmPassTypingActive: Boolean
         get() = panel == PanelMode.WM_PASS && wmPassText != null
+
+    /** Whether the Browser tool's address bar, or a field of its page, has the keys: in the keyboard or in a box. */
+    val browserTypingActive: Boolean
+        get() = toolText.browser != null && toolUp(PanelMode.BROWSER)
+
+    /**
+     * No page is shown over an app's password field (#1783). On the tool's
+     * own screen the password box is the page's, and the app's is not there.
+     */
+    val browserShut: Boolean
+        get() = secureField && !(applet.onScreen && appletPanel == PanelMode.BROWSER)
 
     /**
      * Whether keystrokes belong to the clipboard panel's clip editor. Panel
@@ -5579,8 +5666,10 @@ data class KeyboardUiState(
             }
         sendTypingActive -> (sendText?.field ?: com.wasimaster.wmkeyboard.ime.send.SendTextField.LINK).captureTarget
         wmPassTypingActive -> (wmPassText?.field ?: com.wasimaster.wmkeyboard.ime.wmpass.WmPassTextField.SEARCH).captureTarget
+        browserTypingActive -> (toolText.browser?.field ?: com.wasimaster.wmkeyboard.ime.browser.BrowserTextField.ADDRESS).captureTarget
         calcTypingActive -> if (toolText.calcSheet != null) CaptureTarget.CALC_SHEET else CaptureTarget.CALC
         converterTypingActive -> CaptureTarget.CONVERTER
+        panel == PanelMode.CURRENCY -> CaptureTarget.CURRENCY_SEARCH
         wordSpellActive -> CaptureTarget.WORD_SPELL
         clipEditActive -> CaptureTarget.CLIP_EDIT
         clipCombineActive -> when (clipCombine?.focused) {
@@ -5594,6 +5683,7 @@ data class KeyboardUiState(
             else -> CaptureTarget.KAOMOJI_SEARCH
         }
         emojiSearchActive -> CaptureTarget.EMOJI_SEARCH
+        panel == PanelMode.APP_LAUNCHER && launcherView.note != null -> CaptureTarget.LAUNCHER_NOTE
         panel == PanelMode.APP_LAUNCHER && launcherView.nameDraft != null -> CaptureTarget.LAUNCHER_FOLDER_NAME
         // Translate's text box is the media search box, in the keyboard or
         // in the floating box (#1155), as are web search's and Wikipedia's (#1265).
@@ -5625,6 +5715,8 @@ data class KeyboardUiState(
         CaptureTarget.CLIP_BASE -> "CLIP_BASE:${clipCombine?.focused}"
         // Each line of the equation page is a field of its own, and so is a formula's name.
         CaptureTarget.CALC_SHEET -> "CALC_SHEET:${toolText.calcSheet?.fieldId}"
+        // Every box of a page is a field of its own.
+        CaptureTarget.BROWSER_PAGE, CaptureTarget.BROWSER_PLAIN -> "${target.name}:${toolText.browser?.id}"
         else -> target.name
     }
 
@@ -5664,6 +5756,7 @@ data class KeyboardUiState(
         CaptureTarget.CALC -> calcExpression
         CaptureTarget.CALC_SHEET -> toolText.calcSheet?.text.orEmpty()
         CaptureTarget.CONVERTER -> converterValue
+        CaptureTarget.CURRENCY_SEARCH -> toolText.currencySearch?.text.orEmpty()
         CaptureTarget.WORD_SPELL -> wordSpell?.draft.orEmpty()
         CaptureTarget.EMOJI_SEARCH -> emojiQuery
         CaptureTarget.MEDIA_SEARCH -> mediaQuery
@@ -5694,9 +5787,13 @@ data class KeyboardUiState(
         -> calendarText?.text.orEmpty()
         CaptureTarget.SEND_PASSWORD, CaptureTarget.SEND_LINK, CaptureTarget.SEND_INSTANCE -> sendText?.text.orEmpty()
         CaptureTarget.WMPASS_SEARCH, CaptureTarget.WMPASS_TEXT -> wmPassText?.text.orEmpty()
+        CaptureTarget.BROWSER_URL, CaptureTarget.BROWSER_FIND, CaptureTarget.BROWSER_PAGE,
+        CaptureTarget.BROWSER_PLAIN, CaptureTarget.BROWSER_PROMPT,
+        -> toolText.browser?.text.orEmpty()
         CaptureTarget.TOOLBOX_SEARCH -> toolboxView.query
         CaptureTarget.TOOLBOX_FOLDER_NAME -> toolboxView.nameDraft.orEmpty()
         CaptureTarget.LAUNCHER_FOLDER_NAME -> launcherView.nameDraft.orEmpty()
+        CaptureTarget.LAUNCHER_NOTE -> launcherView.note?.text.orEmpty()
         CaptureTarget.KAOMOJI_SEARCH, CaptureTarget.KAOMOJI_FACE, CaptureTarget.KAOMOJI_TAG ->
             kaomojiText?.text.orEmpty()
     }
@@ -6062,6 +6159,16 @@ val com.wasimaster.wmkeyboard.ime.send.SendTextField.captureTarget: CaptureTarge
 val com.wasimaster.wmkeyboard.ime.wmpass.WmPassTextField.captureTarget: CaptureTarget
     get() = if (this == com.wasimaster.wmkeyboard.ime.wmpass.WmPassTextField.SEARCH) CaptureTarget.WMPASS_SEARCH else CaptureTarget.WMPASS_TEXT
 
+/** Which keyboard-owned buffer a box of the Browser tool is (#1783). */
+val com.wasimaster.wmkeyboard.ime.browser.BrowserTextField.captureTarget: CaptureTarget
+    get() = when (this) {
+        com.wasimaster.wmkeyboard.ime.browser.BrowserTextField.ADDRESS -> CaptureTarget.BROWSER_URL
+        com.wasimaster.wmkeyboard.ime.browser.BrowserTextField.FIND -> CaptureTarget.BROWSER_FIND
+        com.wasimaster.wmkeyboard.ime.browser.BrowserTextField.PAGE -> CaptureTarget.BROWSER_PAGE
+        com.wasimaster.wmkeyboard.ime.browser.BrowserTextField.PLAIN -> CaptureTarget.BROWSER_PLAIN
+        com.wasimaster.wmkeyboard.ime.browser.BrowserTextField.PROMPT -> CaptureTarget.BROWSER_PROMPT
+    }
+
 /** A task on the suggestion strip: its words, and which task the chip's buttons act on. */
 data class TodoDueChip(val id: Long, val text: String)
 
@@ -6134,4 +6241,15 @@ data class ToolTextEntries(
     val clipWrite: String? = null,
     /** The calculator's equation page while it is open (#1574): its lines, and which one the keys are on. */
     val calcSheet: com.wasimaster.wmkeyboard.ime.calc.CalcSheetEntry? = null,
+    /**
+     * The Browser tool's box while it has the keys (#1783): the address bar,
+     * find in page, an answer, or the keyboard's copy of a field of the page.
+     * The rest of the tool's state is the controller's.
+     */
+    val browser: com.wasimaster.wmkeyboard.ime.browser.BrowserTextEntry? = null,
+    /** The currency converter's search while it is open. */
+    val currencySearch: CurrencySearchEntry? = null,
 )
+
+/** A currency being searched for, for the "To" side of the pair when [forTo], else for "From". */
+data class CurrencySearchEntry(val forTo: Boolean, val text: String = "")

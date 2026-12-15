@@ -9,6 +9,7 @@ import android.os.Looper
 import android.provider.CalendarContract
 import android.text.format.DateUtils
 import androidx.core.content.ContextCompat
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.settings.CalendarSaveMode
 import com.wasimaster.wmkeyboard.core.settings.CalendarToolSettings
@@ -207,6 +208,9 @@ internal class CalendarController(
         _state.update { it.copy(sheet = null, scopePrompt = null, undo = null, guestSuggestions = emptyList()) }
     }
 
+    /** The keyboard's service is ending, with the panel open perhaps: the system must not keep this. */
+    fun onDestroy() = unwatch()
+
     /** Back from a trampoline: a grant may have changed, and a write may be waiting on it. */
     fun onKeyboardShown() {
         if (!open) return
@@ -225,7 +229,7 @@ internal class CalendarController(
             // Another calendar: its own calendar list, and its own way of telling about changes.
             unwatch()
             backend = next
-            _state.update { it.copy(calendars = emptyList(), busyDays = emptySet(), dayEvents = emptyList()) }
+            _state.update { it.copy(calendars = emptyList(), busyDays = emptySet(), dayLines = emptyMap(), dayEvents = emptyList()) }
             if (open) watch()
         }
         val read = backend.canRead(app)
@@ -383,7 +387,7 @@ internal class CalendarController(
             is CalendarAction.Month -> {
                 val s = _state.value
                 val first = EventDate(s.shownYear, s.shownMonth, 1).plusMonths(action.by)
-                _state.update { it.copy(shownYear = first.year, shownMonth = first.month, busyDays = emptySet()) }
+                _state.update { it.copy(shownYear = first.year, shownMonth = first.month, busyDays = emptySet(), dayLines = emptyMap()) }
                 reloadMonth()
             }
             CalendarAction.Today -> showDay(today())
@@ -550,6 +554,7 @@ internal class CalendarController(
                 shownYear = date.year,
                 shownMonth = date.month,
                 busyDays = if (monthChanged) emptySet() else it.busyDays,
+                dayLines = if (monthChanged) emptyMap() else it.dayLines,
             )
         }
         if (reload) {
@@ -564,9 +569,14 @@ internal class CalendarController(
         val s = _state.value
         monthJob?.cancel()
         monthJob = scope.launch {
-            val days = withContext(Dispatchers.IO) { source.busyDays(app, s.shownYear, s.shownMonth) }
+            val days = withContext(Dispatchers.IO) { source.eventsByDay(app, s.shownYear, s.shownMonth) }
             if (_state.value.shownYear == s.shownYear && _state.value.shownMonth == s.shownMonth) {
-                _state.update { it.copy(busyDays = days) }
+                _state.update { ui ->
+                    ui.copy(
+                        busyDays = days.keys.toSet(),
+                        dayLines = days.mapValues { (_, events) -> events.map { DayLine(it.title, it.color) } },
+                    )
+                }
             }
         }
     }
@@ -1192,7 +1202,7 @@ internal class CalendarController(
         val shown = _state.value.onThisDay ?: return
         val source = shown.found?.sourceUrl ?: return
         insertText(
-            app.getString(
+            app.safeString(
                 R.string.ime_calendar_otd_insert,
                 CalendarText.dayMonth(shown.date),
                 CalendarText.pastYear(app, event.year),

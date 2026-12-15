@@ -3,6 +3,11 @@ package com.wasimaster.wmkeyboard.app
 import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
 import com.wasimaster.wmkeyboard.core.fonts.FontFile
 import com.wasimaster.wmkeyboard.core.fonts.FontImportResult
+import com.wasimaster.wmkeyboard.core.theme.pictureFileTag
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.content.R as ContentR
 import androidx.compose.runtime.collectAsState
 import androidx.compose.material3.ColorScheme
@@ -27,7 +32,7 @@ import android.os.SystemClock
 import android.Manifest
 import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -199,8 +204,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -240,6 +243,7 @@ import com.wasimaster.wmkeyboard.core.theme.PaletteStyle
 import com.wasimaster.wmkeyboard.core.theme.defaultOrbSpots
 import com.wasimaster.wmkeyboard.core.theme.paletteStyleSwatch
 import com.wasimaster.wmkeyboard.core.settings.KeyboardSettings
+import com.wasimaster.wmkeyboard.core.settings.ThemeSetup
 import com.wasimaster.wmkeyboard.core.settings.effectiveThemeId
 import com.wasimaster.wmkeyboard.core.settings.themeSelectionTarget
 import com.wasimaster.wmkeyboard.core.settings.CROP_FRAME_SUFFIX
@@ -255,8 +259,8 @@ import com.wasimaster.wmkeyboard.core.settings.SidePadScaleRange
 import com.wasimaster.wmkeyboard.core.settings.ThemeGalleryStyle
 import com.wasimaster.wmkeyboard.core.settings.ThemeMode
 import com.wasimaster.wmkeyboard.core.settings.PoolEntry
+import com.wasimaster.wmkeyboard.core.settings.rotates
 import com.wasimaster.wmkeyboard.core.settings.withPickedImage
-import com.wasimaster.wmkeyboard.core.settings.withoutBackgroundImage
 import com.wasimaster.wmkeyboard.core.settings.themeGalleryGrouped
 import com.wasimaster.wmkeyboard.core.tools.PhotoBackgroundManager
 import com.wasimaster.wmkeyboard.core.theme.BuiltInThemes
@@ -335,6 +339,10 @@ import com.wasimaster.wmkeyboard.core.theme.withChangesOf
 import com.wasimaster.wmkeyboard.core.theme.popupOnKeyOrNull
 import com.wasimaster.wmkeyboard.core.theme.PopupHighlight
 import com.wasimaster.wmkeyboard.core.theme.popupHighlightShape
+import com.wasimaster.wmkeyboard.core.theme.DEFAULT_PRESSED_HIGHLIGHT_WIDTH_DP
+import com.wasimaster.wmkeyboard.core.theme.PRESSED_HIGHLIGHT_WIDTH_RANGE
+import com.wasimaster.wmkeyboard.core.theme.pressedKeyLook
+import com.wasimaster.wmkeyboard.core.theme.withPressedKey
 import com.wasimaster.wmkeyboard.core.theme.withPopupHighlight
 import com.wasimaster.wmkeyboard.core.theme.EFFECT_DURATION_RANGE
 import com.wasimaster.wmkeyboard.core.theme.EFFECT_GRAVITY_RANGE
@@ -396,6 +404,7 @@ import com.wasimaster.wmkeyboard.core.theme.gatheringLooks
 import com.wasimaster.wmkeyboard.core.theme.separatingLooks
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.UnfoldLess
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.UnfoldMore
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Visibility
 import com.wasimaster.wmkeyboard.core.theme.onColorFor
 import com.wasimaster.wmkeyboard.ime.ui.DEFAULT_POPUP_ELEVATION_DP
 import com.wasimaster.wmkeyboard.ime.ui.MAX_ELEVATION_DP
@@ -406,8 +415,8 @@ import com.wasimaster.wmkeyboard.core.theme.themeFamilyName
 import com.wasimaster.wmkeyboard.core.theme.themeFromSeed
 import com.wasimaster.wmkeyboard.core.theme.themeName
 import com.wasimaster.wmkeyboard.core.theme.withFreshIds
-import com.wasimaster.wmkeyboard.core.theme.withEmbeddedImages
-import com.wasimaster.wmkeyboard.core.theme.withExtractedImages
+import com.wasimaster.wmkeyboard.core.util.MAX_THEME_BYTES
+import com.wasimaster.wmkeyboard.core.util.firstJsonDocument
 import com.wasimaster.wmkeyboard.core.util.readTextCapped
 import com.wasimaster.wmkeyboard.core.util.requireInputStream
 import com.wasimaster.wmkeyboard.core.util.runCancellable
@@ -1142,6 +1151,8 @@ internal fun KeyShapePickerDialog(
     // card with no outline is its text floating over the board. The key
     // shape picker is the one caller that passes true.
     offerNone: Boolean = false,
+    // What leaving it to [onAuto] is called, where it names no safe shape.
+    @StringRes autoLabel: Int = R.string.theme_shape_auto_safe_label,
 ) {
     val scroll = rememberScrollState()
     // Where the grid sits in the column and where the picked tile sits in the
@@ -1168,7 +1179,7 @@ internal fun KeyShapePickerDialog(
                         RadioButton(selected = selected == null, onClick = { onAuto() })
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            stringResource(R.string.theme_shape_auto_safe_label),
+                            stringResource(autoLabel),
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -1319,7 +1330,7 @@ internal fun themeEditTitle(settings: LiveSettings, themeId: String): String? =
  * it could not be read, and what a one-file import says about it. A null
  * [message] means a dialog of the importer's own takes it from there.
  */
-private class ThemeFileOutcome(val saved: Int, val message: String?) {
+private class ThemeFileOutcome(val saved: Int, val message: String?, val lostPictures: Int = 0) {
     companion object {
         fun failed(message: String) = ThemeFileOutcome(0, message)
     }
@@ -1329,12 +1340,17 @@ private class ThemeFileOutcome(val saved: Int, val message: String?) {
  * The one message a batch import ends on: how many themes came in, then the
  * files that did not, by name, so the user knows which to look at.
  */
-private fun themeBatchSummary(context: android.content.Context, saved: Int, failed: List<String>): String =
+private fun themeBatchSummary(
+    context: android.content.Context,
+    saved: Int,
+    failed: List<String>,
+    lostPictures: Int = 0,
+): String =
     buildString {
-        append(context.resources.getQuantityString(R.plurals.theme_import_batch_saved, saved, saved))
+        append(context.resources.safeQuantityString(R.plurals.theme_import_batch_saved, saved, saved))
         if (failed.isNotEmpty()) {
             append("\n\n").append(
-                context.resources.getQuantityString(
+                context.resources.safeQuantityString(
                     R.plurals.theme_import_batch_failed,
                     failed.size,
                     failed.size,
@@ -1342,7 +1358,40 @@ private fun themeBatchSummary(context: android.content.Context, saved: Int, fail
                 ),
             )
         }
+        appendLostPictures(context, lostPictures, R.plurals.theme_import_lost_pictures)
     }
+
+/** A picked theme file as read, before it is stored: the theme, or what to say instead. */
+private class ReadThemeFile(val unpacked: UnpackedTheme?, val openLook: Int, val error: Int)
+
+/**
+ * Reads the theme file at [uri] under [id], its pictures written out. Blocking.
+ *
+ * A file this app wrote decodes as itself. Anything else is read for the
+ * colours it names before the plain decoder is tried: that one takes any JSON
+ * object at all, and turned a chat assistant's theme into the default grey with
+ * the file's name on it. The plain decoder's answer only counts when it sets
+ * something, for the same reason.
+ */
+private fun readThemeFile(context: android.content.Context, uri: android.net.Uri, id: String): ReadThemeFile {
+    val text = runCatching { context.contentResolver.readTextCapped(uri, MAX_THEME_BYTES) }.getOrNull()
+        ?.firstJsonDocument()
+        ?: return ReadThemeFile(null, 0, R.string.theme_import_unreadable_error)
+    val ours = WMFileTypes.looksLikeThemeExport(text)
+    val parsed = if (ours) {
+        ThemeCodec.decode(text)
+    } else {
+        LooseTheme.read(text) ?: ThemeCodec.decode(text)?.takeUnless(ThemeCodec::isBlank)
+    }
+    // A theme of the app's own that does not parse is a damaged file, not the
+    // wrong one, and saying "not a theme" sent people looking for another.
+    parsed ?: return ReadThemeFile(
+        null,
+        0,
+        if (ours) R.string.theme_import_damaged_error else R.string.theme_import_wrong_file_error,
+    )
+    return ReadThemeFile(UnpackedTheme.of(context, parsed, id), ThemeCodec.openLook(text), 0)
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -1357,26 +1406,29 @@ fun ThemesScreen(
     val snackbar = LocalSettingsSnackbar.current
 
     // Export: pick a destination file, then write the pending theme's JSON
-    // (with the background image embedded as base64) into it.
-    var pendingExport by remember { mutableStateOf<ThemeSpec?>(null) }
+    // (with the background image embedded as base64) into it. The number is the look the card shows, for the import to open.
+    var pendingExport by remember { mutableStateOf<Pair<ThemeSpec, Int>?>(null) }
+    // The fonts, icons and shapes that go in the same file, when asked for.
+    var pendingSetup by remember { mutableStateOf<ThemeSetup?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument(ThemeCodec.MIME_TYPE)
     ) { uri ->
-        val theme = pendingExport
+        val (theme, openLook) = pendingExport ?: return@rememberLauncherForActivityResult
+        val setup = pendingSetup
         pendingExport = null
-        if (uri != null && theme != null) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    context.contentResolver.requireOutputStream(uri).use { out ->
-                        out.write(ThemeCodec.encode(theme.withEmbeddedImages()).toByteArray())
-                    }
-                }
+        pendingSetup = null
+        if (uri != null) {
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    val full = listOf(theme).withPhotosOnShow(repository).single()
+                    ThemeExport.toFile(context, uri, full, openLook, setup)
+                }?.let { message = it }
             }
         }
     }
     // Picked themes, all in one zip of theme files, parked like [pendingExport].
     var pendingBulkExport by remember { mutableStateOf<List<ThemeSpec>?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
     // How many themes a zip of theme files has given so far, while one is
     // being read; null the rest of the time.
     var bundleRead by remember { mutableStateOf<Int?>(null) }
@@ -1387,14 +1439,16 @@ fun ThemesScreen(
         pendingBulkExport = null
         if (uri == null || themes == null) return@rememberLauncherForActivityResult
         scope.launch {
+            var lost = 0
             val ok = withContext(Dispatchers.IO) {
+                val full = themes.withPhotosOnShow(repository)
                 runCatching {
                     context.contentResolver.requireOutputStream(uri).use { out ->
                         PackBundle.write(
                             out,
-                            themes.map { theme ->
+                            full.map { theme ->
                                 "${theme.name.ifBlank { "theme" }}.${ThemeCodec.FILE_EXTENSION}" to { stream: java.io.OutputStream ->
-                                    stream.write(ThemeCodec.encode(theme.withEmbeddedImages()).toByteArray())
+                                    lost += ThemeExport.write(theme, openLook = 0, out = stream)
                                 }
                             },
                         )
@@ -1402,7 +1456,10 @@ fun ThemesScreen(
                 }.isSuccess
             }
             message = if (ok) {
-                context.resources.getQuantityString(R.plurals.pick_exported_message, themes.size, themes.size)
+                buildString {
+                    append(context.resources.safeQuantityString(R.plurals.pick_exported_message, themes.size, themes.size))
+                    appendLostPictures(context, lost, R.plurals.theme_export_lost_pictures)
+                }
             } else {
                 context.getString(R.string.pick_export_error)
             }
@@ -1467,53 +1524,35 @@ fun ThemesScreen(
             } finally {
                 if (into == null) bundleRead = null
             }
-            if (read.isEmpty()) {
+            if (read.themes.isEmpty()) {
                 return ThemeFileOutcome.failed(context.getString(R.string.theme_import_wrong_file_error))
             }
             if (into != null) {
-                into += read
-                return ThemeFileOutcome(read.size, null)
+                into += read.themes
+                return ThemeFileOutcome(read.themes.size, null, read.lostPictures)
             }
             // One write for the whole zip, never one per theme: see ThemeBundles.
             // The ids are fresh, so nothing is replaced.
-            repository.replaceCustomThemes(emptyList(), read)
+            repository.replaceCustomThemes(emptyList(), read.themes)
             return ThemeFileOutcome(
-                read.size,
-                context.resources.getQuantityString(R.plurals.pick_import_summary, read.size, read.size),
+                read.themes.size,
+                themeBatchSummary(context, read.themes.size, read.failed, read.lostPictures),
             )
         }
-        val text = withContext(Dispatchers.IO) {
-            runCatching {
-                context.contentResolver.readTextCapped(uri)
-            }.getOrNull()
-        }
-        // A file this app wrote decodes as itself. Anything else is read for
-        // the colours it names before the plain decoder is tried: that one
-        // takes any JSON object at all, and turned a chat assistant's theme
-        // into the default grey with the file's name on it.
-        val parsed = text?.let {
-            if (WMFileTypes.looksLikeThemeExport(it)) {
-                ThemeCodec.decode(it)
-            } else {
-                LooseTheme.read(it) ?: ThemeCodec.decode(it)
-            }
-        } ?: return ThemeFileOutcome.failed(context.getString(R.string.theme_import_wrong_file_error))
-        // Set the fresh ids first — the parent's and every variant's — so
-        // the extracted image filenames key off them and stay unique
-        // against existing themes.
-        val stored = withContext(Dispatchers.IO) {
-            parsed.withFreshIds(id).withExtractedImages(themeImagesDir(context))
-        }
+        val file = withContext(Dispatchers.IO) { readThemeFile(context, uri, id) }
+        val unpacked = file.unpacked ?: return ThemeFileOutcome.failed(context.getString(file.error))
+        val stored = unpacked.theme
         if (into != null) {
             into += stored
-            return ThemeFileOutcome(1, null)
+            return ThemeFileOutcome(1, null, unpacked.lostPictures)
         }
         repository.upsertCustomTheme(stored)
         // One file is applied, as it always was. A batch is not: switching to
         // each in turn would land on whichever file came last, which is not a
-        // choice the user made.
-        if (alone) repository.setKeyboardThemeId(id)
-        return ThemeFileOutcome(1, context.getString(R.string.theme_import_done_message, stored.name))
+        // choice the user made. A family opens on the look it was exported
+        // from, not always on its first one (#1825).
+        if (alone) repository.setKeyboardThemeId(unpacked.lookId(file.openLook))
+        return ThemeFileOutcome(1, themeImportedMessage(context, stored.name, unpacked), unpacked.lostPictures)
     }
     /**
      * Theme files picked together, zips of them included: read one at a time
@@ -1531,11 +1570,12 @@ fun ThemesScreen(
             val stamp = System.currentTimeMillis()
             val gathered = ArrayList<ThemeSpec>()
             val failed = ArrayList<String>()
+            var lost = 0
             bundleRead = 0
             try {
                 uris.forEachIndexed { index, uri ->
                     val before = gathered.size
-                    importWmTheme(uri, "custom_${stamp}_b$index", alone = false, into = gathered)
+                    lost += importWmTheme(uri, "custom_${stamp}_b$index", alone = false, into = gathered).lostPictures
                     if (gathered.size == before) {
                         failed += withContext(Dispatchers.IO) { WMFileTypes.displayName(context, uri) }
                     }
@@ -1545,7 +1585,7 @@ fun ThemesScreen(
             } finally {
                 bundleRead = null
             }
-            message = themeBatchSummary(context, gathered.size, failed)
+            message = themeBatchSummary(context, gathered.size, failed, lost)
         }
     }
     val importLauncher = rememberLauncherForActivityResult(
@@ -1584,13 +1624,13 @@ fun ThemesScreen(
         return ThemeFileOutcome(
             1,
             if (stored.size >= 2) {
-                context.getString(
+                context.safeString(
                     R.string.import_floris_done_family,
                     themeFamilyName(context, entry),
                     stored.size,
                 )
             } else {
-                context.resources.getQuantityString(
+                context.resources.safeQuantityString(
                     R.plurals.import_floris_done,
                     stored.size,
                     stored.size,
@@ -1638,7 +1678,7 @@ fun ThemesScreen(
             1,
             buildString {
                 append(
-                    context.getString(
+                    context.safeString(
                         R.string.import_heli_done,
                         stored.name,
                         result.coloursUsed,
@@ -1668,7 +1708,7 @@ fun ThemesScreen(
             is KyngShareCode.Result.Converted -> {
                 repository.upsertCustomTheme(result.theme)
                 buildString {
-                    append(context.getString(R.string.import_kyng_done, result.theme.name))
+                    append(context.safeString(R.string.import_kyng_done, result.theme.name))
                     if (result.catalogParts.isNotEmpty()) {
                         append("\n\n").append(context.getString(R.string.import_kyng_catalog_parts))
                     }
@@ -1710,7 +1750,7 @@ fun ThemesScreen(
             1,
             buildString {
                 append(
-                    context.getString(
+                    context.safeString(
                         R.string.import_heli_done,
                         stored.name,
                         result.coloursUsed,
@@ -1758,7 +1798,7 @@ fun ThemesScreen(
         return ThemeFileOutcome(
             1,
             buildString {
-                append(context.getString(R.string.import_kinetica_done, stored.familyName ?: stored.name))
+                append(context.safeString(R.string.import_kinetica_done, stored.familyName ?: stored.name))
                 if (result.dropped.isNotEmpty()) {
                     append("\n\n").append(context.getString(R.string.import_repairs_pending_title))
                     for (line in result.dropped) append("\n• ").append(kineticaDroppedLine(context, line))
@@ -1791,7 +1831,7 @@ fun ThemesScreen(
         return ThemeFileOutcome(
             1,
             buildString {
-                append(context.getString(R.string.import_clink_done, stored.familyName ?: stored.name))
+                append(context.safeString(R.string.import_clink_done, stored.familyName ?: stored.name))
                 if (result.dropped.isNotEmpty()) {
                     append("\n\n").append(context.getString(R.string.import_repairs_pending_title))
                     for (line in result.dropped) append("\n• ").append(clinkDroppedLine(context, line))
@@ -1845,15 +1885,41 @@ fun ThemesScreen(
     ) { uris -> importThemeFiles(uris) { uri, id, alone -> importGboardTheme(uri, id, alone) } }
     // The custom theme the community publish dialog is open for.
     var publishing by remember { mutableStateOf<ThemeSpec?>(null) }
-    publishing?.let { PublishThemeDialog(it) { publishing = null } }
-    fun export(theme: ThemeSpec) {
-        pendingExport = theme
+    publishing?.let { PublishThemeDialog(it, settings.value) { publishing = null } }
+    fun saveExport(theme: ThemeSpec, shownId: String, setup: ThemeSetup?) {
+        pendingExport = theme to theme.selfAndVariants().indexOfFirst { it.id == shownId }.coerceAtLeast(0)
+        pendingSetup = setup
         exportLauncher.launchPicker(context, "${theme.name.ifBlank { "theme" }}.${ThemeCodec.FILE_EXTENSION}")
+    }
+    // The theme in use, with what the settings draw around it: asked about
+    // before the file picker, since a theme file holds only the theme.
+    var asking by remember { mutableStateOf<Triple<ThemeSpec, String, ThemeSetup>?>(null) }
+    asking?.let { (theme, shownId, setup) ->
+        ThemeSetupDialog(
+            setup = setup,
+            onPick = { whole ->
+                asking = null
+                saveExport(theme, shownId, setup.takeIf { whole })
+            },
+            onDismiss = { asking = null },
+        )
+    }
+    fun export(theme: ThemeSpec, shownId: String) {
+        scope.launch {
+            val now = settings.value
+            val worn = if (now.autoTheme.enabled) now.effectiveThemeId(now.autoDarkSlotNow()) else now.keyboardThemeId
+            val setup = if (theme.selfAndVariants().any { it.id == worn }) {
+                withContext(Dispatchers.IO) { ThemeSetups.of(context, theme, now) }
+            } else {
+                null
+            }
+            if (setup == null) saveExport(theme, shownId, null) else asking = Triple(theme, shownId, setup)
+        }
     }
     fun duplicateAndEdit(base: ThemeSpec) {
         scope.launch {
             val id = "custom_${System.currentTimeMillis()}"
-            val copyName = context.getString(R.string.theme_duplicate_name, base.name)
+            val copyName = context.safeString(R.string.theme_duplicate_name, base.name)
             // The copy is of one look alone: carrying the variants over
             // as-is would smuggle built-in (or another device's) ids into
             // the custom store, where they must never exist.
@@ -1871,7 +1937,7 @@ fun ThemesScreen(
             // in the custom store" rule holds for every look. The looks keep
             // their names; the copy marker goes on the group label, which is
             // what the card shows.
-            val groupName = context.getString(
+            val groupName = context.safeString(
                 R.string.theme_duplicate_name,
                 themeFamilyName(context, entry),
             )
@@ -2020,7 +2086,7 @@ fun ThemesScreen(
                         val label = if (grouped) themeFamilyName(context, first) else themeName(context, first)
                         regroup(
                             customs.gatheringLooks(pickedLooks, label),
-                            context.resources.getQuantityString(
+                            context.resources.safeQuantityString(
                                 R.plurals.theme_grouped_snackbar, pickedCards.size, pickedCards.size, label,
                             ),
                         )
@@ -2035,12 +2101,12 @@ fun ThemesScreen(
                             val label = themeFamilyName(context, family)
                             val name = themeName(context, look)
                             if (name.contains(label, ignoreCase = true)) name
-                            else context.getString(R.string.theme_ungrouped_look_name, label, name)
+                            else context.safeString(R.string.theme_ungrouped_look_name, label, name)
                         }
                         val count = split?.after?.size ?: 0
                         regroup(
                             split,
-                            context.resources.getQuantityString(R.plurals.theme_ungrouped_snackbar, count, count),
+                            context.resources.safeQuantityString(R.plurals.theme_ungrouped_snackbar, count, count),
                         )
                     }
                 } else {
@@ -2105,7 +2171,7 @@ fun ThemesScreen(
                     pickedIds = emptySet()
                     deleteThemes(
                         doomed,
-                        context.resources.getQuantityString(R.plurals.theme_bulk_deleted_snackbar, doomed.size, doomed.size),
+                        context.resources.safeQuantityString(R.plurals.theme_bulk_deleted_snackbar, doomed.size, doomed.size),
                     )
                 }) { Text(stringResource(CommonR.string.common_delete)) }
             },
@@ -2246,6 +2312,8 @@ fun ThemesScreen(
         selected = selectedThemeId == DEFAULT_THEME_ID,
         onSelect = { scope.launch { repository.useTheme(settings.value, DEFAULT_THEME_ID) } },
     )
+    // The theme being tried on, from the eye on its card: (family, shown look).
+    var trying by remember { mutableStateOf<Pair<ThemeSpec, String>?>(null) }
     // A pencil tap on a family card asks what to copy: (family, shown look).
     var copyScopeFor by remember { mutableStateOf<Pair<ThemeSpec, ThemeSpec>?>(null) }
     if (customEntries.isNotEmpty()) {
@@ -2279,6 +2347,7 @@ fun ThemesScreen(
                                     theme = shown,
                                     selected = members.any { it.id == selectedThemeId },
                                     onSelect = { scope.launch { repository.useTheme(settings.value, shown.id) } },
+                                    onPreview = { trying = (if (grouped) entry else shown.copy(variants = emptyList())) to shown.id },
                                     onEdit = { onEditTheme(shown.id) },
                                     editRoute = themeEditRoute(shown.id),
                                     onExport = {
@@ -2287,6 +2356,7 @@ fun ThemesScreen(
                                         export(
                                             if (grouped) entry
                                             else entry.copy(variants = emptyList(), familyName = null),
+                                            shownId,
                                         )
                                     },
                                     // Shared the way it exports: the family, or the one look.
@@ -2298,7 +2368,7 @@ fun ThemesScreen(
                                         val deletedName = if (isFamily && grouped) themeFamilyName(context, entry) else themeName(context, shown)
                                         deleteThemes(
                                             listOf(entry),
-                                            context.getString(R.string.theme_deleted_snackbar, deletedName),
+                                            context.safeString(R.string.theme_deleted_snackbar, deletedName),
                                         )
                                     },
                                     picking = picking,
@@ -2357,6 +2427,7 @@ fun ThemesScreen(
                                 theme = shown,
                                 selected = members.any { it.id == selectedThemeId },
                                 onSelect = { scope.launch { repository.useTheme(settings.value, shown.id) } },
+                                onPreview = { trying = (if (grouped) entry else shown.copy(variants = emptyList())) to shown.id },
                                 // A family card asks whether the copy is of the shown
                                 // look or of the whole set; a lone card just copies.
                                 onEdit = {
@@ -2366,6 +2437,7 @@ fun ThemesScreen(
                                     export(
                                         if (grouped) entry
                                         else entry.copy(variants = emptyList(), familyName = null),
+                                        shownId,
                                     )
                                 },
                                 onDelete = null,
@@ -2396,7 +2468,9 @@ fun ThemesScreen(
         }
     }
     // After the built-ins, where someone who has looked through everything the
-    // app ships with is standing.
+    // app ships with is standing: the themes other people made, to try on and
+    // install from here (#1859), then the door to the rest of the store.
+    ThemeShelf(settings, onNavigate)
     // One row for getting more (#43), as Layout & size has (#1318): the
     // community repository is one of the stores the add-on screen lists, so
     // a second row for it only split the same catalogue in two.
@@ -2406,6 +2480,10 @@ fun ThemesScreen(
         }
     }
     Spacer(Modifier.height(24.dp))
+
+    trying?.let { (family, shownId) ->
+        GalleryThemeTry(scope, repository, settings, family, shownId) { trying = null }
+    }
 
     bundleRead?.let { count ->
         AlertDialog(
@@ -3031,7 +3109,7 @@ private fun themeGalleryStyleDescRes(style: ThemeGalleryStyle): Int = when (styl
  * level to open.
  */
 @Composable
-private fun VariantSwatchRow(
+internal fun VariantSwatchRow(
     family: ThemeSpec,
     shownId: String,
     onPick: (ThemeSpec) -> Unit,
@@ -3135,6 +3213,8 @@ private fun ThemeCard(
     onEdit: (() -> Unit)?,
     onExport: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    /** Tries the theme on, to type in before choosing it (#1859); null draws no eye. */
+    onPreview: (() -> Unit)? = null,
     subtitle: String? = null,
     /** Opens the community publish dialog; null on built-ins, which are not the user's to publish. */
     onPublish: (() -> Unit)? = null,
@@ -3230,14 +3310,36 @@ private fun ThemeCard(
             )
             .padding(6.dp),
     ) {
-        ThemePreview(
-            theme,
-            modifier = if (editRoute == null) Modifier
-            else Modifier.wmSharedBounds(takeOffKey("preview", editRoute)),
-            // Drawn once and kept as a picture: the gallery is dozens of
-            // cards, and a glass or photo theme is a lot of work per card.
-            cached = true,
-        )
+        Box {
+            ThemePreview(
+                theme,
+                modifier = if (editRoute == null) Modifier
+                else Modifier.wmSharedBounds(takeOffKey("preview", editRoute)),
+                // Drawn once and kept as a picture: the gallery is dozens of
+                // cards, and a glass or photo theme is a lot of work per card.
+                cached = true,
+            )
+            // On the preview's own corner rather than in the row of buttons
+            // below, which is already as wide as a card on a narrow phone.
+            if (onPreview != null && !picks) {
+                IconButton(
+                    onClick = onPreview,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.8f)),
+                ) {
+                    Icon(
+                        Icons.Outlined.Visibility,
+                        contentDescription = stringResource(R.string.theme_try_desc, displayName),
+                        modifier = Modifier.size(17.dp),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
         swatches?.invoke()
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
@@ -3495,9 +3597,8 @@ private class OpenLook(
  * A family this history wrote back itself (an undo or a redo) is recognised
  * and not recorded as a new edit. Session-scoped, as the layout editor's is.
  *
- * A photo is a file the theme points at, and picking a new one deletes the
- * old file, so undoing a photo change brings back the path but not always the
- * picture.
+ * A photo is a file the theme points at. Picking a new one leaves the old
+ * file for the daily sweep, so undoing a photo change finds its picture.
  */
 @Stable
 private class ThemeEditHistory {
@@ -3802,6 +3903,7 @@ private fun ThemeEditorContent(
     val hasOneHandedFill = look.watch { it.oneHandedPanelBackground != null }
     val hasKeyBorder = look.watch { it.keyBorderColor != null }
     val hasKeyShadow = look.watch { it.keyElevationDp > 0f }
+    val hasPressedHighlight = look.watch { it.pressedKeyLook?.highlight != null }
     val texturedSlots = look.watch { t -> KeyTextureSlot.entries.filter { it.pathIn(t) != null }.toSet() }
     val overrideIds = look.watch { it.keyOverrides.keys.sorted() }
     val decals = look.watch { it.decals }
@@ -4479,7 +4581,7 @@ private fun ThemeEditorContent(
                                 // as long as any member points at it.
                                 val fresh = theme.copy(
                                     id = vid,
-                                    name = context.getString(
+                                    name = context.safeString(
                                         R.string.theme_duplicate_name,
                                         theme.name,
                                     ),
@@ -4726,23 +4828,10 @@ private fun ThemeEditorContent(
             ) { onNavigate(themeAssetsRoute(look.id)) }
         }
         item {
-            val image = look.watch { it.backgroundImage }
-            WmRow(
-                title = stringResource(R.string.theme_background_image_title),
-                subtitle = stringResource(
-                    if (image == null) R.string.theme_background_image_none
-                    else R.string.theme_background_image_replace,
-                ),
-                leading = { ImageThumb(image) },
-                trailing = {
-                    val existingImage = image
-                    if (existingImage != null) {
-                        TextButton(onClick = {
-                            File(existingImage).delete()
-                            update { t -> t.withoutBackgroundImage(landscape = false) }
-                        }) { Text(stringResource(CommonR.string.common_delete)) }
-                    }
-                },
+            BackgroundImageRow(
+                settings = settings,
+                look = look,
+                onDelete = { scope.launch { repository.clearThemePhoto(look.id, landscape = false) } },
                 onClick = { pictures.choose(BackgroundSlot.PORTRAIT) },
             )
         }
@@ -4825,8 +4914,7 @@ private fun ThemeEditorContent(
                     val existingLandscapeImage = landscapeImage
                     if (existingLandscapeImage != null) {
                         TextButton(onClick = {
-                            File(existingLandscapeImage).delete()
-                            update { t -> t.withoutBackgroundImage(landscape = true) }
+                            scope.launch { repository.clearThemePhoto(look.id, landscape = true) }
                         }) { Text(stringResource(CommonR.string.common_delete)) }
                     }
                 },
@@ -4879,7 +4967,6 @@ private fun ThemeEditorContent(
             landscape = false,
             onCropped = { newPath ->
                 scope.launch {
-                    deleteWithCropSidecars(cropSource)
                     val (family, theme) = look.now() ?: return@launch
                     // The crop decodes one frame and writes it back, so an
                     // animation does not survive it. Whether the theme still
@@ -4895,6 +4982,7 @@ private fun ThemeEditorContent(
                             )
                         },
                     )
+                    repository.showOwnThemePhoto(theme.id)
                 }
                 cropOpen = false
             },
@@ -4908,7 +4996,6 @@ private fun ThemeEditorContent(
             landscape = true,
             onCropped = { newPath ->
                 scope.launch {
-                    deleteWithCropSidecars(cropLandscapeSource)
                     val (family, theme) = look.now() ?: return@launch
                     // As above: the cropped landscape image is a still now, so
                     // only the portrait one can keep the flag on.
@@ -4923,6 +5010,7 @@ private fun ThemeEditorContent(
                             )
                         },
                     )
+                    repository.showOwnThemePhoto(theme.id)
                 }
                 cropLandscapeOpen = false
             },
@@ -5168,6 +5256,34 @@ private fun ThemeEditorContent(
                 onChange = { update { t -> t.copy(pressedKeyBackground = it) } },
             )
         }
+        // The held key's shape, and what shows round it (#1855).
+        item(level = SettingLevel.STANDARD) {
+            PressedKeyShapeRow(
+                selected = look.watch { it.pressedKeyLook?.shapeKind },
+                keyShape = look.watch { it.keyShape },
+                radiusDp = look.watchWith { s, t -> t.keyCornerRadiusDp ?: s.keyCornerRadiusDp },
+            ) { kind -> update { t -> t.withPressedKey { it.copy(shape = kind?.name) } } }
+        }
+        item(level = SettingLevel.STANDARD) {
+            NullableColorRow(
+                R.string.theme_pressed_highlight_title,
+                look.watch { it.pressedKeyLook?.highlight },
+                fallback = look.watch { it.accent },
+                supportsAlpha = true,
+                info = stringResource(R.string.theme_pressed_highlight_body),
+                onChange = { color -> update { t -> t.withPressedKey { it.copy(highlight = color) } } },
+            )
+        }
+        item(visible = hasPressedHighlight, level = SettingLevel.STANDARD) {
+            SliderRow(
+                R.string.theme_pressed_highlight_width_title,
+                value = look.watch { it.pressedKeyLook?.highlightWidthDp ?: DEFAULT_PRESSED_HIGHLIGHT_WIDTH_DP },
+                range = PRESSED_HIGHLIGHT_WIDTH_RANGE,
+                display = { "%.1f dp".format(it) },
+            ) { width ->
+                update { t -> t.withPressedKey { it.copy(highlightWidthDp = (width * 10).roundToInt() / 10f) } }
+            }
+        }
         // The labels while held (Telegram 7588): a pressed face far from the
         // key's own needs a label colour of its own, per class.
         item(level = SettingLevel.ADVANCED) {
@@ -5247,7 +5363,6 @@ private fun ThemeEditorContent(
                 runCancellable {
                     val path = importKeyTexture(context, theme.id, slot, uri)
                     if (path != null) {
-                        slot.pathIn(theme)?.let { File(it).delete() }
                         repository.upsertCustomTheme(
                             family.replacingMember(theme.id) { slot.withPath(theme, path) },
                         )
@@ -5286,7 +5401,6 @@ private fun ThemeEditorContent(
                         listOf(
                             deleteSwipeAction(stringResource(CommonR.string.common_remove)) {
                                 update { t ->
-                                    slot.pathIn(t)?.let { File(it).delete() }
                                     slot.withPath(t, null)
                                 }
                             },
@@ -5299,7 +5413,6 @@ private fun ThemeEditorContent(
                             IconButton(
                                 onClick = {
                                     update { t ->
-                                        slot.pathIn(t)?.let { File(it).delete() }
                                         slot.withPath(t, null)
                                     }
                                 },
@@ -5475,7 +5588,6 @@ private fun ThemeEditorContent(
                         },
                         deleteSwipeAction(stringResource(CommonR.string.common_remove)) {
                             update { t ->
-                                decal.image?.let { File(it).delete() }
                                 t.copy(decals = t.decals.filterNot { it.id == decal.id })
                             }
                         },
@@ -5484,7 +5596,6 @@ private fun ThemeEditorContent(
                         IconButton(
                             onClick = {
                                 update { t ->
-                                    decal.image?.let { File(it).delete() }
                                     t.copy(decals = t.decals.filterNot { it.id == decal.id })
                                 }
                             },
@@ -5667,6 +5778,25 @@ private fun ThemeEditorContent(
                 look.watch { it.clipboardChipText },
                 fallback = look.watch { it.suggestionText ?: it.keyText },
                 onChange = { update { t -> t.copy(clipboardChipText = it) } },
+            )
+        }
+        // The pin and delete circles on a clip's card (Telegram 17037).
+        item(level = SettingLevel.ADVANCED) {
+            NullableColorRow(
+                R.string.theme_card_button_title,
+                look.watch { it.cardButtonBackground },
+                fallback = look.watch { it.keyBackground },
+                supportsAlpha = true,
+                info = stringResource(R.string.theme_card_button_body),
+                onChange = { update { t -> t.copy(cardButtonBackground = it) } },
+            )
+        }
+        item(level = SettingLevel.ADVANCED) {
+            NullableColorRow(
+                R.string.theme_card_button_icon_title,
+                look.watch { it.cardButtonIcon },
+                fallback = look.watch { it.secondaryText ?: it.suggestionText ?: it.keyText },
+                onChange = { update { t -> t.copy(cardButtonIcon = it) } },
             )
         }
     }
@@ -6187,7 +6317,6 @@ private fun ThemeEditorContent(
                             swipeActions = listOf(
                                 deleteSwipeAction(stringResource(CommonR.string.common_remove)) {
                                     update { t ->
-                                        File(path).delete()
                                         t.copy(keyEffectImages = t.keyEffectImages.filterIndexed { i, _ -> i != index })
                                     }
                                 },
@@ -6196,7 +6325,6 @@ private fun ThemeEditorContent(
                                 IconButton(
                                     onClick = {
                                         update { t ->
-                                            File(path).delete()
                                             t.copy(
                                                 keyEffectImages =
                                                     t.keyEffectImages.filterIndexed { i, _ ->
@@ -6919,7 +7047,17 @@ private fun ThemeGlassGroup(look: OpenLook, edits: ThemeEdits) {
                     info = stringResource(R.string.theme_glass_blur_strength_body),
                 ) { updateFrost { f -> f.copy(windowBlurRadiusDp = it.roundToInt()) } }
             }
-            item(visible = frost.windowBlur, level = SettingLevel.ADVANCED) {
+            // #1855: the popup over sharp keys, for someone who reads the key
+            // row while sliding over the alternates.
+            item(level = SettingLevel.STANDARD) {
+                ToggleSetting(
+                    R.string.theme_glass_popup_blur_title,
+                    stringResource(R.string.theme_glass_popup_blur_subtitle),
+                    checked = frost.blurBehindPopups,
+                    info = stringResource(R.string.theme_glass_popup_blur_info),
+                ) { on -> updateFrost { it.copy(blurBehindPopups = on) } }
+            }
+            item(visible = frost.windowBlur || !frost.blurBehindPopups, level = SettingLevel.ADVANCED) {
                 SliderRow(
                     R.string.theme_glass_fallback_title,
                     value = frost.fallbackOpacity,
@@ -7602,7 +7740,9 @@ private fun ThemeKeyIconsSection(
                 onClick = { pickingSet = true },
             )
         }
-        for (slot in IconSlots.inGroup(IconSlotGroup.KEY)) {
+        // The keys, then whatever else a shared setup's theme carries: a tool
+        // icon that came in the file has to be removable here too.
+        for (slot in IconSlots.all.filter { it.group == IconSlotGroup.KEY || it.id in keyIcons }) {
             item(key = slot.id) {
                 val path = keyIcons[slot.id]
                 val hidden = path != null && !ownsKeys &&
@@ -7853,19 +7993,19 @@ internal fun ThemeFontPickerDialog(
             }
             // The same file again is the font already listed (#1677).
             if (failure == null && already != null) {
-                Toast.makeText(context, context.getString(R.string.fonts_import_already_message, already), Toast.LENGTH_LONG).show()
+                Toast.makeText(context, context.safeString(R.string.fonts_import_already_message, already), Toast.LENGTH_LONG).show()
             }
             when (val result = failure) {
                 null, is FontImportResult.Imported -> Unit
                 is FontImportResult.NotAFont -> Toast.makeText(context, result.messageRes, Toast.LENGTH_LONG).show()
                 FontImportResult.TooManyFonts -> Toast.makeText(
                     context,
-                    context.resources.getQuantityString(R.plurals.fonts_import_limit_message, FontStore.MAX_FONTS, FontStore.MAX_FONTS),
+                    context.resources.safeQuantityString(R.plurals.fonts_import_limit_message, FontStore.MAX_FONTS, FontStore.MAX_FONTS),
                     Toast.LENGTH_LONG,
                 ).show()
                 is FontImportResult.Failed -> Toast.makeText(
                     context,
-                    context.getString(result.messageRes, *result.messageArgs.toTypedArray()),
+                    context.safeString(result.messageRes, *result.messageArgs.toTypedArray()),
                     Toast.LENGTH_LONG,
                 ).show()
             }
@@ -8463,7 +8603,6 @@ private fun KeyOverrideDialog(
                 runCancellable {
                     val path = importKeyOverrideTexture(context, theme.id, id, uri)
                     if (path != null) {
-                        override.texture?.let { File(it).delete() }
                         onChange(override.copy(texture = path))
                     }
                 }
@@ -8635,7 +8774,6 @@ private fun KeyOverrideDialog(
                     if (override.texture != null) {
                         IconButton(
                             onClick = {
-                                override.texture?.let { File(it).delete() }
                                 onChange(override.copy(texture = null))
                             },
                         ) {
@@ -8809,7 +8947,7 @@ private fun importKeyOverrideTexture(
     overrideId: String,
     uri: android.net.Uri,
 ): String? {
-    val tag = "keytex_" + overrideId.filter { it.isLetterOrDigit() }.ifEmpty { "k" }
+    val tag = "keytex_" + pictureFileTag(overrideId)
     return importThemeImage(context, "${themeId}_$tag", uri)
 }
 
@@ -9088,13 +9226,6 @@ private fun cropOriginalOf(path: String): File = File(path + CROP_ORIGINAL_SUFFI
 
 /** Where the last crop's frame sat in [cropOriginalOf], kept beside it. */
 private fun cropFrameOf(path: String): File = File(path + CROP_FRAME_SUFFIX)
-
-/** Deletes a background image together with what its crop kept beside it. */
-private fun deleteWithCropSidecars(path: String) {
-    File(path).delete()
-    cropOriginalOf(path).delete()
-    cropFrameOf(path).delete()
-}
 
 /**
  * The last crop: the ratio option it was made with and its rectangle, as
@@ -9561,6 +9692,41 @@ private class PictureChoice {
 }
 
 /**
+ * Board's own picture. Where the keyboard shows another one than this, the
+ * row says which and why (#1817): the keys have a picture of their own, or a
+ * rotating background changes it.
+ */
+@Composable
+private fun BackgroundImageRow(
+    settings: LiveSettings,
+    look: OpenLook,
+    onDelete: () -> Unit,
+    onClick: () -> Unit,
+) {
+    val image = look.watch { it.backgroundImage }
+    val keysOwn = look.watch { it.pictureOnKeys && it.frost?.keyPicture != null }
+    val photosRotate = settings.watch { it.photoBackground.rotates(look.id, it.keyboardThemeId) }
+    WmRow(
+        title = stringResource(R.string.theme_background_image_title),
+        subtitle = stringResource(
+            when {
+                photosRotate -> R.string.theme_background_image_rotates
+                image == null -> R.string.theme_background_image_none
+                keysOwn -> R.string.theme_background_image_keys_own
+                else -> R.string.theme_background_image_replace
+            },
+        ),
+        leading = { ImageThumb(image) },
+        trailing = {
+            if (image != null) {
+                TextButton(onClick = onDelete) { Text(stringResource(CommonR.string.common_delete)) }
+            }
+        },
+        onClick = onClick,
+    )
+}
+
+/**
  * Asks where a picture comes from while [pictures] has one to choose, and puts
  * the one picked on the open look. Always composed, dialog or not: the
  * system's picker answers here after the dialog has gone.
@@ -9596,7 +9762,6 @@ private fun ThemePictureDialog(
                     context.contentResolver.requireInputStream(uri).use { input ->
                         file.outputStream().use { input.copyTo(it) }
                     }
-                    theme.backgroundImage?.let { File(it).delete() }
                     // Picked as an animation, a GIF or animated WebP plays at
                     // once, without the user having to find a switch, and its
                     // blur goes, since the two exclude each other. Picked as a
@@ -9614,6 +9779,7 @@ private fun ThemePictureDialog(
                             )
                         },
                     )
+                    repository.showOwnThemePhoto(theme.id)
                     // A photo the user picked is worth keeping: it can then go
                     // on another theme, or into the rotation, without being
                     // hunted down in the gallery again.
@@ -9639,7 +9805,6 @@ private fun ThemePictureDialog(
                     context.contentResolver.requireInputStream(uri).use { input ->
                         file.outputStream().use { input.copyTo(it) }
                     }
-                    theme.backgroundImageLandscape?.let { File(it).delete() }
                     // Same as the portrait picker, except that the flag is one
                     // per theme: a landscape GIF turns it on, and a still one
                     // leaves whatever the portrait image asked for alone rather
@@ -9657,6 +9822,7 @@ private fun ThemePictureDialog(
                             )
                         },
                     )
+                    repository.showOwnThemePhoto(theme.id)
                     PhotoBackgroundManager.addToCollection(context, file)
                 }
             }
@@ -9686,7 +9852,7 @@ private fun ThemePictureDialog(
                 pictures.close()
                 scope.launch {
                     // The same removal as the row's own Delete.
-                    repository.clearThemePhoto(look.id, landscape)?.let { File(it).delete() }
+                    repository.clearThemePhoto(look.id, landscape)
                 }
             },
             onDismiss = { pictures.close() },
@@ -10008,7 +10174,7 @@ private fun touchRingLabel(value: TouchRingMode): Int = when (value) {
     TouchRingMode.BOTH -> R.string.theme_glide_trail_ring_both_label
 }
 
-private fun keyPressMotionLabel(value: KeyPressMotion): Int = when (value) {
+internal fun keyPressMotionLabel(value: KeyPressMotion): Int = when (value) {
     KeyPressMotion.SINK -> R.string.theme_touch_bloom_motion_sink_label
     KeyPressMotion.GROW -> R.string.theme_touch_bloom_motion_grow_label
     KeyPressMotion.SHRINK -> R.string.theme_touch_bloom_motion_shrink_label

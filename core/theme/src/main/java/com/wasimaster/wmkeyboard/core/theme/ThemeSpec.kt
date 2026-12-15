@@ -9,11 +9,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.res.stringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 import java.io.File
@@ -592,6 +593,13 @@ data class ThemeSpec(
     val clipboardChipBackground: Long? = null,
     /** Text and glyphs on that chip; null keeps [suggestionText]. */
     val clipboardChipText: Long? = null,
+    /**
+     * The round buttons on a clipboard card: pin, delete, and one per link or
+     * number found in the clip. Null keeps the key colour they always drew on.
+     */
+    val cardButtonBackground: Long? = null,
+    /** The icon on those buttons; null keeps [secondaryText]'s colour where it reads on the fill. */
+    val cardButtonIcon: Long? = null,
     // Chips (tool-panel buttons, style strips, plugin buttons)
     /** Text on an unselected chip; null derives from the modifier-key text. */
     val chipText: Long? = null,
@@ -693,8 +701,10 @@ data class ThemeSpec(
      * Key-label font, as a font id the font system already understands
      * (`serif`, `google:<Name>`, `installed:<id>`, …). Null follows the global
      * font setting. A font the device does not have falls back to the global
-     * setting rather than erroring: fonts travel as their own addon, listed as
-     * a dependency of the theme in a repo, never embedded in the theme file.
+     * setting rather than erroring: a font is an addon of its own, listed as a
+     * dependency of the theme in a repo. Only a file shared as a whole setup
+     * carries the font too (`ThemeFonts`), and the import installs it beside
+     * the theme rather than keeping it in here.
      * Per-script faces still win over this, so a display face never blanks a
      * non-Latin board — [scriptFontIds] is how a theme keeps its look on those
      * boards anyway.
@@ -1324,6 +1334,18 @@ object ThemeCodec {
     fun decodeListFrom(input: InputStream): List<ThemeSpec> =
         themeJson.decodeFromStream(ListSerializer(ThemeSpec.serializer()), input)
 
+    /**
+     * [encodeList] as the tree a backup or a sync holds, with no text in
+     * between: the tree shares the key art's strings with [themes], where the
+     * text copied every one of them, in one piece (#1622).
+     */
+    fun encodeListToTree(themes: List<ThemeSpec>): JsonElement =
+        themeJson.encodeToJsonElement(ListSerializer(ThemeSpec.serializer()), themes)
+
+    /** [decodeList] of a tree, sharing its strings. Throws on one that is not a list of themes. */
+    fun decodeListFromTree(tree: JsonElement): List<ThemeSpec> =
+        themeJson.decodeFromJsonElement(ListSerializer(ThemeSpec.serializer()), tree)
+
     fun decodeList(json: String): List<ThemeSpec> {
         // A blank value is what a user with no themes of their own has stored,
         // which is most of them; parsing it only to catch the exception cost a
@@ -1338,6 +1360,58 @@ object ThemeCodec {
     fun decode(json: String): ThemeSpec? {
         if (json.isBlank()) return null
         return runCatching { themeJson.decodeFromString<ThemeSpec>(json) }.getOrNull()
+    }
+
+    /**
+     * Writes [theme] as a theme file. [openLook] is the look of the family an
+     * import should switch to, counted as [selfAndVariants] lists them. The
+     * file names it ahead of the theme's own fields, only when it is not the
+     * first one, and a build that does not know the key reads past it.
+     *
+     * Without it an import always switched to the family's first look (#1825):
+     * somebody who had dressed the second one saw a plain keyboard come back.
+     */
+    @OptIn(ExperimentalSerializationApi::class)
+    fun encodeFileTo(theme: ThemeSpec, out: OutputStream, openLook: Int = 0) {
+        if (openLook !in 1..theme.variants.size) {
+            themeJson.encodeToStream(theme, out)
+            return
+        }
+        out.write("{\"$OPEN_LOOK\":$openLook,".toByteArray())
+        themeJson.encodeToStream(theme, WithoutFirstByte(out))
+    }
+
+    /** The look [encodeFileTo] named in the theme file [json]; 0, the first, when it names none. */
+    fun openLook(json: String): Int =
+        OPEN_LOOK_START.find(json.take(OPEN_LOOK_HEAD_CHARS))?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+    /**
+     * Whether [theme] says nothing but its name. The decoder takes any JSON
+     * object with an `id` and a `name`, so a file that was never a theme comes
+     * out as this: the default colours under the file's own name.
+     */
+    fun isBlank(theme: ThemeSpec): Boolean = theme == ThemeSpec(id = theme.id, name = theme.name)
+
+    private const val OPEN_LOOK = "openLook"
+    private const val OPEN_LOOK_HEAD_CHARS = 64
+    private val OPEN_LOOK_START = Regex("^\\s*\\{\\s*\"$OPEN_LOOK\"\\s*:\\s*(\\d{1,3})\\s*,")
+
+    /** Passes everything on but the very first byte: the theme's own opening brace. */
+    private class WithoutFirstByte(private val out: OutputStream) : OutputStream() {
+        private var dropped = false
+
+        override fun write(b: Int) {
+            if (dropped) out.write(b) else dropped = true
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (len <= 0) return
+            val skip = if (dropped) 0 else 1
+            dropped = true
+            out.write(b, off + skip, len - skip)
+        }
+
+        override fun flush() = out.flush()
     }
 }
 
@@ -1407,16 +1481,25 @@ fun ThemeSpec.withEmbeddedImages(): ThemeSpec {
 }
 
 /**
+ * [id], a key's or an icon slot's, as a piece of a file name. Letters and
+ * digits stay; anything else becomes its code between underscores, so `,` is
+ * `_2c_`. Two ids never share a name: the comma and the full stop once both
+ * came out as `k`, and the last of them written was the K key's picture too.
+ */
+fun pictureFileTag(id: String): String = buildString {
+    for (c in id) {
+        if (c.isLetterOrDigit()) append(c) else append('_').append(c.code.toString(radix = 16)).append('_')
+    }
+}
+
+/**
  * The key overrides [withExtractedImages] points at the files it writes.
  * Split out, with [extractedKeyIcons], to keep that method inside its dex
  * budget.
  */
 private fun ThemeSpec.extractedKeyOverrides(write: (String, String?) -> String?): Map<String, KeyOverride> =
     keyOverrides.mapValues { (key, override) ->
-        // The map key is a letter or an action name, so it is safe in a
-        // filename once the non-word characters are out of it — the only
-        // ids that carry any are hand-written ones.
-        val tag = key.filter { it.isLetterOrDigit() }.ifEmpty { "k" }
+        val tag = pictureFileTag(key)
         override.copy(
             texture = write(
                 "${id}_keytex_$tag.img",
@@ -1441,7 +1524,7 @@ private fun ThemeSpec.extractedKeyIcons(write: (String, String?) -> String?): Ma
         .filter { it.startsWith(ASSET_KEY_ICON_PREFIX) }
         .mapNotNull { key ->
             val slot = key.removePrefix(ASSET_KEY_ICON_PREFIX)
-            val tag = slot.filter { it.isLetterOrDigit() }.ifEmpty { "i" }
+            val tag = pictureFileTag(slot)
             write("${id}_keyicon_$tag.img", assets[key])?.let { slot to it }
         }
     return if (extracted.isEmpty()) keyIcons else extracted.toMap()
@@ -1464,17 +1547,29 @@ private fun ThemeSpec.withKeyPictureAt(path: String?): ThemeSpec {
  * reading any of them: what a caller checks before it builds the payload,
  * so a theme library too big for the heap is turned away first (#1508).
  */
-fun ThemeSpec.embeddedImageBytes(): Long {
-    fun size(path: String?): Long = path?.let { runCatching { File(it).length() }.getOrNull() } ?: 0L
-    var total = size(backgroundImage) + size(backgroundImageLandscape)
-    for ((_, path) in assetPaths()) total += size(path)
-    for (decal in decals) total += size(decal.image)
-    for (path in keyEffectImages) total += size(path)
-    for ((_, override) in keyOverrides) total += size(override.texture) + size(override.pressedTexture)
-    for ((_, path) in keyIcons) total += size(path)
-    for (variant in variants) total += variant.embeddedImageBytes()
-    return total
+fun ThemeSpec.embeddedImageBytes(): Long =
+    localImagePaths().sumOf { path -> runCatching { File(path).length() }.getOrDefault(0L) }
+
+/** Every picture file this theme and its looks point at, as [withEmbeddedImages] reads them. */
+fun ThemeSpec.localImagePaths(): List<String> = buildList {
+    addAll(listOfNotNull(backgroundImage, backgroundImageLandscape))
+    for ((_, path) in assetPaths()) path?.let(::add)
+    for (decal in decals) decal.image?.let(::add)
+    addAll(keyEffectImages)
+    for (override in keyOverrides.values) addAll(listOfNotNull(override.texture, override.pressedTexture))
+    addAll(keyIcons.values)
+    for (variant in variants) addAll(variant.localImagePaths())
 }
+
+/**
+ * How many pictures travel inside this theme and its looks. Both image steps
+ * pass over a picture they cannot read or write rather than losing the whole
+ * theme to it, so this against [localImagePaths] is how a caller knows that
+ * one was left out, and can say so.
+ */
+fun ThemeSpec.embeddedImageCount(): Int =
+    listOfNotNull(backgroundImageBase64, backgroundImageLandscapeBase64).size + assets.size +
+        variants.sumOf { it.embeddedImageCount() }
 
 /** Slot name → local path, for every auxiliary image field. */
 private fun ThemeSpec.assetPaths(): List<Pair<String, String?>> = listOf(

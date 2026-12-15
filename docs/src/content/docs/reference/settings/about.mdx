@@ -98,7 +98,7 @@ The **Settings app** group sits further down, under Feedback, because its rows a
 - **How you set the keyboard up** shows the two answers you gave the setup wizard, as *depth · languages*. "A good middle · Several languages", for instance, or "Not answered" if you skipped it. Depth is one of Keep it simple, A good middle, or Show me everything, and languages is One language or Several languages. These aren't decoration. They still decide how many tools get pinned, how the theme gallery is laid out, how much of the settings app shows until you pick a depth yourself, and which pages the wizard would show you. Tapping the row opens the wizard at that first question.
 - **Run setup again** walks you back through the first-run wizard. A replay changes nothing on its own, so your settings stay as they are. See [Running it again](/start/setup/#running-it-again).
 - **How many settings to show** is the settings depth: Simple, Standard or Everything. It starts from the setup wizard's answer above. See [Choosing how many settings you see](/reference/settings/#choosing-how-many-settings-you-see).
-- **Show where settings are hidden** (off by default) puts a **more settings** row at the end of every group the depth left something out of, and shows Home's left-out rows as a closed **More** group.
+- **Show where settings are hidden** (on by default) puts a **more settings** row at the end of every group the depth left something out of, and shows Home's left-out rows as a closed **More** group. Off, the hidden settings leave no mark and search is the way to find them.
 - **Show switched-off settings** (off by default) keeps the settings that only appear once another one is on in view all the time. While the setting they depend on is off they are greyed out and do nothing when tapped, though a drag that starts on one still scrolls the page. The same switch covers a setting greyed out because another setting overrides it, such as a size the active theme's own layout pins: with the switch off that row is hidden too, and comes back once the other setting lets it go. A search result or link to such a row still shows it. Together with the depth at **Everything**, every setting is on screen. Rows that are not settings stay out of it: an **Allow** row for a permission you have already given, such as the three under <SettingsPath path="Tools / Clock" />, is gone for good once the permission is in hand, a list's reorder view only shows while you are reordering, and a row this build of the app or your version of Android cannot have is never drawn.
 - **Top bar buttons** opens a page of switches, one for each quick button that can sit in the bar at the top of every settings page, left of search. See [Top bar buttons](#top-bar-buttons).
 - **Other paths under the path bar** (on by default) is the **Also under** line under a page's path, which names the other ways you have reached that page in this visit. Off gives its line back to the page. Pages opened by the New settings walk-through or a link never add to it.
@@ -125,7 +125,7 @@ Every settings page has search and the favourites star in its top bar. This page
 
 Undo, Redo and the 10-minute undo work from the change history, so they need **Keep a change history** on, under <SettingsPath path="Data / Backup & restore / Undo and restore points" />, which it is unless you turned it off. A greyed-out button has nothing to do right now, and pressing it says so. A change made from the keyboard or while the app was closed has no page to go to, so it is undone where you are.
 
-On a narrow screen a long page title has less room in the collapsed bar with several buttons on.
+Buttons that do not fit sit behind a **More buttons** menu at the left end of the bar, with their names, so search and the star always stay on screen. On a narrow screen a long page title has less room in the collapsed bar with several buttons on. When there is no room for it at all, it fades out as the page scrolls.
 
 ### Changing the name under the icon
 
@@ -226,7 +226,7 @@ Downloading an APK and handing it to Android is the one thing in this app that r
 
 1. The file name has to match the release and your phone: the standard build, the same languages build as yours (every language, or English only), and the right CPU, falling back to the universal build if your CPU has no build of its own.
 2. The downloaded bytes are hashed and compared against the checksum published in the release. A file that doesn't match is deleted, not installed. A release that publishes no checksum at all is refused rather than trusted.
-3. The APK's signing key is compared against the key your current install is signed with. A mismatch stops there and tells you to fetch the file yourself, which is also what happens if you're running a build you compiled locally.
+3. The APK's signing key is compared against the key your current install is signed with. A mismatch stops there and tells you to fetch the file yourself, which is also what happens if you're running a build you compiled locally. On Android 9 and 10, versions up to 0.6.9 can't read that key and refuse every update with this message: install the next version by hand from the release page once, over the one you have, and updates work from the app after that.
 4. Android is asked to install it, and shows its own confirmation.
 
 The download goes to the app's own storage and shows up on the [storage screen](#seeing-what-the-app-is-using) as **Downloaded update**, so you can delete it. Deleting it costs you the download and nothing else.
@@ -243,7 +243,7 @@ Android asks you to confirm the first update this way. After that, your phone kn
 
 All three live in their own small preferences file rather than in the main settings store, so they don't travel in a settings export or a theme share. They still reset like any other row.
 
-Automatic checks happen at most once every six hours, only while **Check for updates automatically** is on, and only while you have the settings app open. There's no background check and no notification. A check sends nothing but a request for the list of releases, and the app asks for it conditionally, so an unchanged list costs no data and doesn't count against the limit GitHub applies to everyone sharing your IP address.
+Automatic checks happen at most once every six hours, only while **Check for updates automatically** is on, and only while you have the settings app open. There's no background check, and a check never posts a notification while the app is open. A check sends nothing but a request for the list of releases, and the app asks for it conditionally, so an unchanged list costs no data and doesn't count against the limit GitHub applies to everyone sharing your IP address.
 
 ## Seeing what the app is using
 

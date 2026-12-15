@@ -36,7 +36,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.compose.material.icons.Icons
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ContentCopy
 import androidx.annotation.StringRes
@@ -63,8 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.BuildConfig
@@ -1044,7 +1046,7 @@ private val bundledAttributions: List<Attribution> = buildList {
                 "https://huggingface.co/facebook/mms-tts",
             ),
         )
-        // And Kokoro, which reads English and Mandarin ahead of MMS once fetched.
+        // And Kokoro, which reads its seven languages and accents ahead of MMS once fetched.
         add(
             Attribution(
                 "Kokoro-82M",
@@ -1270,6 +1272,15 @@ private val bundledAttributions: List<Attribution> = buildList {
             "Copyright (c) 2024 Aplycaebous",
             "MIT", "mit-banglatlit.txt",
             "https://github.com/farhanishmam/BanglaTLit",
+        ),
+    )
+    add(
+        Attribution(
+            "NepType",
+            R.string.about_bundled_neptype_used,
+            "Copyright (c) 2026 Anup Dhakal and NepType contributors",
+            "MIT", "mit-neptype.txt",
+            "https://github.com/anuphunt/nep-type",
         ),
     )
     // Shipped unchanged and read by our own code; the file lists every
@@ -1597,6 +1608,13 @@ private val dataPackAttributions: List<Attribution> = buildList {
         "Copyright 2022 The Noto Project Authors",
         "SIL Open Font License 1.1", "ofl-1.1.txt",
         "https://github.com/notofonts/myanmar",
+    ))
+    add(Attribution(
+        "Noto Sans SignWriting",
+        R.string.about_pack_noto_signwriting_used,
+        "Copyright 2022 The Noto Project Authors",
+        "SIL Open Font License 1.1", "ofl-1.1.txt",
+        "https://github.com/notofonts/sign-writing",
     ))
     add(Attribution(
         "Noto Animated Emoji",
@@ -2057,7 +2075,7 @@ internal fun AboutSettings(
                         versionTapToast?.cancel()
                         versionTapToast = Toast.makeText(
                             context,
-                            context.resources.getQuantityString(
+                            context.resources.safeQuantityString(
                                 R.plurals.egg_version_taps_body, left, left,
                             ),
                             Toast.LENGTH_SHORT,
@@ -2240,7 +2258,7 @@ internal fun AboutSettings(
                 if (!Support.email(context, bugReportSubject, Support.bugReport())) {
                     Toast.makeText(
                         context,
-                        context.getString(R.string.about_no_email_app_error, Support.EMAIL),
+                        context.safeString(R.string.about_no_email_app_error, Support.EMAIL),
                         Toast.LENGTH_LONG,
                     ).show()
                 }

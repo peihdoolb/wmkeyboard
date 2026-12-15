@@ -3,13 +3,13 @@ package com.wasimaster.wmkeyboard.app
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.settings.DataSaverTrigger
 import com.wasimaster.wmkeyboard.core.settings.MeteredPolicy
 import com.wasimaster.wmkeyboard.core.settings.SettingsDefaults
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
 import com.wasimaster.wmkeyboard.core.settings.backgroundPolicies
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import kotlinx.coroutines.launch
 
 /**
@@ -231,6 +231,14 @@ internal fun DataSaverSettingsScreen(
                     settings.watch { it.dataSaver.fileSend },
                     SettingsDefaults.dataSaver.fileSend,
                 ) { scope.launch { repository.setDataSaverFileSend(it) } }
+            }
+            item {
+                policyRow(
+                    R.string.datasaver_browser_title,
+                    R.string.datasaver_browser_subtitle,
+                    settings.watch { it.dataSaver.browser },
+                    SettingsDefaults.dataSaver.browser,
+                ) { scope.launch { repository.setDataSaverBrowser(it) } }
             }
         }
     }

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +33,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -48,8 +48,11 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Link
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Movie
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Notes
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.PlayCircleOutline
+import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.R
+import com.wasimaster.wmkeyboard.ime.lock.ToolLock
 
 /**
  * Paste chips whose time ran out, tucked at the end of the suggestion strip
@@ -165,6 +168,9 @@ private val TuckedOverlap = 12.dp
 internal fun TuckedClipsStack(state: KeyboardUiState) {
     val tucked = LocalTuckedClips.current ?: return
     if (!state.settings.clipboard.tuckExpiredChip || !state.settings.clipboard.suggestRecent) return
+    // A locked clipboard shows none of its clips here either (#1811).
+    val locked by ToolLock.closed.collectAsState()
+    if (ToolbarTool.CLIPBOARD in locked) return
     val inHistory = remember(state.clipboardItems) { state.clipboardItems.mapTo(HashSet()) { it.id } }
     val showing = state.clipboardSuggestion?.id
     val clips = tucked.items.filter { it.id in inHistory && it.id != showing && !it.sensitive }

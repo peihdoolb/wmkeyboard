@@ -36,11 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.config.BuildConfig
 import com.wasimaster.wmkeyboard.core.localllm.LocalLlmEngine
@@ -308,6 +308,7 @@ private fun suggestFor(
                 LocalLlmEngine.generateWithImages(
                     context.applicationContext, model, ai.localBackend, ai.localContextTokens,
                     StickerKeywordSuggestions.systemPrompt(base), StickerKeywordSuggestions.userPrompt(base), listOf(picture),
+                    thinking = false,
                 ) to true
             } catch (_: VisionUnsupportedException) {
                 // A model without eyes still knows the words.
@@ -315,12 +316,14 @@ private fun suggestFor(
                 LocalLlmEngine.generate(
                     context.applicationContext, model, ai.localBackend, ai.localContextTokens,
                     StickerKeywordSuggestions.systemPrompt(words), StickerKeywordSuggestions.userPrompt(words),
+                    thinking = false,
                 ) to false
             }
         } else {
             LocalLlmEngine.generate(
                 context.applicationContext, model, ai.localBackend, ai.localContextTokens,
                 StickerKeywordSuggestions.systemPrompt(base), StickerKeywordSuggestions.userPrompt(base),
+                thinking = false,
             ) to false
         }
         return Suggesting.Done(StickerKeywordSuggestions.parse(answer, target.sticker.keywords), saw)

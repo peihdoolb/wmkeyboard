@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -59,6 +58,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Delete
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Remove
 import com.wasimaster.wmkeyboard.core.tools.CalcEngine
 import com.wasimaster.wmkeyboard.core.tools.ChartData
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.R
@@ -736,6 +736,8 @@ internal fun ChartPage(state: KeyboardUiState, onInsert: (String) -> Unit) {
                         mem.chartText.replace('\n', ' ').ifEmpty { " " },
                         color = kb.keyText,
                         fontSize = 12.sp,
+                        // Letter spacing with a cut at the start crashes Compose before Android 15.
+                        letterSpacing = 0.sp,
                         maxLines = 1,
                         overflow = TextOverflow.StartEllipsis,
                         textAlign = TextAlign.End,

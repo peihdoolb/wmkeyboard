@@ -40,8 +40,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
@@ -49,6 +47,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.fonts.FontStore
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Close
@@ -272,9 +274,9 @@ internal fun foreignRows(backup: ForeignBackup): List<ForeignRow> = buildList {
         add(
             ForeignRow("language:$i", ForeignSection.LANGUAGES, { LanguageRegistry.byId(language.langId).displayName }, { ctx ->
                 if (custom != null) {
-                    ctx.getString(R.string.foreign_backup_language_custom, custom.converted.layout.name)
+                    ctx.safeString(R.string.foreign_backup_language_custom, custom.converted.layout.name)
                 } else {
-                    ctx.getString(R.string.foreign_backup_language_layout, resolveLayoutName(emptyList(), language.layoutId))
+                    ctx.safeString(R.string.foreign_backup_language_layout, resolveLayoutName(emptyList(), language.layoutId))
                 }
             }),
         )
@@ -286,18 +288,18 @@ internal fun foreignRows(backup: ForeignBackup): List<ForeignRow> = buildList {
                 "dictionary:$i",
                 ForeignSection.WORDS,
                 { ctx ->
-                    if (dictionary.learned) ctx.getString(R.string.foreign_backup_learned_title, language)
+                    if (dictionary.learned) ctx.safeString(R.string.foreign_backup_learned_title, language)
                     else dictionary.candidate.name.substringAfterLast('/')
                 },
                 { ctx ->
                     val count = dictionary.candidate.words.size
                     val pairs = dictionary.candidate.ngrams.size
-                    var counted = ctx.resources.getQuantityString(R.plurals.foreign_backup_word_count, count, count)
+                    var counted = ctx.resources.safeQuantityString(R.plurals.foreign_backup_word_count, count, count)
                     // A learned list can carry the pairs typed together too.
                     if (pairs > 0) {
-                        counted += ", " + ctx.resources.getQuantityString(R.plurals.customdict_pair_count, pairs, pairs)
+                        counted += ", " + ctx.resources.safeQuantityString(R.plurals.customdict_pair_count, pairs, pairs)
                     }
-                    ctx.getString(R.string.foreign_backup_dictionary_subtitle, language, counted)
+                    ctx.safeString(R.string.foreign_backup_dictionary_subtitle, language, counted)
                 },
             ),
         )
@@ -306,7 +308,7 @@ internal fun foreignRows(backup: ForeignBackup): List<ForeignRow> = buildList {
         add(
             ForeignRow("words", ForeignSection.WORDS, { it.getString(R.string.foreign_backup_personal_title) }, { ctx ->
                 val count = backup.personalWords.size
-                ctx.resources.getQuantityString(R.plurals.foreign_backup_word_count, count, count) + ": " +
+                ctx.resources.safeQuantityString(R.plurals.foreign_backup_word_count, count, count) + ": " +
                     backup.personalWords.take(SAMPLE_WORDS).joinToString { it.word }
             }),
         )
@@ -315,7 +317,7 @@ internal fun foreignRows(backup: ForeignBackup): List<ForeignRow> = buildList {
         add(
             ForeignRow("blacklist", ForeignSection.WORDS, { it.getString(R.string.foreign_backup_blacklist_title) }, { ctx ->
                 val count = backup.blacklist.size
-                ctx.resources.getQuantityString(R.plurals.foreign_backup_word_count, count, count) + ": " +
+                ctx.resources.safeQuantityString(R.plurals.foreign_backup_word_count, count, count) + ": " +
                     backup.blacklist.take(SAMPLE_WORDS).joinToString()
             }),
         )
@@ -324,7 +326,7 @@ internal fun foreignRows(backup: ForeignBackup): List<ForeignRow> = buildList {
         add(
             ForeignRow("snippets", ForeignSection.WORDS, { it.getString(R.string.foreign_backup_snippets_title) }, { ctx ->
                 val count = backup.snippets.size
-                ctx.resources.getQuantityString(R.plurals.foreign_backup_snippet_count, count, count) + ": " +
+                ctx.resources.safeQuantityString(R.plurals.foreign_backup_snippet_count, count, count) + ": " +
                     backup.snippets.take(SAMPLE_WORDS).joinToString { it.trigger ?: it.label }
             }),
         )
@@ -349,13 +351,19 @@ private fun themeSpecOf(theme: ForeignTheme): ThemeSpec? = when (theme) {
 }
 
 @Composable
-private fun ForeignSectionHeader(title: String, state: ToggleableState, onToggle: (Boolean) -> Unit) {
+internal fun ForeignSectionHeader(
+    title: String,
+    state: ToggleableState,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val description = stringResource(R.string.foreign_backup_section_toggle_desc, title)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onToggle(state != ToggleableState.On) }
+            .then(modifier)
             .padding(start = 4.dp, end = 16.dp, top = 12.dp),
     ) {
         TriStateCheckbox(
@@ -370,6 +378,18 @@ private fun ForeignSectionHeader(title: String, state: ToggleableState, onToggle
 @Composable
 private fun ForeignItemRow(row: ForeignRow, checked: Boolean, onChecked: (Boolean) -> Unit) {
     val context = LocalContext.current
+    PickItemRow(row.title(context), row.subtitle(context), row.swatch, checked, onChecked)
+}
+
+/** One thing to tick in a list of what a file holds. */
+@Composable
+internal fun PickItemRow(
+    title: String,
+    subtitle: String?,
+    swatch: List<Long>,
+    checked: Boolean,
+    onChecked: (Boolean) -> Unit,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -379,15 +399,15 @@ private fun ForeignItemRow(row: ForeignRow, checked: Boolean, onChecked: (Boolea
     ) {
         Checkbox(checked = checked, onCheckedChange = onChecked)
         Column(Modifier.weight(1f)) {
-            Text(row.title(context), style = MaterialTheme.typography.bodyLarge)
-            row.subtitle(context)?.let {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (row.swatch.isNotEmpty()) {
+        if (swatch.isNotEmpty()) {
             Spacer(Modifier.size(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                for (colour in row.swatch) {
+                for (colour in swatch) {
                     Box(
                         Modifier
                             .size(20.dp)
@@ -434,10 +454,10 @@ private fun settingLabelRes(kind: ForeignSettingKind): Int = when (kind) {
 
 private fun settingValueText(context: Context, setting: MappedSetting): String = when (val value = setting.value) {
     is Boolean -> context.getString(if (value) R.string.foreign_value_on else R.string.foreign_value_off)
-    is Float -> context.getString(R.string.foreign_value_percent, (value * PERCENT).toInt())
+    is Float -> context.safeString(R.string.foreign_value_percent, (value * PERCENT).toInt())
     is Int -> when (setting.kind) {
-        ForeignSettingKind.KEY_HEIGHT -> context.getString(R.string.foreign_value_dp, value)
-        else -> context.getString(R.string.foreign_value_ms, value)
+        ForeignSettingKind.KEY_HEIGHT -> context.safeString(R.string.foreign_value_dp, value)
+        else -> context.safeString(R.string.foreign_value_ms, value)
     }
     is String -> if (setting.kind == ForeignSettingKind.TOOL_HOLD_ACTIONS) {
         toolHoldsText(context, value)
@@ -456,7 +476,7 @@ private fun settingValueText(context: Context, setting: MappedSetting): String =
 /** Each bound tool and what its hold runs, in the toolbar's own words. */
 private fun toolHoldsText(context: Context, csv: String): String =
     ToolHoldActions.decode(csv).entries.joinToString(", ") { (tool, action) ->
-        context.getString(
+        context.safeString(
             R.string.foreign_value_tool_hold,
             context.getString(toolTitle(tool)),
             when (action) {
@@ -501,7 +521,7 @@ internal suspend fun applyForeignBackup(
     val stamp = System.currentTimeMillis()
     val done = ArrayList<String>()
     fun counted(plural: Int, count: Int) {
-        if (count > 0) done += context.resources.getQuantityString(plural, count, count)
+        if (count > 0) done += context.resources.safeQuantityString(plural, count, count)
     }
 
     // Layouts, keyed by the backup's own name for each.
@@ -619,7 +639,7 @@ internal suspend fun applyForeignBackup(
             if (done.isEmpty()) {
                 context.getString(R.string.foreign_backup_done_nothing)
             } else {
-                context.getString(R.string.foreign_backup_done, done.joinToString())
+                context.safeString(R.string.foreign_backup_done, done.joinToString())
             },
         )
         if (rolledBack) append("\n\n").append(context.getString(R.string.foreign_backup_settings_rolled_back))

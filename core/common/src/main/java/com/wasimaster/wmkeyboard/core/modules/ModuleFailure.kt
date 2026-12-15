@@ -7,6 +7,7 @@ import com.wasimaster.wmkeyboard.common.R
 import com.wasimaster.wmkeyboard.core.download.DownloadException
 import com.wasimaster.wmkeyboard.core.netlog.InternetPermission
 import com.wasimaster.wmkeyboard.core.netlog.OfflineBuild
+import com.wasimaster.wmkeyboard.core.util.safeString
 
 /**
  * Why a download of a feature library failed, when the connection was not
@@ -28,6 +29,9 @@ enum class LibraryFault {
 
     /** Data saving held the download back. */
     DATA_SAVING,
+
+    /** The phone was online, and the server did not answer: blocked or filtered on this network, more often than down. */
+    UNREACHABLE,
 
     /** This build does not carry the library and cannot fetch it. */
     NOT_IN_BUILD,
@@ -170,6 +174,8 @@ object ModuleFailure {
             LibraryFault.WRONG_FILE -> Message(R.string.common_module_failed_wrong_file)
             LibraryFault.NO_SPACE -> Message(R.string.common_module_failed_no_space)
             LibraryFault.DATA_SAVING -> Message(R.string.common_module_failed_data_saving)
+            LibraryFault.UNREACHABLE ->
+                missing.faultHost?.let { Message(R.string.common_module_failed_unreachable, it) } ?: Message(online)
             LibraryFault.NOT_IN_BUILD -> Message(R.string.common_module_failed_not_in_build)
         }
     }
@@ -181,7 +187,7 @@ object ModuleFailure {
         @StringRes online: Int = R.string.common_module_failed_online,
     ): String {
         val said = message(state, online)
-        return if (said.arg.isEmpty()) context.getString(said.res) else context.getString(said.res, said.arg)
+        return if (said.arg.isEmpty()) context.getString(said.res) else context.safeString(said.res, said.arg)
     }
 
     private val HTTP_STATUS = Regex("""HTTP (\d{3})""")

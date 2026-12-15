@@ -26,7 +26,7 @@ In the settings app, the **AI** row on the Home screen collects everything AI in
 The panel opens on a row of action chips. Twelve ship with the keyboard, and the list is yours to change: rename them, rewrite their prompts, turn off the ones you never use, reorder them, or add your own. See [Your own actions](#your-own-actions) below.
 
 - **Rewrite**, **Summarize**, **Translate**, **Improve**, **Formal**, **Shorter**, **Friendly**, **Fix grammar**, **Explain**, **Continue**, **Emoji**: each needs text to work on and is greyed out on an empty field. **Emoji** adds a few emojis that fit, after the words or sentences they suit, and leaves your words as they are.
-- **Custom**: the one chip that stays live on an empty field. Tapping it opens an instruction box on the keyboard itself. Whatever you type there is the prompt for that run, so Custom can write brand-new text from nothing instead of transforming what's already in the field. Once you've run an instruction, a **Recent** chip sits next to **Run**: it opens the last ten instructions you ran with that action, newest first. Tap one to put it back in the box, where you can run it as it is or change it first, or tap its cross to take it off the list. **Clear list** empties it. The list stays on the phone, and nothing is added to it while incognito is on.
+- **Custom**: the one chip that stays live on an empty field. Tapping it opens an instruction box on the keyboard itself, between the panel's header and the keys, and what you type shows in it as you go. That text is the prompt for that run, so Custom can write brand-new text from nothing instead of transforming what's already in the field. Once you've run an instruction, a **Recent** chip sits next to **Run**: it opens the last ten instructions you ran with that action, newest first. Tap one to put it back in the box, where you can run it as it is or change it first, or tap its cross to take it off the list. **Clear list** empties it. The list stays on the phone, and nothing is added to it while incognito is on.
 
 **Translate** writes in the language named on the **Translate into** row above the chips. Press the language there and the row lists others to pick from: the keyboard's own languages first, then every language the [translate tool](/tools/translate/) knows. The row also sits over a translation once it's on screen, and picking a language there translates the text again into it. It never shows under any other action's result. The same language is the **Translate action's target language** field in [Options](#options), and a pick on the panel changes that field.
 
@@ -43,6 +43,8 @@ If nothing is configured yet, the panel shows a short explanation in place of th
 While a request runs, the panel names the step it's on instead of showing a bare spinner: Preparing, Connecting, Waiting for the model, and Reasoning for a model that thinks before it answers. A request can spend most of its time waiting on a slow connection or a long field, so the step is worth seeing. **Waiting for the model** is the one you'll meet most. It starts the moment your text is on its way and lasts until the first words come back, which for a cloud provider is nearly the whole run.
 
 Once a result streams in, two buttons commit it. **Replace** swaps the field's text for the result. **Insert** drops it in at the cursor instead. Continue is the one exception to Replace: deleting the text you just asked it to continue would defeat the point, so Replace appends there. A **Delete markdown** checkbox, shown only when the result contains any and checked to start with, removes headings, bullets, quotes, code fences, inline code, links, and bold/italic syntax from what gets committed, and writes LaTeX maths out in Unicode, so `$x^2$` lands as `x²`. Uncheck it to keep the raw markdown. The keyboard remembers your choice for later results, even after it closes. Reasoning output between `<think>` tags is filtered out of both Replace and Insert either way, so only the answer itself lands in your field.
+
+After **Replace**, an **Undo rewrite** chip puts your own text back. It doesn't need the app to have an undo of its own: the keyboard keeps the text it replaced. The chip stands at the start of the panel's bottom row while the panel is open, and on the suggestion strip for ten seconds after you close it. If you replace more than once, each tap takes one step back. Once you type, send the message or move to another field, the chip goes, because your old text no longer fits what's there.
 
 If a model stops mid-answer because it hit the length ceiling, the panel says so and points at the setting to raise. That's worth knowing about: a truncated answer otherwise looks exactly like a finished one, and you'd only find out by reading your own half-rewritten text.
 
@@ -329,6 +331,17 @@ With **NPU** selected, **Download** on a row with a build for your chip fetches 
 
 A **Context size** row sets how much text the model is loaded with, prompt and answer together, in tokens. It defaults to the model's own value, or 4,096 tokens for a GGUF model, whose own value is often far more than a phone can hold. This is the only length lever on-device. Unlike a cloud API there's no per-response ceiling to set, so the window is what bounds an answer. A larger window costs memory, and changing it reloads the model.
 
+#### When answers are slow
+
+An answer on the phone has two parts: the model reads the prompt, then writes. How fast it does either depends on the processor and on the model's size, so a 4B model takes about four times as long as a 1B one. What you can change:
+
+- Turn **Reasoning** off in the [chat's message box](/tools/ai-chat/#the-reasoning-switch). A reasoning model can write several hundred words to itself before the first word of the answer.
+- Turn off the [tools](#the-keyboards-own-tools) you don't use. Their descriptions are part of what the model reads at the start of a chat, and with everything on that's close to a thousand tokens.
+- Pick a smaller model, or a 4-bit version of the one you have.
+- Try **GPU** for **Compute** on a Snapdragon phone. It mostly speeds up the reading.
+
+The keyboard's own short jobs (naming a chat, suggestions in the strip, tidying dictation, a note's heading and summary) tell the model not to reason, whatever the switch says.
+
 ### Gemini Nano, in the app only
 
 <Flavor edition="google" />
@@ -402,11 +415,14 @@ For those two the keyboard falls back to explaining the tools to the model in wo
 - a call inside a code block;
 - a bare `{"name": …, "arguments": …}` object, and the other wrappers models learnt, such as `"tool"` and `"args"`, or a list of calls;
 - a call written like a function, `web_search(query="rain")`, with the arguments named or in order;
+- the tags Qwen 3.5 was trained on, `<function=set_alarm><parameter=time>17:00</parameter></function>`;
 - JSON with single quotes, trailing commas or unquoted keys, and arguments written as a string instead of an object.
 
 Liquid AI's LFM2 and LFM2.5 models get their tools in the form they were trained on instead, in the chat, and the calls they write back, such as `[set_alarm(time="21:00")]`, are read in that form too. This goes by the GGUF file itself, so it works for one you imported as well. That list is longer. When it wouldn't fit in about half of the **Context size** along with your message, the tools' details are cut down, and after that the model gets the same explanation as every other model. The panel's actions always use that explanation.
 
 A call with no marker counts only when it names a tool the model was offered, so JSON you asked the model to write stays in the answer. Anything that reads as a call is hidden from the answer whether or not it parses, because machinery the model wrote for the keyboard is never yours to read.
+
+Small models also get the value right and its name wrong, and write `{"ARG": "5pm"}` for an alarm's `time`. When only one argument could be meant, the keyboard puts the value there. If a call leaves something out, the model is told what's missing and how to write it. A call that failed isn't made a second time with the same arguments in one answer.
 
 A call that plainly was one but still can't be read doesn't run, and it doesn't disappear either. It shows as a step that says it wasn't run, and the model is told its call failed and how to write it, so it can try again if it has lookups left. A call written after the last allowed lookup is recorded the same way. Either way you can see that nothing ran, and the model is told never to say a tool did something unless the tool's result says so.
 
@@ -705,7 +721,7 @@ Like every tool, AI has an **Enabled** toggle (on by default) and, if [colorful 
 - **Enter sends the message**: off by default. In the chat on the keyboard, Enter starts a new line and the send button sends. Turn this on to send with Enter instead.
 - **Auto-rename chats**: on by default. The model that answered names each chat from your first message and its reply, in your language, and can rename it later when you ask and accept. See [Naming chats](/tools/ai-chat/#naming-chats).
 - **Ask AI in the selection menu**: on by default. Puts **Ask AI** in other apps' menu for selected text. Turn it off to remove the entry; turning the AI tool off removes it as well.
-- **Use as the phone's assistant**: off by default. Lists WM Keyboard among Android's digital assistant apps; once you pick it there, the assistant gesture opens a menu of chat actions over the app you're in. **Choose the phone's assistant**, under it, opens Android's page for the pick. See [Using it as the phone's assistant](/tools/ai-chat/#using-it-as-the-phones-assistant).
+- **Use as the phone's assistant**: off by default. Lists WM Keyboard among Android's digital assistant apps; once you pick it there, the assistant gesture opens a menu of chat actions over the app you're in. **Choose the phone's assistant**, under it, opens Android's page for the pick, and **Voice typing while the keyboard is open** (off by default) makes the gesture start dictation while you're on a text field. See [Using it as the phone's assistant](/tools/ai-chat/#using-it-as-the-phones-assistant).
 - **Actions on the panel**: the whole action list, see [Your own actions](#your-own-actions).
 - **History**: off by default, see [History](#history).
 

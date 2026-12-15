@@ -47,6 +47,8 @@ Maths written in LaTeX is drawn as maths. A formula on its own line, between `$$
 
 The message box is one rounded box. What you write is at the top; along its bottom edge sit its controls: the **Reasoning** switch at the start (see [The Reasoning switch](#the-reasoning-switch)), and the mode button, **+** and the send arrow at the end (see [Modes and answer formats](#modes-and-answer-formats)). While an answer streams, the send arrow becomes **Stop**.
 
+Your [snippets](/tools/snippets/) expand in it as you type. To have your clipboard or your snippets one tap away while you write, put **Clipboard** and **Snippets** beside the suggestions, under <SettingsPath path="Appearance / Toolbar / Beside the suggestions" />. They then sit on the strip above the keys in the chat too, next to undo and the microphone. Each opens a row to pick from without closing the chat. See [A captured box is a real text field](/tools/overview/#a-captured-box-is-a-real-text-field).
+
 ### The + menu
 
 The **+** button in the message box opens a row of icons over it. Long-press an icon to see its name.
@@ -113,7 +115,7 @@ Nothing saved yet? You skip the empty list entirely and land in a new chat, beca
 
 Until it has a better name, a chat is called after the first line of your first message, cut to 48 characters on a word boundary.
 
-With <SettingsPath path="Tools / AI writing tools / Auto-rename chats" /> on, the default, the model that answered names the chat once its first answer is in: a few words on what it's about, in the language you wrote your question in, even when the answer came back in another one. It's one more short request to the same model, with your first message and the answer, and it isn't made when [Data Saver](/privacy/data-saver/) would stop or question a send. If it fails, the first-line name stays.
+With <SettingsPath path="Tools / AI writing tools / Auto-rename chats" /> on, the default, the model that answered names the chat once its first answer is in: a few words on what it's about, in the language you wrote your question in, even when the answer came back in another one. It's one more short request to the same model, with your first message and the answer, and it isn't made when [Data Saver](/privacy/data-saver/) would stop or question a send. A model on your device is asked not to reason about the name, and if you send another message while it's still choosing one, the naming is dropped so your message isn't kept waiting. If it fails, or was dropped, the first-line name stays.
 
 You can also ask the model to rename a chat ("call this chat Trip to Sylhet", "give this a better name"). It proposes a name with its **Rename chat** tool, and a card under the answer asks **Rename this chat to "…"?** with **Accept** and **Decline**. Nothing changes until you accept. On the keyboard, closing the keyboard while the card is up counts as Decline. The tool is offered only while Auto-rename chats is on.
 
@@ -147,21 +149,40 @@ Anything else, such as a ZIP or an app, is refused with a line saying why.
 
 ## The Settings assistant
 
-The **Settings assistant** is a chat about the keyboard itself. Open it from the assistant button at the top of the settings search screen, which carries over whatever you had typed into search, or from <SettingsPath path="Tools / AI writing tools / Settings assistant" />. Describe what you want in your own words, such as "I keep triggering long presses" or "set up a mode for typing codes", or tap one of the three questions an empty conversation suggests. They're drawn at random from a list of common ones each time you open it, and the shuffle button deals three more. It searches the same index the search screen uses and explains the settings it finds, with formatting, lists and links drawn as they are in the chat.
+The **Settings assistant** is a chat about the keyboard itself. Open it from the assistant button at the top of the settings search screen, which carries over whatever you had typed into search, or from <SettingsPath path="Tools / AI writing tools / Settings assistant" />. The **?** beside a setting leads there too: **Ask the assistant**, next to **OK**, opens it with a question about that setting already in the box. Describe what you want in your own words, such as "I keep triggering long presses" or "set up a mode for typing codes", or tap one of the three questions an empty conversation suggests. They're drawn at random from a list of common ones each time you open it, and the shuffle button deals three more. It searches the same index the search screen uses and explains the settings it finds, with formatting, lists and links drawn as they are in the chat.
 
 It never takes you anywhere on its own. A setting it names in its answer is a link: tap it and a sheet slides up with the row's icon, what it does, the path of screens down to it and, for the settings it can read, the value it has now. A row it wants you to look at gets the same card in the conversation. **Open** on either takes you there, with the row flashing on its screen as a search result does, and back brings you to the conversation where you left it. It only ever names and links rows that exist; a link to a row it never searched for reads as plain text, and a row it makes up is refused.
 
 For a question a settings row can't answer, such as which dictionary files Chinese can import, it searches [this documentation](/reference/ai-access/) and answers from the sections it finds, with links to them. It only sends the search words.
 
-For a short list of common settings it can also propose a change: autocorrect, suggestions, automatic capitals, the automatic space after punctuation and after a picked suggestion, glide typing, two-thumb typing, the number row, key vibration, key sound, typing speed on the spacebar and the long-press delay. A proposal is a card in the conversation with the setting's current and proposed value, and nothing changes until you press **Apply**. Apply checks the saved setting again first, and if it has changed since the proposal was made, it refuses and asks you to ask again. If the setting can't be saved, the card says so and keeps its **Apply**. Each proposal applies once. **Undo** on an applied card puts the old value back, unless you have changed the setting by hand in the meantime, in which case it leaves your change alone. Anything else it can only open, for you to change yourself.
+It can also propose changes to about a thousand settings: the switches, sliders and choices on the Typing, Key press, Layout, Appearance, Clipboard and tool pages, and which tools are pinned to the toolbar. One request can come down to several, so "make the keyboard more compact and turn off key vibration" gets a card for each. A card shows the setting's current and proposed value, and nothing changes until you press **Apply**. Under two or more cards in a row, **Apply all** applies the ones still open and **Dismiss all** puts them aside; once they're applied, **Undo all** puts them back.
+
+Apply checks the saved setting again first, and if it has changed since the proposal was made, it refuses and asks you to ask again. If the setting can't be saved, the card says so and keeps its **Apply**. Each proposal applies once. **Undo** on an applied card puts the old value back, unless you have changed the setting by hand in the meantime, in which case it leaves your change alone. When your theme sets the value itself, the card says that too, since the change won't show until the theme stops.
+
+Some things it can only open, for you to change yourself: keys, accounts and server addresses, the app lock, backup and sync, plugins, and any row that asks for a permission or downloads something. Making a new mode, theme or layout is yours to do as well.
+
+### Ready-made requests
+
+An empty conversation starts with four requests under **Set it up for me**:
+
+- **Simplify the keyboard** takes away the extra rows, the small marks on the keys and the second toolbar, and leaves emoji, clipboard and settings pinned.
+- **Maximise privacy** stops learning from what you type, typing statistics, AI memory, link previews and the fetches some tools make on their own, and keeps the privacy settings that are on by default switched on.
+- **Set up for one-handed use** moves the keys to the right and drops the number row.
+- **Optimise for coding** adds the number, symbol and arrow rows, closes brackets for you, and turns off autocorrect and automatic capitals and spaces.
+
+The assistant looks at what you have now and proposes only what's different. These four work with no AI at all: if no provider is set up, or the one you have can't be reached, the same changes are put up as cards.
+
+### About the page you came from
+
+Opened from a settings page, the assistant knows which one. A chip over the message box names it, so "what does this page do?" or "turn this off" mean what you'd expect. Tap the chip to drop it and ask about the whole keyboard. After an answer, a few questions to ask next are offered under it, about the settings beside the one it just named. They're picked on the phone, without asking the model.
 
 It runs on any model the [AI chat](#picking-the-model) can use: a cloud or self-hosted provider you have set up under AI, an on-device model you have downloaded, or [Gemini Nano](#gemini-nano-on-this-phone) where the phone has it. The one answering is shown under the title; tap it to pick another, or to set up a new provider. Like the chat's model chips, that choice is the assistant's alone and leaves the keyboard's own provider as it is, and it lasts until the app is closed. Until you pick, it prefers the keyboard's own provider when that is a cloud or self-hosted one, then the first of those, and only then an on-device model, since a cloud model calls the assistant's tools far more dependably.
 
-On an on-device model the assistant searches the settings for your question itself before the model starts, so the model has the matching rows in front of it even if it never asks for a search, and it skips the documentation search. If its answer still names no setting, the closest match is shown as a card anyway. Answers are slower than on a cloud model, since each one is worked out on the phone, but nothing leaves it.
+On an on-device model the assistant searches the settings for your question itself before the model starts, so the model has the matching rows in front of it, with their values, even if it never asks for a search. It skips the documentation search, and it answers without [reasoning](/tools/ai/#when-answers-are-slow) first. If its answer still names no setting, the closest match is shown as a card anyway. Answers are slower than on a cloud model, since each one is worked out on the phone, but nothing leaves it.
 
 Don't want it? Turn off <SettingsPath path="AI / Offer the Settings assistant" />. The button on the search screen, both of its rows and its search result go, and it sends nothing anywhere. A question it was still answering is stopped, and its answer never arrives. Turn it back on from the same row, which search still finds. Your providers and keys stay as they are.
 
-The conversation is kept only while the app is running and is never saved. With a cloud or self-hosted provider, an empty conversation names it and says what goes to it. What it sends to the provider is your messages, its own answers, the setting titles, places and the few values above, and any documentation it looked up; no key, address or other secret is readable through it, and the app lock covers it like the rest of AI.
+The conversation is kept only while the app is running and is never saved. With a cloud or self-hosted provider, an empty conversation names it and says what goes to it. What it sends to the provider is your messages, its own answers, the name of the page you came from and the titles of its first rows, the titles, places and values of the settings it searched for, and any documentation it looked up; no key, address or other secret is readable through it, and the app lock covers it like the rest of AI.
 
 ## Chatting over another app
 
@@ -187,6 +208,20 @@ Every item ends in the same chat sheet as the other ways in, with the AI tool's 
 The three screen items only appear when Android hands the assistant the screen's text, which it does when **Use text from screen** is on in its assistant settings (behind the gear next to **Digital assistant app**). Without it, a line under the menu says so, with a button to that page. Password fields are never read, and at most 8,000 characters come along.
 
 Android gives every assistant a speech recognizer of its own and makes it the phone's while the assistant is picked. WM Keyboard's is the one [Voice input for other apps](/tools/voice/#voice-input-for-other-apps) uses, so while WM Keyboard is the assistant, apps that ask Android's speech recognizer are heard by your voice typing engines too. With **Phone's recognizer** as the engine, their requests go on to the recognizer you had before. Turning on the assistant doesn't put WM Keyboard's voice input window in front of other apps' microphone buttons; that is still **Voice input for other apps**' own switch.
+
+### Voice typing from the assistant gesture
+
+<SettingsPath path="Tools / AI writing tools / Voice typing while the keyboard is open" />
+
+This switch appears under **Use as the phone's assistant** while that is on, and starts off. With it on, the assistant gesture starts [voice typing](/tools/voice/) whenever the keyboard is open on a text field, with the same engine and the same strip, panel or bar the Voice tool uses. Nothing opens over the app, so the keyboard stays up and the words go into the field. Make the gesture again to finish. With no keyboard on screen, on a password field, or with voice typing switched off, the gesture opens the menu as before.
+
+On a Samsung phone, that turns the side button into a dictation key:
+
+1. Turn on **Use as the phone's assistant**, then pick WM Keyboard under **Choose the phone's assistant**.
+2. Turn on **Voice typing while the keyboard is open**.
+3. In the phone's own settings, search for **Side button** (some versions call it **Side key**) and set **Press and hold** to **Digital assistant**. Depending on the One UI version, the choice may be listed under another assistant's name; it opens whichever app is the phone's digital assistant.
+
+On other phones, look for what a long press of the power button does, usually under **System › Gestures**, and set it to the digital assistant. A swipe up from a bottom corner works too.
 
 ## Spoken answers
 
@@ -302,7 +337,7 @@ Type in the box and hit send. The app's message box is laid out like the keyboar
 | Gemini | Gemini's thoughts come back and show in the Reasoning step | Thinking off on Gemini 2.5 Flash and Flash-Lite. Gemini 2.5 Pro and Gemini 3 can't stop thinking, so they're set to the least they allow |
 | Ollama | The model's own default, which for a thinking model is to think | No thinking |
 | OpenAI reasoning models (GPT-5, GPT-6, o-series) | The model's own default | Low reasoning effort, the least every one of them accepts |
-| On-device reasoning models (Qwen 3 and the like) | The model reasons, as before | `/no_think` is added to your message, which those models read as "answer straight away" |
+| On-device reasoning models (Qwen 3 and the like) | The model reasons, as before | The model's own template is told to skip the reasoning, so it answers straight away. A model with no such switch, like DeepSeek R1, reasons anyway |
 
 Other providers have no field for it that they all agree on, so the switch isn't there for them, and neither is it for models with no reasoning to switch: Claude 3 models before 3.7, and Gemini 1.5 and 2.0.
 
@@ -329,7 +364,7 @@ An answer from a small model on your phone or from Gemini Nano, with no tool cal
 
 The **Show model reasoning** setting is for the panel's actions; the chat always keeps reasoning, folded.
 
-An on-device model gets a live session per conversation, seeded with the saved transcript, so it keeps the context of what you've already said. A GGUF model is given the whole conversation in its own chat template on every turn, and only the new message costs time, because the turns before it are still in its memory. When a conversation outgrows the context, its oldest exchanges are left out first. Switching conversation, model, [compute backend or context size](/tools/ai/#local-models) closes that session and opens a fresh one, seeded the same way.
+An on-device model gets a live session per conversation, seeded with the saved transcript, so it keeps the context of what you've already said. A GGUF model is given the whole conversation in its own chat template on every turn, and only the new message costs time, because the turns before it are still in its memory. The exceptions are models built around a running state rather than a cache, such as Bonsai 2 and other Qwen 3.5 models: they can't go back to an earlier point, so they read the conversation again for each message, and a long chat with one starts slowly. When a conversation outgrows the context, its oldest exchanges are left out first, about half of it at once, so that the messages after that are quick again. Switching conversation, model, [compute backend or context size](/tools/ai/#local-models) closes that session and opens a fresh one, seeded the same way.
 
 ## Nothing set up yet
 

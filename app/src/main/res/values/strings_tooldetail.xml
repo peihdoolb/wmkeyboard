@@ -151,6 +151,9 @@
     <string name="tooldetail_calendar_save_keyboard_label">In the keyboard</string>
     <string name="tooldetail_calendar_save_app_label">In the calendar app</string>
     <string name="tooldetail_calendar_weather_group">Weather</string>
+    <string name="tooldetail_calendar_month_titles_title">Event names in the month</string>
+    <string name="tooldetail_calendar_month_titles_subtitle">Where a day has the room, as when the calendar is open full screen</string>
+    <string name="tooldetail_calendar_month_titles_info">With the calendar open full screen, each day in the month lists its events by name, up to three lines, on their calendar\'s color. In the panel over the keyboard the days are too small for that, so they keep their dots. Off, every day shows dots.</string>
     <string name="tooldetail_calendar_swipe_view_title">Swipe to change the view</string>
     <string name="tooldetail_calendar_swipe_view_subtitle">A swipe moves between Month, Day and Agenda; arrows step the date</string>
     <string name="tooldetail_calendar_swipe_view_info">Out of the box, a swipe left or right across the calendar moves to the next or previous month, or the next or previous day on the Day view, and the pill at the top picks the view. With this on, a swipe across the calendar moves to the view beside it instead, in the pill\'s order. The pill gives way to two arrows that step the date: a month on Month and Agenda, a day on Day. A swipe along the month\'s name at the top steps the date too.</string>
@@ -162,6 +165,39 @@
     <string name="tooldetail_calendar_week_start_info">Out of the box the calendar starts each week on the day your phone\'s region uses, for example Monday in most of Europe and Sunday in the US. Pick a day to start every week on it instead. It changes the month grid, the small months in the event editor and the weekday row of a repeating event.</string>
     <!-- %1$s is a weekday, the one the phone's region starts weeks on. -->
     <string name="tooldetail_calendar_week_start_phone">Like the phone (%1$s)</string>
+    <!-- The calendar's .ics files (#1789). -->
+    <string name="tooldetail_calendar_files_group">Calendar files</string>
+    <string name="tooldetail_calendar_files_info">Most calendar apps can save and open .ics files, so this is how events move from one to another. Repeats, reminders, all-day events and time zones come along. People invited to an event don\'t: adding them could send each of them an invitation.</string>
+    <string name="tooldetail_calendar_import_title">Import an .ics file</string>
+    <string name="tooldetail_calendar_import_subtitle">Add the events in a calendar file to a calendar on this phone</string>
+    <string name="tooldetail_calendar_import_progress">Adding events: %1$d of %2$d</string>
+    <string name="tooldetail_calendar_import_unreadable">That file isn\'t a calendar file, or it couldn\'t be read</string>
+    <string name="tooldetail_calendar_import_empty">That file has no events in it</string>
+    <plurals name="tooldetail_calendar_import_pick">
+        <item quantity="one">Add %1$d event to</item>
+        <item quantity="other">Add %1$d events to</item>
+    </plurals>
+    <plurals name="tooldetail_calendar_imported">
+        <item quantity="one">%1$d event added.</item>
+        <item quantity="other">%1$d events added.</item>
+    </plurals>
+    <plurals name="tooldetail_calendar_import_already">
+        <item quantity="one">%1$d was already there.</item>
+        <item quantity="other">%1$d were already there.</item>
+    </plurals>
+    <plurals name="tooldetail_calendar_import_failed">
+        <item quantity="one">%1$d couldn\'t be added.</item>
+        <item quantity="other">%1$d couldn\'t be added.</item>
+    </plurals>
+    <string name="tooldetail_calendar_export_title">Export to an .ics file</string>
+    <string name="tooldetail_calendar_export_subtitle">Save a calendar\'s events as a file other calendar apps can open</string>
+    <string name="tooldetail_calendar_export_pick">Which calendar?</string>
+    <string name="tooldetail_calendar_export_failed">The calendar couldn\'t be saved there</string>
+    <plurals name="tooldetail_calendar_exported">
+        <item quantity="one">%1$d event saved</item>
+        <item quantity="other">%1$d events saved</item>
+    </plurals>
+    <string name="tooldetail_calendar_files_no_calendar">There\'s no calendar on this phone to use. Add an account with a calendar, or make one in a calendar app.</string>
     <!-- Holidays in the calendar (#1589). -->
     <string name="tooldetail_calendar_holidays_group">Holidays</string>
     <string name="tooldetail_calendar_holidays_title">Show holidays</string>
@@ -601,12 +637,15 @@
     <string name="tooldetail_handwriting_stylus_title">Stylus only</string>
     <string name="tooldetail_handwriting_stylus_subtitle">Only an S Pen or another stylus draws. The keyboard ignores finger touches</string>
     <string name="tooldetail_handwriting_stylus_info">This helps to reject the palm while you write with a stylus. Even with this setting off, the keyboard ignores finger touches for a short time after stylus strokes, so a resting palm does not draw.</string>
+    <string name="tooldetail_handwriting_onyx_pen_title">BOOX low-latency ink</string>
+    <string name="tooldetail_handwriting_onyx_pen_subtitle">Use Onyx raw pen rendering in the docked handwriting panel</string>
+    <string name="tooldetail_handwriting_onyx_pen_info">For BOOX e-paper devices. Other handwriting surfaces keep using the normal renderer. Turn this off if toolbar buttons, completed ink, or recognized text do not refresh correctly. This setting stays on this device.</string>
     <string name="tooldetail_handwriting_auto_space_title">Automatic space</string>
     <string name="tooldetail_handwriting_auto_space_subtitle">Put a space between words that you write one after another</string>
     <string name="tooldetail_handwriting_auto_space_info">Puts a space between words that you write one after the other, so you do not press the spacebar between them. This setting is on by default.</string>
     <string name="tooldetail_handwriting_zinnia_title">Offline recogniser for Chinese and Japanese</string>
     <string name="tooldetail_handwriting_zinnia_subtitle">Read Chinese and Japanese with zinnia instead of Google ML Kit</string>
-    <string name="tooldetail_handwriting_zinnia_info">zinnia is a small open-source recogniser with models from the Tegaki project. It reads one character at a time and is less accurate than ML Kit, but needs nothing from Google. Builds without ML Kit, such as the F-Droid one, always use it. Simplified or Traditional Chinese follows the Traditional characters switch in Chinese settings.</string>
+    <string name="tooldetail_handwriting_zinnia_info">zinnia is a small open-source recogniser. Its models come from the Tegaki project\'s drawings. It reads one character at a time and is less accurate than ML Kit, but needs nothing from Google. Builds without ML Kit, such as the F-Droid one, always use it. Simplified or Traditional Chinese follows the Traditional characters switch in Chinese settings.</string>
     <string name="tooldetail_handwriting_pen_width_title">Pen thickness</string>
     <string name="tooldetail_handwriting_pen_width_info">How thick the line is that your finger draws on the handwriting canvas. It changes the look only, not how well the writing is read. The default is 4.</string>
     <string name="tooldetail_handwriting_pen_width_value">%1$d dp</string>
@@ -953,6 +992,11 @@
     <string name="tooldetail_qr_scan_auto_title">Insert automatically</string>
     <string name="tooldetail_qr_scan_auto_subtitle">Type the text of the code as soon as the keyboard finds one, with no confirm press</string>
     <string name="tooldetail_qr_scan_auto_info">The text of a code is typed as soon as the keyboard finds the code, without a press to confirm. Use this to scan many codes quickly. Leave it off to check each code before it is typed. This setting is off by default.</string>
+    <!-- Keeps every scanned code as a clip in the clipboard history (#1820). -->
+    <string name="tooldetail_qr_scan_keep_title">Keep scans in clipboard history</string>
+    <string name="tooldetail_qr_scan_keep_subtitle">Each code you scan is saved as a clip with the tag scan, so you can find it later</string>
+    <string name="tooldetail_qr_scan_keep_info">The text of each code you scan is saved in the clipboard history with the tag \"scan\". The history button in the scanner opens the clipboard with only your scans. A scan is kept as long as your other clips: the time set in Clipboard expiry. Pin a scan to keep it for good. Nothing is saved while incognito pauses the clipboard. This setting is off by default.</string>
+    <string name="tooldetail_qr_scan_keep_off_reason">Scans are kept in the clipboard history, and the clipboard history is off</string>
     <string name="tooldetail_qr_scan_haptics_title">Vibrate on detection</string>
     <string name="tooldetail_qr_scan_haptics_subtitle">A short buzz when the keyboard finds a code</string>
     <string name="tooldetail_qr_scan_haptics_info">The phone gives a short buzz when the keyboard finds a code. This setting is on by default.</string>
@@ -1012,6 +1056,15 @@
     <string name="tooldetail_grammar_no_suggestions_title">Underline only, no fix popup</string>
     <string name="tooldetail_grammar_no_suggestions_subtitle">Mark the spelling mistakes but offer no corrections</string>
     <string name="tooldetail_grammar_no_suggestions_info">Spelling mistakes are underlined, and a tap on one shows no popup with corrections. Use this if you only want to see the mistakes and fix them yourself. This setting is off by default.</string>
+    <string name="tooldetail_spell_all_languages_title">Check in all my languages</string>
+    <string name="tooldetail_spell_all_languages_subtitle">A word of any language on your keyboard is not marked</string>
+    <string name="tooldetail_spell_all_languages_info">Off, Android\'s spell checker looks words up in one language, the one the keyboard is in. On, it asks every language you added to the keyboard, so you can mix Hungarian and English in one message and neither is underlined. The corrections come from all of them too. Each language needs a word list, a Hunspell dictionary or a GiellaLT speller on the phone. The more languages you have, the more misspellings happen to be a word in one of them. This setting is off by default.</string>
+    <string name="tooldetail_spell_engines_first_title">Trust Hunspell and GiellaLT over word lists</string>
+    <string name="tooldetail_spell_engines_first_subtitle">Mark a word they reject, even when a word list has it</string>
+    <string name="tooldetail_spell_engines_first_info">Off, a word is right when a word list or a speller knows it. Word lists are counted from real text, so they hold common misspellings as well. On, the speller decides alone in every language that has one: a Hunspell dictionary you imported, a GiellaLT speller, or Voikko for Finnish. Words you taught the keyboard still count as right. A language with no speller is checked as before. This setting is off by default.</string>
+    <string name="tooldetail_spell_min_length_title">Shortest word to check</string>
+    <string name="tooldetail_spell_min_length_subtitle">Never mark a word with fewer letters</string>
+    <string name="tooldetail_spell_min_length_info">At 1 every word is checked. Set it higher to leave short words alone, such as abbreviations and unit names.</string>
     <string name="tooldetail_grammar_providers_group">Checkers</string>
     <string name="tooldetail_grammar_giella_group">GiellaLT grammar checkers</string>
     <string name="tooldetail_grammar_giella_info">Grammar checkers GiellaLT writes for North, Lule, South and Inari Sámi and for Faroese. They run on the phone, and when the keyboard is in one of these languages, the one you downloaded checks first, before the list above. Each is a large download: the whole checker, its rules and its dictionary, in one file. While it checks it also takes memory, about half its download. The part of the keyboard that runs them is a separate download of its own, licensed under the GPL-3.0 like GiellaLT\'s tools.</string>
@@ -1374,6 +1427,15 @@
         <item quantity="one">%1$d folder. Tap to remove it and put its apps back in the grid.</item>
         <item quantity="other">%1$d folders. Tap to remove all of them and put their apps back in the grid.</item>
     </plurals>
+    <!-- The notes a person wrote on single apps in the app launcher (#1836). -->
+    <string name="tooldetail_launcher_notes_title">App notes</string>
+    <string name="tooldetail_launcher_notes_none_subtitle">No notes yet. Press and hold an app in the panel and pick Add a note.</string>
+    <plurals name="tooldetail_launcher_notes_count">
+        <item quantity="one">%1$d note. Tap to delete it.</item>
+        <item quantity="other">%1$d notes. Tap to delete all of them.</item>
+    </plurals>
+    <string name="tooldetail_launcher_notes_delete_title">Delete the notes on your apps?</string>
+    <string name="tooldetail_launcher_notes_delete_body">This deletes every note that you wrote on an app. You cannot undo it.</string>
 
     <string name="tooldetail_camera_timer_title">Self-timer</string>
     <string name="tooldetail_camera_timer_subtitle">The timer the camera opens on</string>
@@ -1413,6 +1475,7 @@
     <string name="tooldetail_hold_repeats_subtitle">Press and hold repeats the move, so it cannot do a second action</string>
     <string name="tooldetail_hold_selects_subtitle">Press and hold turns selection mode on, so it cannot do a second action</string>
     <string name="tooldetail_hold_trackpad_subtitle">Press and hold opens the trackpad, so it cannot do a second action</string>
+    <string name="tooldetail_hold_voice_engine_subtitle">Press and hold starts dictation in the engine picked for that, so it cannot do a second action. Change it under Voice typing to bind one.</string>
     <string name="tooldetail_hold_voice_modes_subtitle">Press and hold picks a voice typing mode, so it cannot do a second action. Turn that off under Voice typing to bind one.</string>
     <!-- %1$s is the name of a tool, for example "Undo". -->
     <string name="tooldetail_hold_pick_title">Press and hold <xliff:g id="tool" example="Undo">%1$s</xliff:g></string>

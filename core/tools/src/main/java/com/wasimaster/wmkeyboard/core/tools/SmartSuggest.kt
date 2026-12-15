@@ -1,5 +1,6 @@
 package com.wasimaster.wmkeyboard.core.tools
 
+import com.wasimaster.wmkeyboard.core.phone.PhoneNumbers
 import com.wasimaster.wmkeyboard.core.settings.NumberGrouping
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.vocab.VocabIndex
@@ -544,7 +545,11 @@ object SmartSuggest {
     private fun noteLineHit(hit: NoteLines.Hit): SmartHit {
         val shown = hit.typed.ifEmpty { hit.source }
         val short = if (shown.length > NOTE_LINE_SHOWN) shown.take(NOTE_LINE_SHOWN).trimEnd() + "…" else shown
-        val face = if (hit.line.length > NOTE_LINE_FACE) hit.line.take(NOTE_LINE_FACE) + "…" else hit.line
+        // Words found far into a line would be past the end of the strip, so
+        // the face starts at them instead.
+        val at = if (hit.typed.isEmpty()) -1 else hit.line.indexOf(hit.typed, ignoreCase = true)
+        val shownLine = if (at > NOTE_LINE_LEAD) "…" + hit.line.substring(at) else hit.line
+        val face = if (shownLine.length > NOTE_LINE_FACE) shownLine.take(NOTE_LINE_FACE) + "…" else shownLine
         return SmartHit(
             kind = Kind.NOTE_LINE,
             query = shown,
@@ -560,6 +565,9 @@ object SmartSuggest {
 
     /** How much of the typed words or the note's name a note-line chip keeps once the line needs the room. */
     private const val NOTE_LINE_SHOWN = 12
+
+    /** How far into a line the typed words may be before the chip's face starts at them. */
+    private const val NOTE_LINE_LEAD = 24
 
     /** How much of a line its chip's face is handed: more than the widest strip can show. */
     private const val NOTE_LINE_FACE = 400
@@ -719,6 +727,15 @@ object SmartSuggest {
         Regex("""(?<![\w])([\p{L}]{0,2}[^\s\w])\s?($AMOUNT)\z""", RegexOption.IGNORE_CASE)
     }
 
+    /**
+     * The end of "1 USD to CAD", "$20 in euros", "5k bdt to $" (Telegram
+     * 16493): the currency to answer in, named the way [UNIT_TO_TAIL] lets a
+     * unit be. What stands before it is read as an amount on its own.
+     */
+    private val CURRENCY_ASKED by lazy {
+        Regex("""\s+(?:to|in|into|as)\s+([\p{L}]{2,8}|[\p{L}]{0,2}[^\s\w])\z""", RegexOption.IGNORE_CASE)
+    }
+
     /** How the trigger was typed, kept so the chip can echo it back. */
     private data class CurrencyMatch(
         val amount: Amount,
@@ -729,7 +746,20 @@ object SmartSuggest {
     )
 
     private fun detectCurrency(tail: String, ctx: Context): SmartHit? {
-        val m = run {
+        CURRENCY_ASKED.find(tail)?.let { asked ->
+            resolveCurrency(asked.groupValues[1], ctx)?.let { (target, _) ->
+                currencyHit(tail.substring(0, asked.range.first), ctx, target, asked.value.length)?.let { return it }
+            }
+        }
+        return currencyHit(tail, ctx)
+    }
+
+    /**
+     * The chip for the amount [tail] ends in: in [target] when the text went
+     * on to name one, in [asked] more characters, else in the pair's other side.
+     */
+    private fun currencyHit(tail: String, ctx: Context, target: String? = null, asked: Int = 0): SmartHit? {
+        val typed = run {
             CURRENCY_SUFFIX.find(tail)?.let { match ->
                 val parsed = parseAmount(match.groupValues[1]) ?: return null
                 return@run CurrencyMatch(
@@ -745,11 +775,13 @@ object SmartSuggest {
             }
             return null
         }
+        val m = typed.copy(span = typed.span + asked)
         val (from, scale) = resolveCurrency(m.token, ctx) ?: return null
         // "100000 sats" is a thousandth of a bitcoin: the token carries its
         // own scale, and everything downstream works in whole coins.
         val amount = m.amount.value * scale
-        val to = targetCurrency(from, ctx) ?: return null
+        val to = if (target != null) target.takeIf { it != from } else targetCurrency(from, ctx)
+        if (to == null) return null
         val fromCrypto = isCryptoCode(from, ctx)
         val toCrypto = isCryptoCode(to, ctx)
 
@@ -779,16 +811,30 @@ object SmartSuggest {
         // insert its name ("Taka") rather than the ISO code ("BDT"). Coins
         // keep their ticker, since their names shorten badly.
         val amountText = cryptoAware(converted, toCrypto, ctx)
-        val result = if (toCrypto) "$amountText $to" else labelled(amountText, to, ctx.currencyLabel)
+        val label = ctx.currencyLabel.takeUnless { it == CurrencyLabel.NAME && nameIsVague(from, to, asked = target != null) }
+            ?: CurrencyLabel.CODE
+        val result = if (toCrypto) "$amountText $to" else labelled(amountText, to, label)
         return SmartHit(
             kind = Kind.CURRENCY, query = query, result = result, insert = result,
             replaceSpan = m.span, tool = ToolbarTool.CURRENCY, prefill = prefill,
             tiers = if (toCrypto) {
                 cryptoTiers(m, fromLabel, to, converted, ctx)
             } else {
-                currencyTiers(m, from, to, converted, ctx.currencyDecimals, ctx.currencyLabel)
+                currencyTiers(m, from, to, converted, ctx.currencyDecimals, label)
             },
         )
+    }
+
+    /**
+     * True when [to]'s name would not say which currency it is: "1 USD" in
+     * Canadian dollars is not "1.37 Dollar". The saved pair's own name is
+     * known to whoever picked it, so it only counts against one named in the
+     * text ([asked]), or where both sides go by the same word.
+     */
+    private fun nameIsVague(from: String, to: String, asked: Boolean): Boolean {
+        val name = CurrencyClient.unitName(to)
+        return CurrencyClient.unitName(from) == name ||
+            asked && CurrencyClient.names.keys.any { it != to && CurrencyClient.unitName(it) == name }
     }
 
     /**
@@ -938,6 +984,9 @@ object SmartSuggest {
         if (token == upper && rates?.rates?.containsKey(upper) == true) return upper to 1.0
         return null
     }
+
+    /** The code a currency sign or an everyday word stands for ("$", "rmb", "quid"), or null. */
+    fun currencyNamed(word: String): String? = currencySymbols[word] ?: currencyWords[word.lowercase(Locale.ROOT)]
 
     private val currencySymbols: Map<String, String> = mapOf(
         "$" to "USD", "US$" to "USD", "C$" to "CAD", "A$" to "AUD", "S$" to "SGD",
@@ -1726,18 +1775,78 @@ object SmartSuggest {
         if (DATE_LIKE.matches(compact)) return false
         if (PADDED_PAIR.matches(compact)) return false
 
-        // "555-1234" is a phone number, "2024-25" a season and "2024-07" a
-        // month, far more often than subtractions. A lone dash between plain
-        // integers is a sum only when neither side is that shape — "12-4" is.
-        if (operators == "-") {
+        // Plain numbers with nothing but dashes between them are often not a
+        // subtraction at all.
+        if (operators.all { it == '-' }) {
             val parts = compact.split('-')
-            if (parts.size == 2 && parts.all { it.isNotEmpty() && it.all(Char::isDigit) } &&
-                parts.any { it.length >= 4 || it.length > 1 && it[0] == '0' }
-            ) {
-                return false
+            if (parts.all { it.isNotEmpty() && it.all(Char::isDigit) }) {
+                val spaced = SPACED_DASH.findAll(expression).count() == parts.size - 1
+                if (dashedNumbers(parts, spaced)) return false
             }
         }
         return true
+    }
+
+    /** A dash with a space on each side, the way a sum is spaced and a phone number is not. */
+    private val SPACED_DASH by lazy { Regex(" - ") }
+
+    /**
+     * Whether [parts], numbers joined by dashes, read as something other than
+     * a subtraction: a month (2024-07), a season (2024-25), a run of years
+     * (2020-2024) or a phone number (555-1234). Dashes typed with a space on
+     * each side ([spaced]) are a sum, the run of years aside.
+     */
+    private fun dashedNumbers(parts: List<String>, spaced: Boolean): Boolean {
+        if (parts.size == 2) {
+            val (left, right) = parts
+            if (parts.any { it.length > 1 && it[0] == '0' }) return true
+            if (isYear(left) && isYear(right) && left < right) return true
+            if (spaced) return false
+            if (isYear(left) && right.length <= 2) return true
+        } else if (spaced) {
+            return false
+        }
+        return dashedPhone(parts)
+    }
+
+    private fun isYear(digits: String): Boolean = digits.length == 4 && (digits.startsWith("19") || digits.startsWith("20"))
+
+    /**
+     * How a number is written without its area code in the countries that put
+     * one dash in it, by dial code: the digits before the dash and after it.
+     */
+    private val LOCAL_PHONE_SHAPES: Map<String, Set<Pair<Int, Int>>> = mapOf(
+        "1" to setOf(3 to 4),
+        "52" to setOf(3 to 4, 4 to 4),
+        "54" to setOf(3 to 4, 4 to 4),
+        "55" to setOf(4 to 4, 5 to 4),
+        "57" to setOf(3 to 4),
+        "58" to setOf(3 to 4),
+        "63" to setOf(3 to 4, 4 to 4),
+        "81" to setOf(3 to 4, 4 to 4),
+        "82" to setOf(3 to 4, 4 to 4),
+        "886" to setOf(3 to 4, 4 to 4),
+        "972" to setOf(3 to 4),
+    )
+
+    /** From this many digits a real number may well be written without its leading 0: India's 98765-43210. */
+    private const val PHONE_WITHOUT_TRUNK_DIGITS = 9
+
+    /**
+     * Whether dashed [parts] are a phone number where the phone is. 466-4565
+     * is one in the United States and a subtraction in Bangladesh, where no
+     * number is written that way, so the numbering plan of the phone's country
+     * decides. With no country to go by, four digits on either side are enough.
+     */
+    private fun dashedPhone(parts: List<String>): Boolean {
+        val longest = parts.maxOf { it.length }
+        if (parts.size == 2 && longest < 4) return false
+        val region = PhoneNumbers.defaultRegion
+        val plan = region?.let { PhoneNumbers.metadata()?.plan(it) } ?: return parts.size == 2
+        if (parts.size == 2 && (parts[0].length to parts[1].length) in LOCAL_PHONE_SHAPES[plan.countryCode].orEmpty()) return true
+        val digits = parts.sumOf { it.length }
+        return (plan.nationalPrefix.isEmpty() || digits >= PHONE_WITHOUT_TRUNK_DIGITS) &&
+            PhoneNumbers.isValid(parts.joinToString(""), region)
     }
 
     // ---- spoken arithmetic ----
@@ -2512,6 +2621,7 @@ object SmartSuggest {
         ToolbarTool.WM_CHROMA to listOf("wm chroma", "wmchroma", "colour picker", "color picker", "palette"),
         // Not "remote" alone: "remote work" is everyday prose.
         ToolbarTool.REMOTE to listOf("tv remote", "tvremote", "remote control"),
+        ToolbarTool.BROWSER to listOf("browser", "webbrowser", "浏览器", "瀏覽器", "ブラウザ", "브라우저"),
         ToolbarTool.TODO to listOf("todo", "todos", "tasks", "待办", "待辦", "待办事项", "待辦事項", "やること", "할일"),
         ToolbarTool.TRACKPAD to listOf("trackpad", "触控板", "觸控板", "トラックパッド", "트랙패드"),
         // Not "send" alone: it is the commonest verb in a chat. The compound forms are meant.

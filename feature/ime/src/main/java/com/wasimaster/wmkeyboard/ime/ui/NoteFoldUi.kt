@@ -43,7 +43,6 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,6 +57,7 @@ import com.wasimaster.wmkeyboard.core.notes.rich.NoteFold
 import com.wasimaster.wmkeyboard.core.notes.rich.NoteMarkup
 import com.wasimaster.wmkeyboard.core.notes.rich.NoteOutline
 import com.wasimaster.wmkeyboard.core.settings.NoteStickyHeadings
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.NotesLogic
 import com.wasimaster.wmkeyboard.ime.R
 import java.util.TreeMap

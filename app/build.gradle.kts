@@ -212,15 +212,19 @@ val channelManifests = listOfNotNull(
 // ("en,ar,bn,…,zh-CN"), read off the res/values-xx folders so the in-app
 // picker cannot drift from what is actually translated. English is the
 // unqualified res/values (see resources.properties).
-val translatedLocales: String = run {
+//
+// [playOnly] leaves out a language that has only strings_by_hand.xml, the
+// translations people sent: Play adds no split for those.
+fun translatedLocales(playOnly: Boolean = false): String {
     val folder = Regex("values-([a-z]{2,3})(?:-r([A-Z]{2}))?")
     val tags = file("src/main/res").listFiles().orEmpty().mapNotNull { dir ->
         val match = folder.matchEntire(dir.name) ?: return@mapNotNull null
-        if (!File(dir, "strings.xml").isFile) return@mapNotNull null
+        val files = if (playOnly) listOf("strings.xml") else listOf("strings.xml", "strings_by_hand.xml")
+        if (files.none { File(dir, it).isFile }) return@mapNotNull null
         val (language, region) = match.destructured
         if (region.isEmpty()) language else "$language-$region"
     }
-    (listOf("en") + tags.sorted()).joinToString(",")
+    return (listOf("en") + tags.sorted()).joinToString(",")
 }
 
 // Sideload packaging. With `-Pwmkb.splitApks=true`, assemble<Variant> emits one
@@ -231,6 +235,11 @@ val translatedLocales: String = run {
 // the ndk.abiFilters lines below step aside: AGP treats abiFilters and ABI
 // splits as conflicting ways of saying the same thing.
 val splitApks = flag("wmkb.splitApks", "WMKB_SPLIT_APKS")
+
+// Opt-in BOOX builds only; :feature:ime resolves the SDK with the same channel
+// constraints. Keep its packaging conflict out of every other build.
+val onyxPen = flag("wmkb.enableOnyxPen", "WMKB_ENABLE_ONYX_PEN") && !playStoreChannel
+val edition = if (noInternet) "Offline" else if (onyxPen) "BOOX" else "Standard"
 
 // The ABIs a release ships, and the last digit each gives the versionCode.
 // Every APK and bundle carries `wmkb.versionCode * 10 + digit` in its manifest
@@ -326,9 +335,10 @@ android {
         // once here so they cannot disagree about the boolean algebra.
         buildConfigField("Boolean", "ENABLE_GITHUB_UPDATES", "$githubChannel")
         buildConfigField("Boolean", "ENABLE_GMS", "$gmsChannel")
-        // What About calls this build: the standard one, or the one with no
-        // internet permission. Shown as is, like a version name.
-        buildConfigField("String", "EDITION", "\"${if (noInternet) "Offline" else "Standard"}\"")
+        buildConfigField("Boolean", "ENABLE_ONYX_PEN", "$onyxPen")
+        // What About calls this build: standard, offline, or BOOX. Shown as is,
+        // like a version name.
+        buildConfigField("String", "EDITION", "\"$edition\"")
         // This module's copies of :core:config's feature flags, for the
         // app-package screens: off in F-Droid's build, which has none of
         // Google's SDKs. Grammar is Harper, in every build.
@@ -354,7 +364,7 @@ android {
         buildConfigField("Boolean", "ENABLE_CRASH_SCREEN", "${flag("wmkb.enableCrashScreen", "WMKB_ENABLE_CRASH_SCREEN")}")
         // How many interface languages the `intl` build adds to English, for the
         // English-only build's App language row to name when it offers them.
-        buildConfigField("int", "TRANSLATED_LANGUAGE_COUNT", "${translatedLocales.split(',').size - 1}")
+        buildConfigField("int", "TRANSLATED_LANGUAGE_COUNT", "${translatedLocales().split(',').size - 1}")
     }
 
     // Interface languages, the words the app shows rather than the ones it
@@ -362,7 +372,7 @@ android {
     // resources.arsc is stored uncompressed that lands on every APK whole,
     // which roughly doubles the English build. So on GitHub the choice is the
     // downloader's:
-    // - intl: English plus the 48 translated languages.
+    // - intl: English plus the 49 translated languages.
     // - en:   English only, which is what every build before 0.5.10 was.
     // Nothing else differs. Same applicationId, same signing key and same
     // versionCode, so either one installs over the other as a plain update and
@@ -390,13 +400,13 @@ android {
         // build's `en` takes the same packs, imported from a file.
         create("intl") {
             dimension = "languages"
-            buildConfigField("String", "APP_LOCALES", "\"$translatedLocales\"")
+            buildConfigField("String", "APP_LOCALES", "\"${translatedLocales()}\"")
             buildConfigField("Boolean", "LANGUAGE_PACKS", "false")
         }
         create("en") {
             dimension = "languages"
             val packs = githubChannel
-            val shipped = if (playStoreChannel || packs) translatedLocales else "en"
+            val shipped = if (playStoreChannel || packs) translatedLocales(playOnly = playStoreChannel) else "en"
             buildConfigField("String", "APP_LOCALES", "\"$shipped\"")
             buildConfigField("Boolean", "LANGUAGE_PACKS", "$packs")
         }
@@ -543,6 +553,8 @@ android {
             // 16 KB page-size requirement wants and what lets the loader mmap
             // the library straight out of the APK, in every channel.
             useLegacyPackaging = false
+            // Onyx pen, pen-native and MMKV each bundle the same STL runtime.
+            if (onyxPen) pickFirst("lib/**/libc++_shared.so")
             // In :feature:webrtc on Play; native delivery leaves it out elsewhere.
             if (playStoreChannel) excludes += "**/libjingle_peerconnection_so.so"
             // No keepDebugSymbols override: AGP strips as usual. Every .so we

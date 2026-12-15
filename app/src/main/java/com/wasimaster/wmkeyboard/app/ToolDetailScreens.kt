@@ -37,7 +37,11 @@ import com.wasimaster.wmkeyboard.core.settings.PrivacyShadeSettings
 import com.wasimaster.wmkeyboard.core.settings.PrivacyShadeStyle
 import com.wasimaster.wmkeyboard.core.settings.LauncherOpenMode
 import com.wasimaster.wmkeyboard.core.settings.MAX_SEARCH_RESULTS
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.ime.AppLaunchModes
+import com.wasimaster.wmkeyboard.ime.handwriting.onyx.OnyxInkSupport
 import com.wasimaster.wmkeyboard.core.accessibility.SystemButtonsService
 import com.wasimaster.wmkeyboard.core.accessibility.TouchMouseService
 import com.wasimaster.wmkeyboard.core.accessibility.SplitScreenHelperService
@@ -107,8 +111,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.wasimaster.wmkeyboard.core.ui.toolAccentColorArgb
 import com.wasimaster.wmkeyboard.core.ui.toolAccentEndColorArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.annotation.StringRes
 import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.providers.ProviderTool
@@ -236,10 +238,11 @@ private fun ToolHoldRow(
     val selects = settings.watch { tool == ToolbarTool.SELECT_MODE && it.textEditing.selectionModeHold }
     val tracks = settings.watch { tool == ToolbarTool.TRACKPAD && it.trackpad.holdToOpen }
     val picksVoiceMode = settings.watch { tool == ToolbarTool.VOICE && it.voiceBar.holdPicksTypingMode }
+    val startsVoice = settings.watch { tool == ToolbarTool.VOICE && it.voiceBar.holdEngine.isNotEmpty() }
     val bound = settings.watch { it.toolbarBehavior.holdActions[tool] }
     val resolved = settings.watch { it.toolbarBehavior.holdActionOf(tool) }
     val pairing = DefaultToolHoldActions[tool]
-    if (repeats || selects || tracks || picksVoiceMode) {
+    if (repeats || selects || tracks || picksVoiceMode || startsVoice) {
         // Reads rather than opens: this tool's hold has none to give.
         WmRow(
             title = stringResource(R.string.tooldetail_hold_title),
@@ -248,6 +251,7 @@ private fun ToolHoldRow(
                     repeats -> R.string.tooldetail_hold_repeats_subtitle
                     selects -> R.string.tooldetail_hold_selects_subtitle
                     tracks -> R.string.tooldetail_hold_trackpad_subtitle
+                    startsVoice -> R.string.tooldetail_hold_voice_engine_subtitle
                     else -> R.string.tooldetail_hold_voice_modes_subtitle
                 },
             ),
@@ -600,7 +604,7 @@ private fun WordStepsGroup(repository: SettingsRepository, settings: LiveSetting
     }
 }
 
-/** The tools whose Add to home screen opens their screen in this app, not the keyboard. */
+/** The tools whose own settings carry their Add to home screen, further down the page. */
 private val ScreenShortcutTools = setOf(ToolbarTool.CLOCK, ToolbarTool.NOTES, ToolbarTool.TODO)
 
 @Composable
@@ -661,8 +665,8 @@ internal fun ToolDetailSettings(
             ) { scope.launch { repository.setToolEnabled(tool, it) } }
         }
         // The tool as an app: full screen where the keyboard can run it so,
-        // over a text box of its own otherwise, its own screen for the clock,
-        // the notes and the to-do list.
+        // over a text box of its own otherwise, its own screen for the notes
+        // and the to-do list.
         val launchable = ToolLaunch.launchable(tool)
         item(visible = launchable, waitsOnSetting = false) {
             val context = LocalContext.current
@@ -670,7 +674,7 @@ internal fun ToolDetailSettings(
                 R.string.tool_open_title,
                 subtitle = stringResource(
                     when {
-                        tool in ToolLaunch.appScreens -> R.string.tool_open_page_subtitle
+                        ToolLaunch.screenRoute(tool) != null -> R.string.tool_open_page_subtitle
                         ToolScreens.runs(tool) -> R.string.tool_open_screen_subtitle
                         else -> R.string.tool_open_box_subtitle
                     },
@@ -679,7 +683,7 @@ internal fun ToolDetailSettings(
             ) { runCatching { context.startActivity(ToolLaunch.intent(context, tool)) } }
         }
         // Any tool with a panel can go on the home screen (#970). The clock,
-        // notes and to-do list pin their own screens instead, further down.
+        // notes and to-do list have the row further down, beside their screens.
         item(visible = launchable && tool !in ScreenShortcutTools, level = SettingLevel.STANDARD, waitsOnSetting = false) {
             ToolHomeScreenShortcutRow(tool)
         }
@@ -1145,6 +1149,40 @@ internal fun ToolDetailSettings(
                         onClick = { scope.launch { repository.clearLauncherFolders() } },
                     )
                 }
+                item(level = SettingLevel.STANDARD) {
+                    // Notes on apps (#1836) are written in the panel. Typed
+                    // text, so unlike the rows above this one asks first.
+                    val noteCount = settings.watch { it.launcher.appNotes.size }
+                    var asking by remember { mutableStateOf(false) }
+                    WmRow(
+                        title = stringResource(R.string.tooldetail_launcher_notes_title),
+                        subtitle = if (noteCount == 0) {
+                            stringResource(R.string.tooldetail_launcher_notes_none_subtitle)
+                        } else {
+                            pluralStringResource(R.plurals.tooldetail_launcher_notes_count, noteCount, noteCount)
+                        },
+                        icon = SettingsRowIcons[R.string.tooldetail_launcher_notes_title],
+                        enabled = noteCount > 0,
+                        highlightKey = R.string.tooldetail_launcher_notes_title,
+                        onClick = { asking = true },
+                    )
+                    if (asking) {
+                        AlertDialog(
+                            onDismissRequest = { asking = false },
+                            title = { Text(stringResource(R.string.tooldetail_launcher_notes_delete_title)) },
+                            text = { Text(stringResource(R.string.tooldetail_launcher_notes_delete_body)) },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    asking = false
+                                    scope.launch { repository.clearLauncherAppNotes() }
+                                }) { Text(stringResource(CommonR.string.common_delete)) }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { asking = false }) { Text(stringResource(CommonR.string.common_cancel)) }
+                            },
+                        )
+                    }
+                }
             }
         }
         ToolbarTool.PLUGINS -> SettingsGroup(stringResource(R.string.tooldetail_plugins_group)) {
@@ -1437,6 +1475,16 @@ internal fun ToolDetailSettings(
                         default = SettingsDefaults.calendarTool.weekStart,
                     ) { scope.launch { repository.setCalendarWeekStart(it) } }
                 }
+                // #1790: the events' names in the month's cells.
+                item(level = SettingLevel.STANDARD) {
+                    ToggleSetting(
+                        R.string.tooldetail_calendar_month_titles_title,
+                        stringResource(R.string.tooldetail_calendar_month_titles_subtitle),
+                        settings.watch { it.calendarTool.monthTitles },
+                        info = stringResource(R.string.tooldetail_calendar_month_titles_info),
+                        default = SettingsDefaults.calendarTool.monthTitles,
+                    ) { scope.launch { repository.setCalendarMonthTitles(it) } }
+                }
                 // #1445: swipes between the views, arrows for the date.
                 item(level = SettingLevel.STANDARD) {
                     ToggleSetting(
@@ -1473,6 +1521,7 @@ internal fun ToolDetailSettings(
             CalendarHolidaysGroup(repository, settings)
             CalendarOnThisDayGroup(repository, settings)
             CalendarNewEventRows(repository, settings)
+            CalendarFilesGroup()
             WmCalendarLinkGroup()
             // The forecast is fetched, so the offline build leaves the group out.
             if (!OfflineBuild.isThisBuild) SettingsGroup(stringResource(R.string.tooldetail_calendar_weather_group), level = SettingLevel.STANDARD) {
@@ -2655,6 +2704,15 @@ internal fun ToolDetailSettings(
                         default = SettingsDefaults.handwritingStylusOnly,
                     ) { scope.launch { repository.setHandwritingStylusOnly(it) } }
                 }
+                item(visible = OnyxInkSupport.deviceSupported, level = SettingLevel.ADVANCED) {
+                    ToggleSetting(
+                        R.string.tooldetail_handwriting_onyx_pen_title,
+                        stringResource(R.string.tooldetail_handwriting_onyx_pen_subtitle),
+                        settings.watch { it.handwritingInk.onyxPen },
+                        info = stringResource(R.string.tooldetail_handwriting_onyx_pen_info),
+                        default = SettingsDefaults.handwritingInk.onyxPen,
+                    ) { scope.launch { repository.setHandwritingOnyxPen(it) } }
+                }
                 item(level = SettingLevel.ADVANCED) {
                     ToggleSetting(
                         R.string.tooldetail_handwriting_auto_space_title,
@@ -3513,6 +3571,21 @@ internal fun ToolDetailSettings(
                         info = stringResource(R.string.tooldetail_qr_scan_auto_info),
                     ) { scope.launch { repository.setQrScanAutoInsert(it) } }
                 }
+                item {
+                    // The scans are clips, so there is nowhere to keep them with the history off.
+                    ToggleSetting(
+                        R.string.tooldetail_qr_scan_keep_title,
+                        stringResource(R.string.tooldetail_qr_scan_keep_subtitle),
+                        settings.watch { it.scanner.qrScanKeep },
+                        enabled = settings.watch { it.clipboard.history },
+                        disabledReason = rememberDisabledReason(
+                            stringResource(R.string.tooldetail_qr_scan_keep_off_reason),
+                            R.string.clipboard_history_title,
+                        ),
+                        default = SettingsDefaults.scanner.qrScanKeep,
+                        info = stringResource(R.string.tooldetail_qr_scan_keep_info),
+                    ) { scope.launch { repository.setQrScanKeep(it) } }
+                }
                 item(level = SettingLevel.ADVANCED) {
                     ToggleSetting(
                         R.string.tooldetail_qr_scan_haptics_title,
@@ -3690,6 +3763,38 @@ internal fun ToolDetailSettings(
                             stringResource(R.string.tooldetail_grammar_system_subtitle),
                             onClick = { openSpellCheckerSettings(context) },
                         )
+                    }
+                    item {
+                        ToggleSetting(
+                            R.string.tooldetail_spell_all_languages_title,
+                            stringResource(R.string.tooldetail_spell_all_languages_subtitle),
+                            settings.watch { it.spellChecker.allLanguages },
+                            default = SettingsDefaults.spellChecker.allLanguages,
+                            info = stringResource(R.string.tooldetail_spell_all_languages_info),
+                        ) { scope.launch { repository.setSpellCheckerAllLanguages(it) } }
+                    }
+                    item(level = SettingLevel.ADVANCED) {
+                        ToggleSetting(
+                            R.string.tooldetail_spell_engines_first_title,
+                            stringResource(R.string.tooldetail_spell_engines_first_subtitle),
+                            settings.watch { it.spellChecker.enginesFirst },
+                            default = SettingsDefaults.spellChecker.enginesFirst,
+                            info = stringResource(R.string.tooldetail_spell_engines_first_info),
+                        ) { scope.launch { repository.setSpellCheckerEnginesFirst(it) } }
+                    }
+                    item(level = SettingLevel.ADVANCED) {
+                        val lengths = SettingsRepository.SPELL_CHECKER_MIN_LENGTHS
+                        val lettersFormat = stringResource(R.string.values_number)
+                        SliderSetting(
+                            R.string.tooldetail_spell_min_length_title,
+                            subtitle = stringResource(R.string.tooldetail_spell_min_length_subtitle),
+                            value = settings.watch { it.spellChecker.minWordLength }.toFloat(),
+                            range = lengths.first.toFloat()..lengths.last.toFloat(),
+                            display = { lettersFormat.format(it.roundToInt()) },
+                            info = stringResource(R.string.tooldetail_spell_min_length_info),
+                            default = SettingsDefaults.spellChecker.minWordLength.toFloat(),
+                            steps = lengths.last - lengths.first - 1,
+                        ) { scope.launch { repository.setSpellCheckerMinWordLength(it.roundToInt()) } }
                     }
                     item(visible = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S, level = SettingLevel.ADVANCED, waitsOnSetting = false) {
                         ToggleSetting(
@@ -4231,6 +4336,7 @@ internal fun ToolDetailSettings(
         ToolbarTool.TYPING_TEST -> TypingTestToolSettings(repository, settings)
         ToolbarTool.SPEED_TEST -> SpeedTestToolSettings(repository, settings)
         ToolbarTool.REMOTE -> RemoteToolSettings()
+        ToolbarTool.BROWSER -> BrowserToolSettings(repository, settings, onNavigate)
         ToolbarTool.AI -> AiToolSettings(repository, settings, onNavigate)
         ToolbarTool.AI_REPLY -> AiReplyToolSettings(repository, settings, onNavigate)
         ToolbarTool.VOCABULARY -> VocabularyToolSettings(repository, settings, onNavigate)
@@ -5461,6 +5567,13 @@ private fun failedSubtitle(tag: String): String {
 /** How long with nothing arriving before the row admits it is stuck. */
 private const val HANDWRITING_STALL_HINT_MS = 20_000L
 
+/** How [tag]'s model stands on disk: "downloaded", "newer" when a better one can replace it, or "missing". */
+private suspend fun handwritingStatusOf(tag: String): String = when {
+    !HandwritingModels.isDownloaded(tag) -> "missing"
+    HandwritingModels.hasNewer(tag) -> "newer"
+    else -> "downloaded"
+}
+
 /**
  * Which control a handwriting row's [status] draws at its end: the spinner,
  * the bin, or the Download button. What its cross-fade is keyed on, so a
@@ -5505,7 +5618,7 @@ private fun HandwritingModelManager(settings: LiveSettings) {
     LaunchedEffect(languages, imports) {
         for (language in languages) {
             statuses[language.tag] =
-                if (HandwritingModels.isDownloaded(language.tag)) "downloaded" else "missing"
+                handwritingStatusOf(language.tag)
             sizes[language.tag] = HandwritingModelSizes.installedBytes(context, language.tag)
         }
     }
@@ -5517,7 +5630,7 @@ private fun HandwritingModelManager(settings: LiveSettings) {
                 val urls = InkPackImports.packUrls(context, language.tag)
                 urls.mapIndexed { index, url ->
                     OfflineLink(
-                        context.getString(
+                        context.safeString(
                             R.string.offline_import_handwriting_link_label,
                             language.displayName, index + 1, urls.size,
                         ),
@@ -5545,7 +5658,7 @@ private fun HandwritingModelManager(settings: LiveSettings) {
                                 scope.launch {
                                     HandwritingModels.delete(language.tag)
                                     statuses[language.tag] =
-                                        if (HandwritingModels.isDownloaded(language.tag)) "downloaded" else "missing"
+                                        handwritingStatusOf(language.tag)
                                 }
                             },
                         )
@@ -5557,6 +5670,10 @@ private fun HandwritingModelManager(settings: LiveSettings) {
                             "downloaded" -> stringResource(R.string.privacy_handwriting_status_downloaded)
                             "downloading" -> downloadSubtitle(progress[language.tag])
                             "error" -> failedSubtitle(language.tag)
+                            "newer" -> stringResource(
+                                R.string.privacy_handwriting_status_newer_sized,
+                                Formatter.formatShortFileSize(context, sizes[language.tag] ?: 0L),
+                            )
                             else -> missingSubtitle(language.tag, sizes[language.tag] ?: 0L)
                         },
                     trailing = {
@@ -5589,7 +5706,7 @@ private fun HandwritingModelManager(settings: LiveSettings) {
                                         scope.launch {
                                             HandwritingModels.delete(language.tag)
                                             statuses[language.tag] =
-                                                if (HandwritingModels.isDownloaded(language.tag)) "downloaded" else "missing"
+                                                handwritingStatusOf(language.tag)
                                         }
                                     }) {
                                         Icon(
@@ -5611,7 +5728,7 @@ private fun HandwritingModelManager(settings: LiveSettings) {
                                         // than anyone waits on the screen.
                                         val notify = startDownload(
                                             DownloadKeys.handwriting(language.tag),
-                                            context.getString(
+                                            context.safeString(
                                                 CommonR.string.common_notify_download_handwriting,
                                                 language.displayName,
                                             ),

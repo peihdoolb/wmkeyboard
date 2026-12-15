@@ -515,6 +515,19 @@
             android:value="ocr,barcode" />
 
         <!--
+             The Browser tool's pages (#1783) run on Android's WebView. No
+             usage statistics about this app go to Google from it, and it
+             checks addresses against Safe Browsing's list of dangerous
+             sites, which is its default, said here so that it stays so.
+        -->
+        <meta-data
+            android:name="android.webkit.WebView.MetricsOptOut"
+            android:value="true" />
+        <meta-data
+            android:name="android.webkit.WebView.EnableSafeBrowsing"
+            android:value="true" />
+
+        <!--
              Lets the documentation site ask Chrome whether this app is
              installed (navigator.getInstalledRelatedApps), so its settings
              chips only become wmkeyboard:// links on a phone that can open
@@ -1398,6 +1411,26 @@
             android:theme="@style/Theme.WMKeyboard"
             android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
         <!--
+             The clock as the phone's clock app (#1797): what a tap on the
+             shade's clock starts with no alarm set. Off here, and switched on
+             only while no other app answers, so nobody with a clock app gets
+             a chooser (ClockAppEntry).
+        -->
+        <activity-alias
+            android:name="com.wasimaster.wmkeyboard.app.ClockAppEntry"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_tool_app_clock"
+            android:label="@string/ime_tool_clock"
+            android:roundIcon="@mipmap/ic_tool_app_clock"
+            android:targetActivity="com.wasimaster.wmkeyboard.app.ToolShortcutActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SHOW_ALARMS" />
+                <action android:name="android.intent.action.SHOW_TIMERS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+        <!--
              A tool's own entry in the app list, one per tool with a panel,
              each off until its switch on the tool's page (or on Tools ›
              Shortcuts to tools) turns it on. The component state is the
@@ -2171,6 +2204,19 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <activity-alias
+            android:name="com.wasimaster.wmkeyboard.tool.BROWSER"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_tool_app_browser"
+            android:label="@string/ime_tool_browser"
+            android:roundIcon="@mipmap/ic_tool_app_browser"
+            android:targetActivity="com.wasimaster.wmkeyboard.app.ToolShortcutActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <!--
              The AI chat as a sheet over the app the user was in (#697). Opened
              by the floating AI button with the screen's text, and by "Ask AI"
@@ -2285,6 +2331,23 @@
             android:label="@string/assist_label"
             android:taskAffinity="com.wasimaster.wmkeyboard.assist"
             android:theme="@style/Theme.WMKeyboard.Sheet" />
+
+        <!--
+             The app lock's check in front of a tool of the keyboard's (#1811),
+             over the app the keyboard is open in. Started by the keyboard.
+             Not rebuilt when the phone turns, so the check that is up keeps
+             answering to the window that raised it.
+        -->
+        <activity
+            android:name="com.wasimaster.wmkeyboard.app.lock.ToolUnlockActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
+            android:enableOnBackInvokedCallback="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/privacy_lock_title"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.wasimaster.wmkeyboard.toolunlock"
+            android:theme="@style/Theme.WMKeyboard.Import" />
 
         <!--
              The Look up card (#765): a word from another app, defined over it.
@@ -2463,6 +2526,17 @@
              shape, for an Obsidian or Zettel Notes vault. -->
         <activity
             android:name="com.wasimaster.wmkeyboard.app.VaultPickActivity"
+            android:enableOnBackInvokedCallback="true"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- One alarm's own sound, from the Clock tool (#1791): Android's
+             sound list or its file picker, the same shape. -->
+        <activity
+            android:name="com.wasimaster.wmkeyboard.app.ClockSoundPickActivity"
             android:enableOnBackInvokedCallback="true"
             android:excludeFromRecents="true"
             android:exported="false"

@@ -6,7 +6,10 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
 import android.text.format.DateUtils
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -41,8 +44,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -320,13 +321,13 @@ internal fun NoteAssistCard(
             try {
                 if (wantHeading) {
                     heading = withContext(Dispatchers.IO) {
-                        LocalLlmEngine.generate(context.applicationContext, file, ai.localBackend, ai.localContextTokens, NoteAssistPrompts.headingSystem(), input)
+                        LocalLlmEngine.generate(context.applicationContext, file, ai.localBackend, ai.localContextTokens, NoteAssistPrompts.headingSystem(), input, thinking = false)
                     }.let(NoteAssistPrompts::cleanHeading)?.also { cache.putHeading(current, it) }
                     headingBusy = false
                 }
                 if (wantSummary) {
                     val written = withContext(Dispatchers.IO) {
-                        LocalLlmEngine.generate(context.applicationContext, file, ai.localBackend, ai.localContextTokens, NoteAssistPrompts.summarySystem(), input)
+                        LocalLlmEngine.generate(context.applicationContext, file, ai.localBackend, ai.localContextTokens, NoteAssistPrompts.summarySystem(), input, thinking = false)
                     }.let(NoteAssistPrompts::cleanSummary)
                     if (written != null) {
                         summary = written
@@ -549,6 +550,7 @@ private fun StudyDeckDialog(
                                     LocalLlmEngine.generate(
                                         context.applicationContext, model, ai.localBackend, ai.localContextTokens,
                                         NoteAssistPrompts.deckSystem(), NoteAssistPrompts.noteInput(note.title, note.body),
+                                        thinking = false,
                                     )
                                 }
                                 val written = NoteStudyCards.fromModel(AiThinking.stripped(answer))
@@ -577,7 +579,7 @@ private fun StudyDeckDialog(
                             runCatching { VocabPacks.write(context.filesDir, pack, BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME) }.isSuccess
                         }
                         if (ok) {
-                            made = context.resources.getQuantityString(R.plurals.notes_assist_deck_made, pack.words.size, pack.words.size, pack.meta.name)
+                            made = context.resources.safeQuantityString(R.plurals.notes_assist_deck_made, pack.words.size, pack.words.size, pack.meta.name)
                         } else {
                             error = context.getString(R.string.notes_assist_deck_error)
                         }

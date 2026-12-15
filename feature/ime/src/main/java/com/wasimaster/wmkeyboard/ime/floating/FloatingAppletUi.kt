@@ -43,7 +43,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -56,6 +55,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.DragHandle
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Opacity
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.OpenInFull
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Remove
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.AiChatAction
 import com.wasimaster.wmkeyboard.ime.CaptureSelectionAction
 import com.wasimaster.wmkeyboard.ime.ui.LocalSelectionOverlay
@@ -99,8 +99,7 @@ import com.wasimaster.wmkeyboard.ime.ui.calendar.CalendarPanel
 import com.wasimaster.wmkeyboard.core.settings.boxBare
 import com.wasimaster.wmkeyboard.core.settings.boxFrameless
 import com.wasimaster.wmkeyboard.ime.ui.searchAttribution
-import com.wasimaster.wmkeyboard.core.settings.WikiPlace
-import com.wasimaster.wmkeyboard.ime.WikiTarget
+import com.wasimaster.wmkeyboard.ime.WikiActions
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.tools.ImageResult
 import com.wasimaster.wmkeyboard.core.tools.WebResult
@@ -158,12 +157,15 @@ internal class AppletPluginCallbacks(
  * The clipboard's, the calendar's, the media controls', the dictionary's and
  * the two searches' callbacks for the box (#1265): the keyboard's own, with
  * the ones that type into the app's field copying instead while the keyboard
- * is down. [calendar] is built only once the box shows the calendar.
+ * is down. [calendar] and [browser] are built only once the box shows them.
  */
 @Immutable
 internal class AppletToolCallbacks(
     val clipboard: ClipboardFieldCallbacks,
     val calendar: Lazy<CalendarCallbacks>,
+    val browser: Lazy<com.wasimaster.wmkeyboard.ime.browser.BrowserCallbacks>,
+    val files: Lazy<com.wasimaster.wmkeyboard.ime.files.FileManagerCallbacks>,
+    val remote: Lazy<com.wasimaster.wmkeyboard.ime.remote.RemoteCallbacks>,
     val onMediaPlayPause: () -> Unit,
     val onMediaNext: () -> Unit,
     val onMediaPrevious: () -> Unit,
@@ -180,11 +182,7 @@ internal class AppletToolCallbacks(
     val onWebResultOpen: (WebResult) -> Unit,
     val onImageResult: (ImageResult) -> Unit,
     val onOpenToolSettings: (ToolbarTool) -> Unit,
-    val onWikiOpen: (WikiTarget) -> Unit,
-    val onWikiSearchIn: (WikiPlace) -> Unit,
-    val onWikiBack: () -> Unit,
-    val onWikiLoadLinks: () -> Unit,
-    val onWikiLoadFull: () -> Unit,
+    val wikiActions: WikiActions,
     val search: SearchActions,
 )
 
@@ -663,11 +661,7 @@ internal fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: Ap
                 state = if (own) state else state.copy(mediaQuery = "", mediaSearchActive = false),
                 onQueryTap = if (own) callbacks.onQueryTap else ({}),
                 onRetry = callbacks.box.onMediaRetry,
-                onOpen = callbacks.box.onWikiOpen,
-                onSearchIn = callbacks.box.onWikiSearchIn,
-                onBack = callbacks.box.onWikiBack,
-                onLoadLinks = callbacks.box.onWikiLoadLinks,
-                onLoadFull = callbacks.box.onWikiLoadFull,
+                actions = callbacks.box.wikiActions,
                 onInsert = callbacks.onInsert,
             )
         }
@@ -701,6 +695,21 @@ internal fun AppletPanel(panel: PanelMode, state: KeyboardUiState, callbacks: Ap
                 }
             }
         }
+        PanelMode.BROWSER -> com.wasimaster.wmkeyboard.ime.ui.browser.BrowserPanel(
+            state = state,
+            callbacks = callbacks.box.browser.value,
+            onClose = onClose,
+        )
+        PanelMode.FILES -> com.wasimaster.wmkeyboard.ime.ui.files.FileManagerPanel(
+            state = state,
+            callbacks = callbacks.box.files.value,
+            onClose = onClose,
+        )
+        PanelMode.REMOTE -> com.wasimaster.wmkeyboard.ime.ui.remote.RemotePanel(
+            state = state,
+            callbacks = callbacks.box.remote.value,
+            onClose = onClose,
+        )
         PanelMode.PLUGINS -> Column(Modifier.fillMaxSize()) {
             val running = state.plugins as? com.wasimaster.wmkeyboard.ime.PluginPanelUi.Running
             if (running != null) {

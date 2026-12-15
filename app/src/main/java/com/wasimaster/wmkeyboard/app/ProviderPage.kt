@@ -4,6 +4,7 @@ import com.wasimaster.wmkeyboard.core.settings.TavilyDepth
 import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import com.wasimaster.wmkeyboard.core.tools.SearxClient
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.produceState
@@ -14,7 +15,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.endpoints.ServiceEndpoint
 import com.wasimaster.wmkeyboard.core.homeassistant.backend.HomeKind
@@ -135,6 +135,7 @@ internal val ProviderEndpoints: Map<String, List<ServiceEndpoint>> = mapOf(
     ProviderTypes.WIKIPEDIA_SEARCH.id to listOf(ServiceEndpoint.WIKIPEDIA),
     ProviderTypes.METASEARCH.id to listOf(
         ServiceEndpoint.MWMBL, ServiceEndpoint.MARGINALIA, ServiceEndpoint.WIKIPEDIA, ServiceEndpoint.WIBY,
+        ServiceEndpoint.OPENVERSE,
     ),
     ProviderTypes.UNSPLASH.id to listOf(ServiceEndpoint.UNSPLASH),
     ProviderTypes.PEXELS.id to listOf(ServiceEndpoint.PEXELS),
@@ -488,11 +489,12 @@ private fun KlipyMemesSettings(repository: SettingsRepository, settings: LiveSet
 private fun SearxSettings(repository: SettingsRepository, settings: LiveSettings, row: ResolvedProvider?) {
     val scope = rememberCoroutineScope()
     val instance = row?.url.orEmpty()
-    val listed by produceState<List<String>?>(null, instance) {
+    val key = row?.apiKey.orEmpty()
+    val listed by produceState<List<String>?>(null, instance, key) {
         value = if (instance.isBlank()) {
             null
         } else {
-            withContext(Dispatchers.IO) { runCatching { SearxClient.categories(instance) }.getOrNull() }
+            withContext(Dispatchers.IO) { runCatching { SearxClient.categories(instance, key) }.getOrNull() }
                 ?.takeIf { it.isNotEmpty() }
         }
     }

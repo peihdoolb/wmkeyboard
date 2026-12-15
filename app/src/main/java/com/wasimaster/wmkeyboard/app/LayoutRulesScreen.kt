@@ -27,12 +27,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Add
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ContentCopy
@@ -49,12 +49,12 @@ import com.wasimaster.wmkeyboard.core.layout.SequenceRuleSet
 import com.wasimaster.wmkeyboard.core.layout.SequenceRuleSets
 import com.wasimaster.wmkeyboard.core.layout.compiledSequenceRules
 import com.wasimaster.wmkeyboard.core.layout.copySequenceRuleSet
-import com.wasimaster.wmkeyboard.core.layout.findLayout
 import com.wasimaster.wmkeyboard.core.layout.isSequenceGroupName
 import com.wasimaster.wmkeyboard.core.layout.renameSequenceGroups
 import com.wasimaster.wmkeyboard.core.layout.unescapeSequenceText
 import com.wasimaster.wmkeyboard.core.layout.usesGroup
 import com.wasimaster.wmkeyboard.core.settings.SettingsRepository
+import com.wasimaster.wmkeyboard.core.settings.findShownLayout
 import kotlinx.coroutines.launch
 
 /** The route of [LayoutRulesScreen] for one layout. */
@@ -73,7 +73,7 @@ internal fun layoutRulesRoute(layoutId: String): String = "keymap_rules/$layoutI
  */
 @Composable
 internal fun LayoutRulesScreen(repository: SettingsRepository, settings: LiveSettings, layoutId: String) {
-    val layout = settings.watch { findLayout(it.customLayouts, layoutId) }
+    val layout = settings.watch { it.findShownLayout(layoutId) }
     if (layout == null) {
         CaptionText(stringResource(R.string.layout_rules_missing))
         return
@@ -327,7 +327,7 @@ internal fun LayoutRulesScreen(repository: SettingsRepository, settings: LiveSet
                 viewingSet = null
                 val (mergedGroups, mergedRules) = copySequenceRuleSet(set, groups, rules)
                 save { it.copy(characterGroups = mergedGroups, sequenceRules = mergedRules, ruleSets = sets - set.id) }
-                android.widget.Toast.makeText(context, R.string.layout_rules_set_copied, android.widget.Toast.LENGTH_SHORT).show()
+                com.wasimaster.wmkeyboard.core.util.AppToast.makeText(context, R.string.layout_rules_set_copied, com.wasimaster.wmkeyboard.core.util.AppToast.LENGTH_SHORT).show()
             }
         }
     }

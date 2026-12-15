@@ -22,6 +22,7 @@ import com.wasimaster.wmkeyboard.core.tools.ToolHttp
 import com.wasimaster.wmkeyboard.core.tools.TranscriptionClient
 import com.wasimaster.wmkeyboard.core.voice.VoiceBias
 import com.wasimaster.wmkeyboard.core.voice.VoiceBiasRequest
+import com.wasimaster.wmkeyboard.core.voice.VoiceChoices
 import com.wasimaster.wmkeyboard.core.voice.VoiceClipGate
 import com.wasimaster.wmkeyboard.core.voice.VoiceDenoise
 import com.wasimaster.wmkeyboard.core.voice.VoiceInputEngine
@@ -298,21 +299,29 @@ class AppDictation(
      * engines, then Whisper, as the keyboard falls back offline.
      */
     private fun fallbackVoice(): Local? {
-        if (whistleCovers() && WhistleModelStore.isReady(filesDir)) {
-            Local.Whistle.takeIf(::runtimeHere)?.let { return it }
+        // The engine picked to stand in goes first, as it does in the keyboard (#1812).
+        for (engine in VoiceChoices.standInOrder(settings.voiceBar.offlineEngine)) {
+            standIn(engine)?.takeIf(::runtimeHere)?.let { return it }
         }
-        for (engine in EtEngine.entries) {
-            if (etCovers(engine)) {
-                EtStore.active(filesDir, engine, languageIds)?.let { Local.Et(it) }?.takeIf(::runtimeHere)?.let { return it }
-            }
+        return null
+    }
+
+    /** [engine] on the model it would run for these languages, or null when it cannot take them. */
+    private fun standIn(engine: String): Local? = when (engine) {
+        VoiceChoices.WHISTLE -> Local.Whistle.takeIf { whistleCovers() && WhistleModelStore.isReady(filesDir) }
+        VoiceChoices.WHISPER -> if (!isWhisperEnabled()) {
+            null
+        } else {
+            WhisperStore.modelForLanguage(
+                filesDir,
+                languageIds.first(),
+                settings.whisper.modelId,
+                settings.whisper.modelByLang,
+            )?.let { Local.Whisper(it) }
         }
-        if (!isWhisperEnabled()) return null
-        return WhisperStore.modelForLanguage(
-            filesDir,
-            languageIds.first(),
-            settings.whisper.modelId,
-            settings.whisper.modelByLang,
-        )?.let { Local.Whisper(it) }?.takeIf(::runtimeHere)
+        else -> EtEngine.byId(engine)?.takeIf(::etCovers)
+            ?.let { EtStore.active(filesDir, it, languageIds) }
+            ?.let { Local.Et(it) }
     }
 
     /**
@@ -356,11 +365,16 @@ class AppDictation(
     private fun startCapture(voice: Local?) {
         val live = (voice as? Local.Et)?.model?.takeIf { liveEngine(it.engine) }
         val parakeet = (voice as? Local.Et)?.model?.takeIf { it.engine == EtEngine.PARAKEET }
-        val maxSeconds = when {
+        val ownSeconds = when {
             parakeet != null -> ParakeetEngine.maxClipSeconds(filesDir, parakeet)
             (voice as? Local.Whisper)?.model?.ggml == true || live != null -> WhisperCppPlan.MAX_CLIP_SECONDS
+            // The server or Gemini: no 30-second window of its own.
+            voice == null -> WhisperCppPlan.MAX_CLIP_SECONDS
             else -> WhisperMel.CHUNK_SECONDS
         }
+        // A full clip ends the request here, so "Longest clip" (#1809) may
+        // give one more room, never less.
+        val maxSeconds = maxOf(ownSeconds, settings.voiceBar.clipSeconds)
         val denoise = settings.whisper.denoise
             .takeIf { voice != null && it != VoiceDenoise.OFF }
             ?.let { VoiceDenoise.newStream(it, filesDir) }

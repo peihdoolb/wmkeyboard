@@ -93,8 +93,8 @@
     <string name="keypress_popup_max_duration_subtitle">A limit that hides a bubble left on screen by lag</string>
     <string name="keypress_popup_max_duration_info">The bubble normally disappears when you lift your finger. If the keyboard lags, most often as it inserts a new line, it can miss the release and the bubble stays on screen.\n\nThis is the hard limit on the life of the bubble, measured from the press. After this time the bubble always hides.\n\nUnlike the minimum, this is not about feel. It exists only to recover from a lost release, so keep it high unless you still see a bubble that stays.</string>
 
-    <string name="keypress_popup_on_key_title">Popup on key</string>
-    <string name="keypress_popup_on_key_subtitle">Grow the bubble upward from the pressed key itself</string>
+    <string name="keypress_popup_on_key_title">Popup grows out of the key</string>
+    <string name="keypress_popup_on_key_subtitle">The bubble rises from the key you press. Off, it floats above your finger</string>
     <string name="keypress_popup_on_key_info">On: the bubble sits on the key that you press and stretches upward. It is as wide as the key, with a large character near its top. This is the look of a stock keyboard.\n\nOff: a small bubble floats above your fingertip, with a gap.</string>
 
     <string name="keypress_popup_font_size_title">Popup font size</string>
@@ -103,13 +103,13 @@
 
     <string name="keypress_popup_height_title">Popup height</string>
     <string name="keypress_popup_height_subtitle">Height of the key preview bubble</string>
-    <!-- "Popup on key" is the title of the setting keypress_popup_on_key_title. -->
-    <string name="keypress_popup_height_info">This is the height of the character bubble. With \"Popup on key\" turned on, the keyboard measures it from the bottom of the key that you press. A bubble taller than the key goes above it and stays visible past your finger.\n\nEach of the two bubble styles keeps its own height, because a floating bubble starts above the key and needs less of it. Turn \"Popup on key\" on or off, and this slider shows the height of that style.</string>
+    <!-- "Popup grows out of the key" is the title of the setting keypress_popup_on_key_title. -->
+    <string name="keypress_popup_height_info">This is the height of the character bubble. With \"Popup grows out of the key\" turned on, the keyboard measures it from the bottom of the key that you press. A bubble taller than the key goes above it and stays visible past your finger.\n\nEach of the two bubble styles keeps its own height, because a floating bubble starts above the key and needs less of it. Turn \"Popup grows out of the key\" on or off, and this slider shows the height of that style.</string>
 
     <string name="keypress_popup_offset_y_title">Popup distance above key</string>
     <string name="keypress_popup_offset_y_subtitle">How far the floating bubble sits above the key</string>
-    <!-- "Popup on key" is the title of the setting keypress_popup_on_key_title. -->
-    <string name="keypress_popup_offset_y_info">The floating bubble sits above the key that you press. If your finger covers it, raise this distance until you can read it.\n\nThis applies only while \"Popup on key\" is off. The on-key bubble grows out of the key itself, so it has no distance to set. Use \"Popup height\" for that style.</string>
+    <!-- "Popup grows out of the key" is the title of the setting keypress_popup_on_key_title. -->
+    <string name="keypress_popup_offset_y_info">The floating bubble sits above the key that you press. If your finger covers it, raise this distance until you can read it.\n\nThis applies only while \"Popup grows out of the key\" is off. The on-key bubble grows out of the key itself, so it has no distance to set. Use \"Popup height\" for that style.</string>
 
     <string name="keypress_popup_offset_x_title">Popup sideways shift</string>
     <string name="keypress_popup_offset_x_subtitle">Move the floating bubble left or right of the key</string>
@@ -278,6 +278,15 @@
     <string name="keypress_long_press_hints_info">A small label in the top right corner of each key shows its first press and hold character. This is the digit, symbol or accent at the start of the popup. Keys that run a clipboard shortcut below show no hint.\n\nThe Enter key\'s corner glyph follows this too. In a chat or search field it shows the line break or the app\'s action, whichever the key is not doing, so turning this off also clears that corner.</string>
 
 
+    <!-- Where the small character in a key's corner comes from. -->
+    <string name="keypress_hint_source_title">Corner hint source</string>
+    <string name="keypress_hint_source_subtitle">Which character the corner of a key shows: the first one under a press and hold, or the one Shift types</string>
+    <string name="keypress_hint_source_info">On layouts such as Thai, Lao and Arabic, Shift puts another letter on most keys. Pick Shift to see those letters in the corners without pressing it.\n\nShift characters are drawn even while Press and hold hints is off, and so is a hint a layout wrote itself. With Press and hold hints on, a key whose Shift only makes a capital letter keeps its press and hold character.\n\nA swipe down for the corner hint types what the corner shows. A layout, or one key of it, can have its own answer in the layout editor.</string>
+    <string name="keypress_hint_source_hold">Press and hold</string>
+    <string name="keypress_hint_source_hold_desc">The first character in the key\'s popup</string>
+    <string name="keypress_hint_source_shift">Shift</string>
+    <string name="keypress_hint_source_shift_desc">The character the key types with Shift on</string>
+
     <!-- What a key's corner hint does while Shift is on and the key itself shows the same character. -->
     <string name="keypress_shift_hints_title">Repeated hint with Shift on</string>
     <string name="keypress_shift_hints_subtitle">What the corner shows when Shift puts the same character on the key</string>
@@ -300,7 +309,8 @@
     <string name="keypress_top_row_holds_auto">Auto</string>
     <string name="keypress_hold_symbols_title">Your hold symbols</string>
     <string name="keypress_hold_symbols_subtitle">Pick the symbol each letter holds, on every layout</string>
-    <string name="keypress_hold_symbols_info">Type a symbol under a letter and a press and hold on that letter offers it first, on every layout, in place of the symbol or digit the layout puts there; the corner hint shows it too. Several symbols split by spaces fill the popup in that order. Leave a box empty to keep the layout\'s own. SwiftKey, Gboard and Samsung fill in the set each of those keyboards uses.</string>
+    <string name="keypress_hold_symbols_info">Type a symbol under a letter and a press and hold on that letter offers it first, on every layout, in place of the symbol or digit the layout puts there; the corner hint shows it too. Several symbols split by spaces fill the popup in that order. Leave a box empty to keep the layout\'s own. The boxes stand in the order of the layout you type on. SwiftKey, Gboard and Samsung fill in the set each of those keyboards uses, each symbol in the same place on the keyboard as on theirs.</string>
+    <string name="keypress_hold_symbols_others">Letters of other layouts</string>
     <string name="keypress_hold_symbols_swiftkey">SwiftKey</string>
     <string name="keypress_hold_symbols_gboard">Gboard</string>
     <string name="keypress_hold_symbols_samsung">Samsung</string>
@@ -308,7 +318,7 @@
     <string name="keypress_hold_symbols_digits">Number row</string>
     <string name="keypress_hold_symbols_digits_info">What each digit holds, on the number row or a layout\'s own row of digits, in place of its own popup. Gboard and Samsung fill these in; SwiftKey leaves the digits as they are.</string>
     <string name="keypress_hold_symbols_number_row">Under a number row</string>
-    <string name="keypress_hold_symbols_number_row_info">What q to p hold while a row of digits sits above them, the number row or one the layout draws itself. A box left empty keeps that letter\'s box from the rows above. Gboard fills these in; SwiftKey keeps its digits there and Samsung has none to trade.</string>
+    <string name="keypress_hold_symbols_number_row_info">What the top row of letters holds while a row of digits sits above them, the number row or one the layout draws itself. A box left empty keeps that letter\'s box from the rows above. Gboard fills these in; SwiftKey keeps its digits there and Samsung has none to trade.</string>
     <string name="keypress_top_row_holds_digits">Digits</string>
     <string name="keypress_top_row_holds_symbols">Symbols</string>
     <string name="keypress_top_row_holds_none">None</string>

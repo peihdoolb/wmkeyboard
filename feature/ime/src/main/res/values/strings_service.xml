@@ -41,6 +41,8 @@
     <string name="ime_translate_server_label">Your server</string>
     <string name="ime_translate_offline_standin_label">On device, offline</string>
     <string name="ime_offline_fallback_toast">No connection. The on-device model answers instead.</string>
+    <!-- Voice typing, with Stay on the phone in incognito on and incognito running. -->
+    <string name="ime_voice_incognito_fallback_toast">Incognito is on. Voice typing stays on the phone.</string>
     <string name="ime_grammar_unavailable_info">This build of the app does not include the grammar engine. The file <xliff:g id="library_file" example="libharper_jni.so">libharper_jni.so</xliff:g> is missing.</string>
     <string name="ime_grammar_module_installing_info">The grammar checker is an extra part of the keyboard, and it is downloading…</string>
     <string name="ime_grammar_module_failed_info">The grammar checker did not download. Check the connection, then open this panel again.</string>
@@ -87,6 +89,8 @@
     <string name="ime_ai_open_settings_action">Open settings</string>
     <string name="ime_ai_download_model_action">Download a model</string>
     <string name="ime_ai_run_action">Run</string>
+    <!-- Chip shown after an AI result replaced the user's text. Puts the user's own text back. -->
+    <string name="ime_ai_undo_rewrite">Undo rewrite</string>
     <!-- Chip next to Run that opens a list of the instructions typed before. -->
     <string name="ime_ai_recent_action">Recent</string>
     <!-- Chip shown while that list is open: empties it. -->
@@ -291,6 +295,7 @@
     <!-- GIF is an image format. Keep it as it is. The keyboard shows this
          while it changes an animated sticker to a GIF file. It does that for
          an app that does not play an animated sticker as it is. -->
+    <string name="ime_service_converting_to_sticker_toast">The keyboard makes this into a sticker WhatsApp can take…</string>
     <string name="ime_service_converting_to_gif_toast">The keyboard sends this animated sticker as a GIF, so that it moves in this app…</string>
     <string name="ime_service_image_not_accepted_toast">This app does not accept images here. The keyboard copied the image. Paste it instead.</string>
     <string name="ime_service_folder_insert_toast">The keyboard cannot insert a folder. It typed the name and copied the folder for you to paste.</string>
@@ -341,6 +346,9 @@
     <string name="ime_floating_dismiss_target">Drop here to hide the button</string>
     <string name="ime_floating_menu_empty">The quick menu is empty. Add actions to it in the floating button settings.</string>
     <string name="ime_floating_button_hidden_toast">Floating button hidden until the keyboard next opens</string>
+    <!-- The button while another keyboard is in use (Stay with other keyboards). -->
+    <string name="ime_floating_away_hidden">Floating button hidden until you switch keyboards again</string>
+    <string name="ime_floating_away_failed">Android did not switch to WM Keyboard. Pick it in Android\'s keyboard list and try again.</string>
     <string name="ime_floating_button_hidden_open_toast">Floating button hidden until the keyboard closes</string>
     <!-- A slot that opens an app (#922), named here only when the app is gone. -->
     <string name="ime_floating_app_label">Open an app</string>
@@ -426,6 +434,7 @@
 
     <!-- What holding a greyed-out button on the keyboard says: why it cannot
          be pressed yet. Short sentences, read in a small bubble. -->
+    <string name="ime_disabled_no_more_words">The strip already has every word there is for this.</string>
     <string name="ime_disabled_translate_nothing">Nothing is translated yet. Type or paste the text to translate first.</string>
     <string name="ime_disabled_translate_empty_box">The box is empty, or its translation is still on its way.</string>
     <string name="ime_disabled_translate_same_language">The text is already in the language you translate to.</string>

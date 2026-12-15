@@ -44,7 +44,9 @@ Before this panel became a layout, its four keys sat in a column down the right 
 
 <SettingsPath path="Tools / Handwriting / Full-screen writing" />
 
-Tap the expand button in the top-right corner of the panel and the canvas leaves the keyboard: it covers the whole screen, see-through, so you write straight over the app and watch each word land in the text field. The keyboard shrinks to a small bar at the bottom with the recogniser's other readings of the last word (tap one to swap it in), and keys for undo stroke, <KeyCap>Delete</KeyCap>, <KeyCap>Space</KeyCap>, <KeyCap>Enter</KeyCap>, a shrink button back to the panel, and a keyboard button that closes handwriting. It works the same with the keyboard floating. While the canvas is up, the app keeps its full height and never jumps around under your ink.
+Tap the expand button in the top-right corner of the panel and the canvas leaves the keyboard: it covers the whole screen, see-through, so you write straight over the app and watch each word land in the text field. The keyboard shrinks to a small bar at the bottom with the recogniser's other readings of the last word (tap one to swap it in), and keys for undo stroke, <KeyCap>Delete</KeyCap>, <KeyCap>Space</KeyCap>, <KeyCap>Enter</KeyCap>, a shrink button back to the panel, and a keyboard button that closes handwriting. It works the same with the keyboard floating.
+
+The bar rests at the bottom of the screen and the app ends above it, so a chat's text field stays in view while you write, and the app holds still under your ink from then on. Drag the handle along the bar's top edge to put the bar anywhere else, sideways too where it is narrower than the screen. Away from the bottom it floats over the app, which then has its full height. A tap on the handle sends the bar to the top of the screen, and the next one back to the bottom. It stays where you left it the next time. Up to 0.6.9rc1 the bar could not be moved and lay over a text field at the bottom of the screen.
 
 A see-through canvas has to decide which touches are writing and which are meant for the app. **Full-screen writing** picks how:
 
@@ -100,7 +102,7 @@ If an enabled language has no ink model, it's called out separately underneath t
 
 <SettingsPath path="Tools / Handwriting / Offline recogniser for Chinese and Japanese" />
 
-[zinnia](https://github.com/taku910/zinnia) is a small open-source recogniser (BSD licence) that runs on the phone with models from the [Tegaki project](https://github.com/tegaki/tegaki). It reads Chinese and Japanese, and it takes over handwriting for them in three cases:
+[zinnia](https://github.com/taku910/zinnia) is a small open-source recogniser (BSD licence) that runs on the phone. Its Japanese model is the [Tegaki project](https://github.com/tegaki/tegaki)'s, and its Chinese ones are trained for this keyboard on Tegaki's drawings. It reads Chinese and Japanese, and it takes over handwriting for them in three cases:
 
 - In the F-Droid build, which has no ML Kit. zinnia is the only recogniser there, so handwriting works in Chinese and Japanese and in no other language, with no switch to set.
 - For Cantonese, in every build. ML Kit has no Cantonese model, so Cantonese writes with zinnia's Traditional Chinese one.
@@ -111,10 +113,12 @@ Chinese has two zinnia models, one for Simplified and one for Traditional charac
 | Model | Characters | Download |
 |---|---|---|
 | Japanese | 6,420 (kana and the common kanji) | 26.1 MB |
-| Simplified Chinese | 6,763 (all of GB 2312) | 26.8 MB |
-| Traditional Chinese | 11,853 (Big5) | 52.2 MB |
+| Simplified Chinese | 6,763 (all of GB 2312) | 27.2 MB |
+| Traditional Chinese | 11,853 (Big5) | 51.5 MB |
 
 The download is the model and, the first time, zinnia's own library (about 450 KB). One press fetches both; the offer says so first, and the panel and the settings row name the step that is running (**Step 1 of 2** for the library, **Step 2 of 2** for the model). On the F-Droid build the library is one of the [feature libraries](/privacy/network/), so it needs **Download feature libraries** turned on under Privacy first, and the panel says so if it is off. The models come from the project's data repository and are checked against the checksum the app ships with. A phone that cannot download can import a model file: the model's row under **Import from a file** links to it.
+
+The Chinese models are new after 0.6.9rc1. Before that they were Tegaki's own, which knew some characters only in an unusual stroke order: 好, 她 and 妈, written the way they are taught, came out as something else. On neat drawings in the standard order the Simplified model now puts the right character first 95.5% of the time, up from 76.9%, and the Traditional one 89.2%, up from 71.6%. If you already have the old model, it keeps working, and the empty canvas shows **Get the better model** with the size of the download; the same download is on the model's row under Recognition models.
 
 zinnia reads one character at a time. Write a line of characters with a gap between each, and the keyboard cuts the ink at the gaps and reads every way of joining the pieces back up, so a character whose halves stand apart (石 and 艮 in 硍) is not read as two. The reading zinnia is surest of commits, and the next ones wait in the suggestion strip. It is less accurate than ML Kit, especially for hurried or cursive writing, and it does not use the text before the cursor.
 
@@ -145,6 +149,7 @@ Write a word or a few words on one line. Several words written in one go are rea
 The panel is also the **Handwriting** bundle on [Extensions](/reference/settings/extensions/). Off there, the tool leaves the toolbar, the toolbox and the Tools list, and the models you downloaded stay on the phone.
 
 - **Stylus only**: off by default. With it on, only a stylus (S Pen or similar) draws on the canvas, and finger touches are ignored completely. Even with it off, a finger touch is briefly ignored right after a stylus stroke, so a palm resting on the screen while you write doesn't add stray ink.
+- **BOOX low-latency ink**: off by default, and shown only in the BOOX build running on an Onyx BOOX e-ink device. The pen's strokes are drawn by the screen's own fast pen mode, so ink keeps up with the stylus. Only the panel docked in the keyboard uses it. Turn it off if buttons, finished ink or recognized text stop refreshing properly.
 - **Automatic space**: on by default. Inserts a space between words you write one after another, but never before punctuation, and never next to Chinese, Japanese, Thai or another script written without spaces.
 - **Offline recogniser for Chinese and Japanese**: off by default, and shown only where ML Kit is in the build. With it on, Chinese and Japanese read through zinnia; see [zinnia for Chinese and Japanese](#zinnia-for-chinese-and-japanese).
 - **Panel layout**: opens the layout editor described in [The panel is a layout](#the-panel-is-a-layout).

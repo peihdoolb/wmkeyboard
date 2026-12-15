@@ -51,13 +51,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,10 +65,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.wasimaster.wmkeyboard.core.files.DocFiles
 import com.wasimaster.wmkeyboard.core.files.FileEntry
+import com.wasimaster.wmkeyboard.core.files.RemoteFiles
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Check
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ChevronRight
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Close
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.PushPin
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.R
 import com.wasimaster.wmkeyboard.ime.files.FileAction
 import com.wasimaster.wmkeyboard.ime.files.FileManagerUi
@@ -76,6 +79,7 @@ import com.wasimaster.wmkeyboard.ime.files.FilePane
 import com.wasimaster.wmkeyboard.ime.files.FileView
 import com.wasimaster.wmkeyboard.ime.files.fileCrumbs
 import com.wasimaster.wmkeyboard.ime.files.folderCrumbs
+import com.wasimaster.wmkeyboard.ime.ui.LocalInFloatingBox
 import com.wasimaster.wmkeyboard.ime.ui.LocalKbTheme
 import com.wasimaster.wmkeyboard.ime.ui.maxContrastOn
 import kotlinx.coroutines.Job
@@ -189,12 +193,15 @@ private fun Crumb(label: String, current: Boolean, onClick: () -> Unit) {
  *
  * One gesture handler covers every cell, as the gallery's does: a tap does
  * what a tap does, a hold picks, and a hold that then slides picks everything
- * it passes, scrolling as it nears an edge.
+ * it passes, scrolling as it nears an edge. A hold on a file already picked,
+ * or one that slides out into the other list ([index] is this one's place),
+ * carries the picked files instead, to a folder they are let go on.
  */
 @Composable
 internal fun Listing(
     ui: FileManagerUi,
     pane: FilePane,
+    index: Int,
     active: Boolean,
     compact: Boolean,
     focusedRow: Int?,
@@ -221,10 +228,12 @@ internal fun Listing(
                 }
             pane.entries.isEmpty() -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 val filtered = ui.request?.mimes?.isNotEmpty() == true
+                val remote = (pane.view as? FileView.Folder)?.let { RemoteFiles.isRemote(it.path) } == true
                 Text(
                     stringResource(
                         when {
                             query != null -> R.string.ime_files_search_empty
+                            pane.unreadable && remote -> R.string.ime_files_unreadable_remote
                             pane.unreadable -> R.string.ime_files_unreadable
                             filtered -> R.string.ime_files_empty_filtered
                             else -> R.string.ime_files_empty
@@ -235,7 +244,7 @@ internal fun Listing(
                     textAlign = TextAlign.Center,
                 )
             }
-            else -> EntryGrid(ui, pane, grid = ui.grid && query == null, compact = compact, search = query != null, focusedRow = focusedRow, act = act)
+            else -> EntryGrid(ui, pane, index, grid = ui.grid && query == null, compact = compact, search = query != null, focusedRow = focusedRow, act = act)
         }
     }
 }
@@ -244,6 +253,7 @@ internal fun Listing(
 private fun EntryGrid(
     ui: FileManagerUi,
     pane: FilePane,
+    paneIndex: Int,
     grid: Boolean,
     compact: Boolean,
     search: Boolean,
@@ -272,6 +282,9 @@ private fun EntryGrid(
     val density = LocalDensity.current
     val slop = LocalViewConfiguration.current.touchSlop
     val entries by rememberUpdatedState(pane.entries)
+    // The gesture below outlives many draws, and which list is active changes between them.
+    val onAct by rememberUpdatedState(act)
+    val drag = LocalFileDrag.current
     var heightPx by remember { mutableIntStateOf(1) }
     val columns = if (grid) (if (compact) 2 else 4) else 1
 
@@ -279,16 +292,27 @@ private fun EntryGrid(
         pos.x >= i.offset.x && pos.x < i.offset.x + i.size.width && pos.y >= i.offset.y && pos.y < i.offset.y + i.size.height
     }?.index
 
-    Box(Modifier.fillMaxSize().onSizeChanged { heightPx = it.height }) {
+    val rows = remember(state) { FileDrag.Rows(state) { pos -> hit(pos)?.let { entries.getOrNull(it) } } }
+    DisposableEffect(drag, rows, paneIndex) {
+        drag.rows[paneIndex] = rows
+        onDispose { if (drag.rows[paneIndex] === rows) drag.rows.remove(paneIndex) }
+    }
+
+    Box(Modifier.fillMaxSize().onSizeChanged { heightPx = it.height }.onGloballyPositioned { rows.bounds = it.boundsInRoot() }) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(columns),
+            // A floating box and a full screen are of any width: as many as fit.
+            columns = if (grid && LocalInFloatingBox.current) {
+                GridCells.Adaptive(if (compact) 68.dp else 84.dp)
+            } else {
+                GridCells.Fixed(columns)
+            },
             state = state,
             contentPadding = if (grid) PaddingValues(horizontal = 8.dp, vertical = 4.dp) else PaddingValues(bottom = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(if (grid) 8.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(if (grid) 10.dp else 0.dp),
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(grid) {
+                .pointerInput(grid, paneIndex) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         val start = hit(down.position) ?: return@awaitEachGesture
@@ -297,50 +321,77 @@ private fun EntryGrid(
                             // Lifted before the hold: a tap, unless the list took it as a scroll.
                             val up = currentEvent.changes.firstOrNull { it.id == down.id }
                             if (up == null || up.pressed || up.isConsumed) return@awaitEachGesture
-                            entries.getOrNull(start)?.let { act(FileAction.Tap(it)) }
+                            entries.getOrNull(start)?.let { onAct(FileAction.Tap(it)) }
                             return@awaitEachGesture
                         }
                         val first = entries.getOrNull(start) ?: return@awaitEachGesture
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        act(FileAction.Hold(first))
+                        // Only the Files tool moves files about; a tool's pick is for picking.
+                        val canDrag = drag.ui.request == null
+                        val picked = first.path in drag.ui.selection
+                        onAct(FileAction.Hold(first))
                         var sweeping = false
+                        var dragging = false
                         var last = start
                         var scroller: Job? = null
                         var pointer = long.position
-                        while (true) {
-                            val e = awaitPointerEvent(PointerEventPass.Initial)
-                            val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!c.pressed) break
-                            pointer = c.position
-                            if (!sweeping && (c.position - down.position).getDistance() > slop) sweeping = true
-                            c.consume()
-                            if (!sweeping) continue
-                            if (scroller == null) {
-                                scroller = scope.launch {
-                                    while (isActive) {
-                                        val edge = with(density) { EDGE.toPx() }
-                                        val speed = when {
-                                            pointer.y < edge -> -(edge - pointer.y)
-                                            pointer.y > heightPx - edge -> pointer.y - (heightPx - edge)
-                                            else -> 0f
+                        try {
+                            while (true) {
+                                val e = awaitPointerEvent(PointerEventPass.Initial)
+                                val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!c.pressed) {
+                                    val target = drag.target
+                                    if (dragging && target != null) onAct(FileAction.DropInto(target.folder, target.label))
+                                    break
+                                }
+                                pointer = c.position
+                                if (!sweeping && (c.position - down.position).getDistance() > slop) {
+                                    sweeping = true
+                                    dragging = canDrag && picked
+                                }
+                                c.consume()
+                                if (!sweeping) continue
+                                if (!dragging && canDrag && drag.ui.twoPanes && (pointer.x < 0f || pointer.x > size.width)) dragging = true
+                                if (dragging) drag.moveTo(rows.bounds.topLeft + pointer, paneIndex)
+                                if (scroller == null) {
+                                    scroller = scope.launch {
+                                        while (isActive) {
+                                            val edge = with(density) { EDGE.toPx() }
+                                            // A drag scrolls whichever list it is over; a sweep only its own.
+                                            val over = if (dragging) drag.under(rows.bounds.topLeft + pointer) else rows
+                                            val y = if (over != null) rows.bounds.top + pointer.y - over.bounds.top else 0f
+                                            val height = if (over === rows) heightPx.toFloat() else over?.bounds?.height ?: 0f
+                                            val speed = when {
+                                                over == null -> 0f
+                                                y < edge -> -(edge - y)
+                                                y > height - edge -> y - (height - edge)
+                                                else -> 0f
+                                            }
+                                            if (over != null && speed != 0f) {
+                                                over.grid.scrollBy(speed * EDGE_SPEED)
+                                                if (dragging) drag.moveTo(rows.bounds.topLeft + pointer, paneIndex)
+                                            }
+                                            delay(16)
                                         }
-                                        if (speed != 0f) state.scrollBy(speed * EDGE_SPEED)
-                                        delay(16)
                                     }
                                 }
+                                if (dragging) continue
+                                val now = hit(pointer) ?: continue
+                                if (now == last) continue
+                                last = now
+                                onAct(FileAction.SelectRange(start, now))
                             }
-                            val now = hit(pointer) ?: continue
-                            if (now == last) continue
-                            last = now
-                            act(FileAction.SelectRange(start, now))
+                        } finally {
+                            scroller?.cancel()
+                            drag.end()
                         }
-                        scroller?.cancel()
                     }
                 },
         ) {
             itemsIndexed(pane.entries, key = { _, it -> it.path }, contentType = { _, _ -> if (grid) "cell" else "row" }) { index, entry ->
                 val picked = entry.path in ui.selection
-                val focused = focusedRow == index
+                // A folder the dragged files would go into lights up as the focused row does.
+                val focused = focusedRow == index || drag.target?.row == entry.path
                 if (grid) {
                     GridCell(entry, picked, focused, ui.selecting || ui.selection.isNotEmpty(), ui.prefs.thumbnails, compact)
                 } else {

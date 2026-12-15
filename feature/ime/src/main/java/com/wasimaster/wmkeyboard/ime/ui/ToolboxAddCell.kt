@@ -21,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,16 +31,17 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Add
 import com.wasimaster.wmkeyboard.core.settings.ToolKey
 import com.wasimaster.wmkeyboard.core.theme.FrostSurface
 import com.wasimaster.wmkeyboard.core.ui.FitWordsText
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.R
 
 /**
  * Whether the toolbox grid ends in the "+" (#1475): at its top level only,
  * with no search, open folder or drag ([busy]), and only while the grid leaves
- * out a tool it could show.
+ * out a tool it could show and the cell is not switched off.
  */
 internal fun toolboxAddCellShown(state: KeyboardUiState, busy: Boolean): Boolean =
-    !busy && toolboxLeavesToolsOut(state)
+    !busy && state.settings.toolbox.addCell && toolboxLeavesToolsOut(state)
 
 /**
  * Whether a tool is out of the toolbox grid only because it was hidden from

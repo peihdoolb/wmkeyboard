@@ -43,7 +43,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -58,10 +57,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.material.icons.Icons
 import com.wasimaster.wmkeyboard.core.icons.symbols.automirrored.outlined.KeyboardArrowRight
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.FormatListNumbered
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.History
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Sms
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Tune
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.tools.SmartSuggest
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.R
 
 /**
@@ -357,12 +358,18 @@ internal fun SmartSuggestionChip(
                         .padding(horizontal = 9.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // A line from a clip goes to that clip among its neighbours (#1099).
+                    val fromClip = spot?.clip == true
                     Icon(
-                        if (contact) Icons.Outlined.Sms else Icons.Outlined.Tune,
-                        contentDescription = if (contact) {
-                            stringResource(R.string.ime_smart_contact_message, hit.query)
-                        } else {
-                            stringResource(R.string.ime_smart_open_tool, toolLabel(hit.tool))
+                        when {
+                            contact -> Icons.Outlined.Sms
+                            fromClip -> Icons.Outlined.History
+                            else -> Icons.Outlined.Tune
+                        },
+                        contentDescription = when {
+                            contact -> stringResource(R.string.ime_smart_contact_message, hit.query)
+                            fromClip -> stringResource(R.string.ime_clip_show_in_history)
+                            else -> stringResource(R.string.ime_smart_open_tool, toolLabel(hit.tool))
                         },
                         tint = tint.copy(alpha = 0.85f),
                         modifier = Modifier.size(m.close + 2.dp),

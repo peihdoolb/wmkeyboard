@@ -79,6 +79,7 @@ export const ROUTES: RouteSpec[] = [
 
 	{ pattern: 'appearance', label: 'Appearance', group: 'Appearance' },
 	{ pattern: 'appearance/keys', label: 'Keys', group: 'Appearance' },
+	{ pattern: 'appearance/animations', label: 'Animations', group: 'Appearance' },
 	{ pattern: 'appearance/toolbar', label: 'Toolbar', group: 'Appearance' },
 	{ pattern: 'appearance/toolbox', label: 'Toolbox', group: 'Appearance' },
 	{ pattern: 'appearance/toolbox/arrange', label: 'Arrange the toolbox', group: 'Appearance' },
@@ -508,8 +509,8 @@ export const TOOL_NAMES = [
 	'HOME_ASSISTANT', 'GALLERY', 'LANGUAGE', 'CLIPBOARD_SEARCH', 'RECENT_COPIES', 'TEXT_REPEAT', 'SEND_FILES',
 	'LEAVE_FIELD', 'READ_BACK', 'QUICK_NOTE', 'DEBUG_INFO', 'HOMOPHONES', 'TYPE_CLIPBOARD', 'TODO', 'WM_PASS',
 	'EMOJI_MIX', 'MUSIC_ID', 'SPEED_TEST', 'SCREENSHOT', 'PRIVACY_SHADE', 'CLEAR_FIELD', 'FILES', 'TIMESTAMP',
-	'SYSTEM_BACK', 'SYSTEM_HOME', 'SYSTEM_RECENTS', 'WM_CHROMA', 'PASSWORD_MANAGER',
-	'SUGGESTION_BAR',
+	'SYSTEM_BACK', 'SYSTEM_HOME', 'SYSTEM_RECENTS', 'SYSTEM_NOTIFICATIONS', 'SYSTEM_QUICK_SETTINGS',
+	'WM_CHROMA', 'REMOTE', 'PASSWORD_MANAGER', 'SUGGESTION_BAR', 'BROWSER',
 ];
 
 /**
@@ -539,7 +540,7 @@ export const PANEL_NAMES = ['EMOJI', 'GIF', 'STICKER', 'CLIPBOARD', 'TEXT_EDIT',
 export const SCRIPT_NAMES = [
 	'LATIN', 'BENGALI', 'ARABIC', 'HEBREW', 'ARMENIAN', 'GEORGIAN', 'DEVANAGARI', 'GURMUKHI', 'GUJARATI', 'ORIYA',
 	'TAMIL', 'TELUGU', 'KANNADA', 'MALAYALAM', 'SINHALA', 'THAI', 'LAO', 'KHMER', 'MYANMAR', 'ETHIOPIC', 'HANGUL', 'JAPANESE', 'HAN',
-	'PIQAD',
+	'PIQAD', 'SIGNWRITING',
 ];
 
 /** `StorageCategories` ids, the accepted values of `storage/{category}`. */
@@ -548,7 +549,7 @@ export const STORAGE_IDS = [
 	'glide_models', 'ai_models', 'punct_model', 'punct', 'neural_phonetic', 'xlit', 'romanized_dictation',
 	'meaning_models', 'sticker_models', 'ocr_packs', 'gif_packs', 'yomichan', 'addon_index', 'language_packs',
 	'help_pictures', 'feature_libraries', 'themes', 'stickers', 'dynamic_stickers', 'icon_packs', 'fonts',
-	'key_sounds', 'plugins', 'learned', 'typing_stats', 'netlog', 'clipboard', 'snippets', 'ai_history',
+	'key_sounds', 'plugins', 'learned', 'typing_stats', 'netlog', 'browser', 'clipboard', 'snippets', 'ai_history',
 	'custom_wordlists', 'captures', 'settings_data', 'cache_images', 'cache_media', 'cache_llm', 'cache_addons',
 	'cache_temp', 'logs',
 ];
@@ -566,7 +567,7 @@ export const LICENSE_ASSETS = [
 	'lgpl-2.1-liblouis.txt', 'lgpl-2.1-tegaki.txt', 'lgpl-3.0.txt', 'lipi-third-party.txt', 'mit-banglatlit.txt',
 	'mit-bouncycastle.txt', 'mit-color-themes.txt', 'mit-expressive-keyboard.txt', 'mit-eyo.txt',
 	'mit-fasttext.txt', 'mit-gemoji.txt', 'mit-hazm.txt', 'mit-indicxlit.txt', 'mit-keyman.txt', 'mit-khipro.txt',
-	'mit-llama-cpp.txt', 'mit-moonshine.txt', 'mit-onnxruntime.txt', 'mit-pymini.txt', 'mit-silero-vad.txt',
+	'mit-llama-cpp.txt', 'mit-moonshine.txt', 'mit-neptype.txt', 'mit-onnxruntime.txt', 'mit-pymini.txt', 'mit-silero-vad.txt',
 	'mit-taesd.txt', 'mit-waifu2x.txt', 'mit-whisper-android.txt', 'mit-whisper-cpp.txt', 'mit-whisper.txt',
 	'mit-wmkeyboard.txt', 'mozc-third-party.txt', 'mpl-1.1.txt', 'mpl-2.0-ayaspell.txt', 'mpl-2.0-hunspell-tr.txt',
 	'mpl-2.0.txt', 'numbat-third-party.txt', 'ofl-1.1-fonts.txt', 'ofl-1.1.txt', 'phonikud-notice.txt',

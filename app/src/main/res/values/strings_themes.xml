@@ -68,6 +68,16 @@
     <string name="theme_app_colors_reset_action">Reset</string>
 
     <!-- Themes screen: the automatic light and dark pair. -->
+    <!-- Content description of the eye on a theme card. %1$s is the theme name. -->
+    <string name="theme_try_desc">Preview <xliff:g id="theme_name" example="Night Owl">%1$s</xliff:g></string>
+    <string name="theme_try_use_action">Use this theme</string>
+    <!-- The two buttons put the theme in one half of Auto theme. -->
+    <string name="theme_try_light_action">Use in light mode</string>
+    <string name="theme_try_dark_action">Use in dark mode</string>
+    <!-- "Auto theme" is the title of the setting theme_auto_title. -->
+    <string name="theme_try_auto_off_body">Type on the keyboard to try the theme. Use in light mode and Use in dark mode turn on Auto theme, and the other mode keeps the theme you have now.</string>
+    <string name="theme_try_auto_on_body">Type on the keyboard to try the theme. Auto theme is on, so choose the mode that uses this theme.</string>
+
     <string name="theme_auto_section_title">Auto (light and dark)</string>
     <string name="theme_auto_section_body">The keyboard changes between a light theme and a dark theme on its own. While this is on, the theme tool on the keyboard shows only a preview. The schedule selects the active theme.</string>
     <string name="theme_auto_title">Auto theme</string>
@@ -233,6 +243,42 @@
     <string name="theme_import_wrong_file_error">That file is not a WM Keyboard theme.</string>
     <!-- Shown after a theme is imported. %1$s is the name of the theme. -->
     <string name="theme_import_done_message">The app imported <xliff:g id="theme_name" example="Midnight">%1$s</xliff:g>.</string>
+    <!-- Follows theme_import_done_message when the file holds a family of looks and only one of them is put on the keyboard. %d is how many looks. -->
+    <plurals name="theme_import_looks">
+        <item quantity="one">It has %d look.</item>
+        <item quantity="other">It has %d looks. Pick another one in Your themes.</item>
+    </plurals>
+    <!-- Follows an import message when pictures inside the theme file could not be read or saved. %d is how many. -->
+    <plurals name="theme_import_lost_pictures">
+        <item quantity="one">%d picture of the theme could not be saved, so that part looks plain. Check that the phone has free space, then import the file again.</item>
+        <item quantity="other">%d pictures of the theme could not be saved, so those parts look plain. Check that the phone has free space, then import the file again.</item>
+    </plurals>
+    <!-- Follows an export message when pictures the theme uses could not be put into the file. %d is how many. -->
+    <plurals name="theme_export_lost_pictures">
+        <item quantity="one">%d picture is not in the file, because the app could not read it. Pick that picture again in the theme, then export once more.</item>
+        <item quantity="other">%d pictures are not in the file, because the app could not read them. Pick them again in the theme, then export once more.</item>
+    </plurals>
+    <!-- Follows an export message. %d is the largest theme file the app can import, in megabytes. -->
+    <string name="theme_export_too_large">The file is larger than %d MB, the most the app can import. Use a smaller picture or a shorter GIF in the theme, then export it again.</string>
+    <!-- Asked before exporting the theme in use, when the keyboard also wears a font, icons or shapes that are settings of their own. -->
+    <string name="theme_setup_title">Share your whole setup?</string>
+    <string name="theme_setup_body">Your keyboard also uses things this theme does not hold. They can go in the file, so the keyboard looks the same on another phone:</string>
+    <string name="theme_setup_font_line">The font <xliff:g id="font_name" example="Bloxat">%1$s</xliff:g></string>
+    <string name="theme_setup_font_name_line">The name of the font <xliff:g id="font_name" example="Noto Sans CJK">%1$s</xliff:g>. The font itself is too large for the file.</string>
+    <plurals name="theme_setup_icons_line">
+        <item quantity="one">%d icon</item>
+        <item quantity="other">%d icons</item>
+    </plurals>
+    <string name="theme_setup_shapes_line">Your key sound, text sizes and the shapes of the tools and popups, where you changed them</string>
+    <string name="theme_setup_whole_action">Whole setup</string>
+    <string name="theme_setup_theme_action">Theme only</string>
+    <!-- Checkbox in the dialog that sends a theme to the community repository. -->
+    <string name="theme_setup_publish_label">Send my fonts, icons and shapes too</string>
+    <string name="theme_setup_publish_note">Only send a font or an icon pack you may pass on.</string>
+    <!-- Shown when the picked theme file could not be opened, or is larger than the app reads. -->
+    <string name="theme_import_unreadable_error">The app could not read that file. It may be larger than 64 MB, or no longer there.</string>
+    <!-- Shown when the file is a theme from this app but is cut short or damaged. -->
+    <string name="theme_import_damaged_error">That is a WM Keyboard theme, but the file is damaged or incomplete. Export it again, then send the file itself rather than its text.</string>
     <!-- Shown after the user picks several theme files at once. %d is how many
          themes the app added. The keyboard does not switch to any of them. -->
     <plurals name="theme_import_batch_saved">
@@ -308,6 +354,8 @@
     <string name="theme_background_image_title">Background image</string>
     <string name="theme_background_image_none">None. Press to select a photo</string>
     <string name="theme_background_image_replace">Press to change the image</string>
+    <string name="theme_background_image_rotates">Rotating background is on, so this picture changes by itself. One you select here shows until the next change</string>
+    <string name="theme_background_image_keys_own">On the board only. The keys have a picture of their own, under Key caps art</string>
     <string name="theme_image_opacity_title">Image opacity</string>
     <string name="theme_image_blur_title">Image blur</string>
     <!-- Slider: how bright the background photo is drawn; lower is darker. -->
@@ -435,6 +483,13 @@
     <string name="theme_enter_key_title">Enter key</string>
     <string name="theme_enter_key_icon_title">Enter key icon</string>
     <string name="theme_pressed_key_title">Pressed key</string>
+    <!-- Theme editor, Keys: the shape a key takes while a finger holds it, and
+         the ring of colour that shows round that shape. -->
+    <string name="theme_pressed_key_shape_title">Shape while pressed</string>
+    <string name="theme_pressed_key_shape_same">Same as the key</string>
+    <string name="theme_pressed_highlight_title">Highlight around a pressed key</string>
+    <string name="theme_pressed_highlight_body">While you hold a key, this color fills the key\'s usual shape and the pressed key is drawn a little smaller inside it, so the color shows all around. With Shape while pressed set to Pill, that is a pill with a rounded highlight around it.</string>
+    <string name="theme_pressed_highlight_width_title">Highlight width</string>
     <string name="theme_pressed_key_text_title">Pressed key text</string>
     <string name="theme_pressed_modifier_key_text_title">Pressed function key text</string>
     <string name="theme_pressed_enter_key_text_title">Pressed Enter icon</string>
@@ -510,6 +565,10 @@
     <string name="theme_clip_chip_background_title">Copied-text chip</string>
     <string name="theme_clip_chip_background_body">The chip on the suggestion strip that pastes what you just copied. Unset, it is a light tint of the accent colour.</string>
     <string name="theme_clip_chip_text_title">Copied-text chip text</string>
+    <!-- The small round pin and delete buttons on a clipboard card. -->
+    <string name="theme_card_button_title">Buttons on clips</string>
+    <string name="theme_card_button_body">The round buttons on a copied clip, such as pin and delete. Unset, they take the color of the keys.</string>
+    <string name="theme_card_button_icon_title">Icons on clip buttons</string>
 
     <!-- Theme editor: shadows, the popup selection and the one-handed rail. -->
     <string name="theme_key_elevation_title">Key shadow</string>
@@ -604,7 +663,10 @@
     <string name="theme_glass_blur_strength_title">Blur strength</string>
     <string name="theme_glass_blur_strength_body">How far the system blurs the app behind the board, and the keys behind a popup or menu.</string>
     <string name="theme_glass_fallback_title">Board opacity without blur</string>
-    <string name="theme_glass_fallback_body">The least opaque the board is drawn when the phone cannot blur behind it: an older Android, battery saver, the floating keyboard. The keys were made over a blur, and this keeps them readable without one.</string>
+    <string name="theme_glass_fallback_body">The least opaque the board is drawn when the phone cannot blur behind it: an older Android, battery saver, the floating keyboard. The keys were made over a blur, and this keeps them readable without one. Glass popups and menus use it too while the keys behind them are not blurred.</string>
+    <string name="theme_glass_popup_blur_title">Blur the keys behind popups</string>
+    <string name="theme_glass_popup_blur_subtitle">The whole keyboard softens while a glass popup or menu is open over it. Android 12 and later</string>
+    <string name="theme_glass_popup_blur_info">Softens every key while a glass popup or menu is open, so the popup stands out over them. Turn this off to keep the keys sharp while you hold a key and slide over its popup. The popup is then drawn at least as opaque as Board opacity without blur, so you can still read it over the keys.</string>
     <string name="theme_glass_surfaces_label">Glass surfaces</string>
     <string name="theme_glass_surface_keys">Letter keys</string>
     <string name="theme_glass_surface_modifier_keys">Modifier keys</string>

@@ -40,8 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -769,6 +770,16 @@ internal fun AiToolSettings(
                 stringResource(R.string.toolai_assistant_pick_subtitle),
             ) { openVoiceInputSettings(context, R.string.toolai_assistant_pick_hint) }
         }
+        // The gesture starts voice typing while the keyboard is up (#1681).
+        if (phoneAssistant) item(level = SettingLevel.STANDARD) {
+            ToggleSetting(
+                R.string.toolai_assistant_voice_title,
+                stringResource(R.string.toolai_assistant_voice_subtitle),
+                settings.watch { it.ai.assistantVoice },
+                info = stringResource(R.string.toolai_assistant_voice_info),
+                default = SettingsDefaults.ai.assistantVoice,
+            ) { scope.launch { repository.setAiAssistantVoice(it) } }
+        }
     }
     SettingsGroup(stringResource(R.string.toolai_ai_actions_group_title)) {
         item {
@@ -1265,7 +1276,7 @@ private fun ImportFromWmTranslate(repository: SettingsRepository) {
                             got.isEmpty() -> res.getString(R.string.toolai_ai_actions_import_wmtranslate_none)
                             else -> {
                                 got.forEach { repository.upsertAiAction(it) }
-                                res.getQuantityString(R.plurals.toolai_ai_actions_imported, got.size, got.size)
+                                res.safeQuantityString(R.plurals.toolai_ai_actions_imported, got.size, got.size)
                             }
                         }
                     }

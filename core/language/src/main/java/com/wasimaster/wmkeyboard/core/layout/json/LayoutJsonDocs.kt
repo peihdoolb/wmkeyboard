@@ -89,9 +89,31 @@ object LayoutJsonDocs {
         "LayoutSpec.shiftCornerHintMode" to
             "What a corner hint does while Shift shows the same character on the key: \"hide\" it, \"next_or_hide\" for the next " +
             "alternate, or \"keep\" it there twice. Leave it out to follow the keyboard's setting.",
+        "LayoutSpec.cornerHints" to
+            "Whether this layout's keys draw their corner hints, whatever the Press and hold hints setting says. Leave it out to " +
+            "follow the setting.",
+        "LayoutSpec.cornerHintSource" to
+            "Where the corner hints come from: \"long_press\" for the first press and hold character, or \"shift\" for the " +
+            "character Shift draws. A key whose Shift only makes a capital keeps its press and hold hint. Leave it out to " +
+            "follow the setting.",
         "LayoutSpec.ruleSets" to
             "Shared rule sets that ship with the app, by id, such as \"thai\" or \"arabic_hamza\". They run after this " +
             "layout's own rules.",
+        "LayoutSpec.addressHolds" to
+            "What the comma and full stop hold in email and web address fields, in place of the keyboard's own .com, / and the " +
+            "rest. Leave it out, or leave out one of its keys, for the keyboard's own.",
+        "AddressHolds.emailComma" to
+            "The press and hold of the @ key in an email address field, as a key. Only its popup is read: longPress, " +
+            "actionAlternates, alternateColumns and holdAsLaidOut.",
+        "AddressHolds.emailPeriod" to
+            "The press and hold of the full stop in an email address field, as a key such as {\"label\": \".\", \"longPress\": " +
+            "[\".com\", \".org\"]}. Only its popup is read. The key's usual entries follow, unless holdAsLaidOut is true.",
+        "AddressHolds.webComma" to
+            "The press and hold of the comma in a web address field, as a key. Only its popup is read. The key's usual " +
+            "entries follow, unless holdAsLaidOut is true.",
+        "AddressHolds.webPeriod" to
+            "The press and hold of the full stop in a web address field, as a key. Only its popup is read. The key's usual " +
+            "entries follow, unless holdAsLaidOut is true.",
         "SequenceRule.pattern" to
             "What the text before the cursor has to end in, the key just typed included. Characters as they are, {group} for " +
             "any one item of a character group, {{ and }} for a brace.",
@@ -120,6 +142,8 @@ object LayoutJsonDocs {
         "LayerSpec.flickHints" to
             "Whether this layer's flick keys draw their arms on the key face. Leave it out to follow the keyboard's setting.",
         "LayerSpec.shiftCornerHintMode" to "This layer's own shiftCornerHintMode, over the layout's.",
+        "LayerSpec.cornerHints" to "This layer's own cornerHints, over the layout's.",
+        "LayerSpec.cornerHintSource" to "This layer's own cornerHintSource, over the layout's.",
         "LayerSpec.afterConsonant" to
             "On the letters layer of an Indic layout, the page of vowel signs to show after a consonant. Its keys show the " +
             "consonant with each sign, and a tap replaces the vowel sign already there.",
@@ -148,6 +172,8 @@ object LayoutJsonDocs {
         "LayoutAppearance.keyGapScale" to "Multiplies the spacing between keys, for this layout only. Leave it out to follow the setting.",
         "LayoutAppearance.sidePadLeftScale" to "Multiplies the padding on the left of the board, for this layout only. Leave it out to follow the setting.",
         "LayoutAppearance.sidePadRightScale" to "Multiplies the padding on the right of the board, for this layout only. Leave it out to follow the setting.",
+        "LayoutAppearance.fillRows" to
+            "Whether a row with fewer keys is widened to reach both edges, for this layout only. Leave it out to follow Stretch short rows.",
 
         "Key.label" to "What the key shows, and what it types unless output says something else.",
         "Key.output" to "What the key types, when that is not the label.",
@@ -162,6 +188,9 @@ object LayoutJsonDocs {
         "Key.longPress" to
             "The characters a press and hold offers, in order. The first one is also the small hint in the corner of the key. " +
             "An entry can be {\"label\": \"ZWJ\", \"text\": \"\\u200D\"} to show one thing and type another.",
+        "Key.shiftLongPress" to
+            "What a press and hold offers instead of longPress while Shift is on, written the same way. Leave it out for the same " +
+            "characters either way. The keyboard adds nothing to this list.",
         "Key.actionAlternates" to
             "Press and hold entries that run an action instead of typing, such as Tab or a tool. They come after the longPress " +
             "characters.",
@@ -184,6 +213,9 @@ object LayoutJsonDocs {
         "Key.hint" to
             "Text to draw as the corner hint, in place of the first alternate, such as ,?! on a full stop. It changes " +
             "only what the corner shows, not what a hold types. iconHint wins when both are set.",
+        "Key.hintSource" to
+            "Where this key's corner hint comes from when it has no hint: \"long_press\" or \"shift\". Leave it out to follow " +
+            "the layout's cornerHintSource.",
         "Key.iconBesideLabel" to "On the space bar, draws the icon before the language name instead of in its place.",
         "Key.hideHint" to "Draws no corner hint on this key, even when it has alternates.",
         "Key.forceHint" to "Draws this key's corner hint even when hints are off in the settings. hideHint wins when both are on.",
@@ -280,6 +312,9 @@ object LayoutJsonDocs {
         "action:tool.custom" to
             "The id of one of your custom buttons to run instead of the tool, such as an app shortcut or a settings " +
             "switch. The tool then only names the key for a build without custom buttons.",
+        "action:tool.format" to
+            "What the TIMESTAMP tool types from this key: time, date_time, date_long, hijri, time_place, iso, discord or unix, " +
+            "or a format of your own such as \"{weekday}, {time12}\". Leave it out for the clock's default format.",
         "action:plugin" to "Opens one of your plugins in the Plugins panel, the way its toolbar tile does.",
         "action:plugin.id" to "The plugin's id, from its manifest. A key naming a removed plugin opens the plugin list.",
         "action:layout" to "Shows one of your secondary layouts in place of the letters. A second press goes back.",

@@ -369,6 +369,9 @@
     <string name="layout_editor_flick_down_right_label">Flick down right</string>
     <string name="layout_editor_flick_pad_desc">Flick directions pad</string>
     <string name="layout_editor_flick_clear">Remove all flick directions</string>
+    <string name="layout_editor_flick_icon_title">Flick icon</string>
+    <string name="layout_editor_flick_arm_label">Label on the key</string>
+    <string name="layout_editor_flick_arm_label_hint">Drawn small on the key for this flick. Leave it blank to draw the action\'s own icon</string>
     <string name="layout_editor_flick_return_title">Out and back</string>
     <string name="layout_editor_flick_return_none">Swiping out to this arm and back types its capital. Tap to run an action instead.</string>
     <string name="layout_editor_key_section_space_cycle">Taps after a space</string>
@@ -494,6 +497,10 @@
     <string name="layout_editor_size_key_gap_title">Key spacing on this layout</string>
     <string name="layout_editor_size_side_left_title">Left padding on this layout</string>
     <string name="layout_editor_size_side_right_title">Right padding on this layout</string>
+    <string name="layout_editor_fill_rows_title">Stretch short rows on this layout</string>
+    <string name="layout_editor_fill_rows_info">For this layout only, over Stretch short rows in Layout and size. Turn it on for a layout whose rows have different numbers of keys, and the others keep their centred rows. It goes with the layout when you share it.</string>
+    <string name="layout_editor_fill_rows_on">On</string>
+    <string name="layout_editor_fill_rows_off">Off</string>
     <string name="layout_editor_size_inherit">Same as everywhere (%1$s)</string>
     <string name="layout_editor_size_hint">Only this layout changes. The others keep the size from Layout and size, or from your theme.</string>
     <string name="layout_editor_size_reset">Same as everywhere</string>
@@ -676,6 +683,14 @@
 
     <!-- Keep a layer open across a close and reopen of the keyboard (issue #60). -->
     <string name="layout_editor_persist_title">Keep this layer open</string>
+    <string name="layout_editor_corner_hints_title">Corner hints in this layout</string>
+    <string name="layout_editor_corner_hints_subtitle">Whether the keys of this layout show the small character in their corners</string>
+    <string name="layout_editor_corner_hints_info">From settings follows Press and hold hints in Key press. Show draws them in this layout even while that is off, and Hide leaves them out even while it is on. A key with a Corner hint of its own, Always or Never, still has the last word.\n\nIt goes with the layout when you share it.</string>
+    <string name="layout_editor_corner_hints_on">Show</string>
+    <string name="layout_editor_corner_hints_off">Hide</string>
+    <string name="layout_editor_hint_source_title">Corner hint source, in this layout</string>
+    <string name="layout_editor_key_hint_source_title">Corner hint source, on this key</string>
+    <string name="layout_editor_key_hint_source_inherit">Same as the layout</string>
     <string name="layout_editor_shift_hints_title">Repeated hint with Shift on, in this layout</string>
     <string name="layout_editor_shift_hints_subtitle">For this layout only, over the keyboard-wide setting. It goes with the layout when you share it.</string>
     <string name="layout_editor_shift_hints_inherit">From settings</string>
@@ -912,6 +927,7 @@
     <!-- An example of a word an app puts on the Enter key. Drawn on the key, so keep it short. -->
     <string name="layout_editor_preview_enter_sample">Post</string>
     <string name="layout_editor_preview_field_email_caption">In an email address field the keyboard changes two keys on this layer. The comma key types @, keeping the actions on its press and hold, and the press and hold of the full stop starts with .com and the other endings. To keep a key as you made it, open the key and set Field adaptation, under More, to Exactly as laid out.</string>
+    <string name="layout_editor_preview_field_edit_caption">To change the entries themselves, press the comma or full stop here. They show only in this type of field.</string>
     <string name="layout_editor_preview_field_web_caption">In a web address field, such as the address bar of a browser, the keyboard changes keys on this layer. The comma key keeps its comma but its press and hold, and its corner hint, start with /, ahead of the ones you gave it. The full stop gets .com and the other endings, and enter shows Go. To keep a key as you made it, open the key and set Field adaptation, under More, to Exactly as laid out.</string>
     <!-- Heading of the group of settings for the layer on screen. %1$s is the layer's name. -->
     <string name="layout_editor_layer_section_title">This layer: <xliff:g id="layer" example="Letters">%1$s</xliff:g></string>
@@ -939,10 +955,11 @@
     <string name="layout_editor_key_hint_text_hint_alternate">What the corner of the key shows, for example ,?! on a full stop. It does not change what a press and hold types. Blank shows <xliff:g id="alternate" example="1">%1$s</xliff:g>.</string>
     <string name="layout_editor_popup_preview_title">The popup</string>
     <!-- Under the popup. "Add" and "Remove" are the two buttons of the popup; see layout_editor_popup_add and layout_editor_popup_remove. -->
-    <string name="layout_editor_popup_caption">The keyboard shows the popup like this, and the highlighted entry is what a plain press and hold types. Press another entry to put it first. To move an entry, press and hold it, then drag it. To take it out, drag it up onto Remove.</string>
+    <string name="layout_editor_popup_caption">The keyboard shows the popup like this, and the highlighted entry is what a plain press and hold types. Press another entry to put it first. To move an entry, press and hold it, then drag it. To take it out, drag it down onto Remove.</string>
     <string name="layout_editor_popup_caption_empty">This key has no popup yet. Press Add, or type its alternates below.</string>
     <string name="layout_editor_popup_caption_added">Faded entries are not in this layout. The keyboard adds them, and you can have some of them without changing a setting: the shortcuts on A, C, V, X, Z and Y, the letters of your other languages, and the marks on the full stop. If you move one or take it out, this key keeps the entries you see here and the keyboard adds no more.</string>
     <string name="layout_editor_popup_caption_field">This is the popup in the type of field you selected above the grid, with the entries that field adds. To change it, select Ordinary text there.</string>
+    <string name="layout_editor_popup_caption_address">This is the popup in the type of field you selected above the grid. The keyboard starts you off with entries for it, such as .com, and what you change here shows in that type of field and nowhere else. Faded entries are the ones the key has in any text. If you move one or take it out, the popup keeps the entries you see here.</string>
     <string name="layout_editor_popup_caption_enter">This is the popup of Enter with the type of field and the Enter key you selected above the letters. The keyboard can add entries to it there that are not in this layout, so you cannot change the popup here. To change it, select Ordinary text and then Auto there.</string>
     <string name="layout_editor_popup_caption_fixed">The keyboard shows the popup like this. Its entries are keys of a Keyman layout, so you cannot change them here.</string>
     <!-- The popup's own buttons. "Add" turns into "Remove" while an entry is being dragged. -->
@@ -955,6 +972,13 @@
 
     <!-- The Popups view: a chip above the grid, beside the layers. -->
     <string name="layout_editor_popups_chip">Popups</string>
+    <!-- On a key that types one combining accent, such as the acute U+0301. -->
+    <string name="layout_editor_accent_before_title">Accent goes on the letter before</string>
+    <string name="layout_editor_accent_before_subtitle">You type the letter, then this key. Off, you press this key and then the letter.</string>
+    <!-- A key's own press and hold characters for while Shift is on. -->
+    <string name="layout_editor_shift_hold_label">Alternates with Shift on</string>
+    <string name="layout_editor_shift_hold_hint">What the popup offers instead while Shift is on. Leave it blank for the same characters either way. The keyboard adds nothing to this list.</string>
+    <string name="layout_editor_shift_hold_caption">The popup above is the one this key opens with Shift on. Turn off Show the shift plane to edit the other one.</string>
     <string name="layout_editor_popups_caption">Press a key to open its popup in the grid, where the keyboard opens it. Press the key again to close it.</string>
     <string name="layout_editor_popups_none_caption">A press and hold on this key does something else, so it opens no popup. You can change that in the key\'s own settings, with Popups off.</string>
 
@@ -962,6 +986,8 @@
     <string name="layout_editor_entries_title">Entries one by one</string>
     <string name="layout_editor_entries_subtitle">Drag them into order, remove them, or press a character to change what it shows and types</string>
     <string name="layout_editor_entry_added">Added by the keyboard</string>
+    <!-- Beside an entry of a key's popup in an address field that the key also has in ordinary text. -->
+    <string name="layout_editor_entry_usual">In any text</string>
     <string name="layout_editor_entry_text_label">This entry types</string>
     <string name="layout_editor_entry_text_hint">One character or more. It can have spaces in it.</string>
     <string name="layout_editor_entry_label_label">This entry shows</string>
@@ -970,15 +996,19 @@
     <string name="layout_editor_add_alternate_hint">All the text becomes one entry, spaces included.</string>
     <string name="layout_editor_hold_as_laid_out_title">Only this key\'s own entries</string>
     <string name="layout_editor_hold_as_laid_out_subtitle">The keyboard adds nothing to this popup and keeps its order</string>
+    <string name="layout_editor_hold_as_laid_out_address_subtitle">The entries this key has in any text are left out in this type of field</string>
+    <string name="layout_editor_address_reset_title">Use the keyboard\'s entries</string>
+    <string name="layout_editor_address_reset_subtitle">Puts back what this key started with in this type of field</string>
     <string name="layout_editor_hold_as_laid_out_info">The keyboard usually adds entries to a popup: the press and hold shortcuts, accents, the letters of your other languages, your own hold symbols, and the marks on the full stop. Some settings also sort the entries. When this is on, the popup has only the entries you gave this key, in your order.\n\nThis turns on when you move or remove an entry that the keyboard added. Turn it off to let the keyboard add its entries again. The entries you kept stay in the key.\n\nAn email address or web address field still adds its own entries, such as .com, unless you put an ending such as .com in this popup yourself: then the popup keeps only the endings you gave it. To stop all of them, set Field adaptation to \"Exactly as laid out\". If the comma key opens emoji, the comma also stays in its popup.</string>
     <!-- Chip beside undo and redo that turns on picking several keys at once. -->
     <string name="layout_editor_multi_chip">Select several</string>
-    <string name="layout_editor_multi_caption">Press keys to pick them, and press one again to put it back. Keys side by side in one row move together, with the arrows or by dragging one of them.</string>
+    <string name="layout_editor_multi_caption">Press keys to pick them, and press one again to put it back. Keys side by side in one row move together, with the arrows or by dragging one of them, and two keys can be swapped.</string>
     <plurals name="layout_editor_multi_title">
         <item quantity="one"><xliff:g id="count" example="1">%d</xliff:g> key picked</item>
         <item quantity="other"><xliff:g id="count" example="4">%d</xliff:g> keys picked</item>
     </plurals>
     <string name="layout_editor_multi_done_desc">Stop picking several keys</string>
+    <string name="layout_editor_multi_swap_action">Swap them</string>
     <string name="layout_editor_multi_delete_action">Delete them</string>
     <string name="layout_editor_multi_move_caption">To move them together, pick keys that sit side by side in one row.</string>
     <string name="layout_editor_multi_section_look">For all of them</string>

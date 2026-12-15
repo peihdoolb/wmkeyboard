@@ -11,21 +11,29 @@ import android.util.LruCache
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.wasimaster.wmkeyboard.core.icons.IconLibrary
+import com.wasimaster.wmkeyboard.core.icons.IconOverrides
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.AppShortcut
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Bookmarks
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ContentPaste
@@ -285,7 +293,7 @@ object CustomButtonFaces {
      */
     var buttons: List<CustomButton> by mutableStateOf(emptyList())
 
-    private val icons = LruCache<String, ImageBitmap>(ICON_CACHE)
+    private val icons = LruCache<String, ResolvedIcon>(ICON_CACHE)
 
     fun byId(id: String): CustomButton? = buttons.customButtonById(id)
 
@@ -303,27 +311,17 @@ object CustomButtonFaces {
         } ?: context.getString(R.string.ime_custom_button_label)
 
     /**
-     * A shortcut's picture at [sizePx]: the one saved when it was picked, else
-     * its app's icon. Null for a switch or a page (they draw a glyph), and for
-     * a shortcut whose app is gone. Reads a file, so off the main thread
-     * where the caller can.
+     * The picture a button wears: the icon picked for it on its page, else a
+     * shortcut's own at [sizePx], the one saved when it was added or its
+     * app's icon. Null for a switch or a page left alone (they draw a glyph),
+     * and for a shortcut whose app is gone. A [ResolvedIcon.monochrome] one is
+     * a glyph and takes the colour of where it is drawn. Reads files, so off
+     * the main thread where the caller can.
      */
-    fun icon(context: Context, button: CustomButton, sizePx: Int): ImageBitmap? {
-        // An icon picked for it out of an installed icon pack (#1375), on any
-        // kind of button; one whose pack is gone falls back to its own.
-        if (button.icon.isNotEmpty()) {
-            val key = "${button.id}#${button.icon}@$sizePx"
-            icons.get(key)?.let { return it }
-            val picked = com.wasimaster.wmkeyboard.core.icons.SystemIconPacks.parseSource(button.icon)
-                ?.let { (pkg, name) ->
-                    com.wasimaster.wmkeyboard.core.icons.SystemIconPacks.drawable(context, pkg, name, sizePx)
-                }
-                ?.asImageBitmap()
-            if (picked != null) {
-                icons.put(key, picked)
-                return picked
-            }
-        }
+    fun picture(context: Context, button: CustomButton, sizePx: Int): ResolvedIcon? {
+        // An icon picked for it (#1375), on any kind of button; one whose pack
+        // or picture is gone falls back to its own.
+        if (button.icon.isNotEmpty()) pickedIcon(context, button.icon)?.let { return it }
         if (button.kind != CustomButtonKind.SHORTCUT) return null
         val file = iconFile(context, button.id)
         val stamp = runCatching { file.lastModified() }.getOrDefault(0L)
@@ -338,10 +336,30 @@ object CustomButtonFaces {
         } else {
             null
         }
-        val picture = own ?: button.packageName.takeIf { it.isNotEmpty() }
+        val bitmap = own ?: button.packageName.takeIf { it.isNotEmpty() }
             ?.let { FloatingAppIcons.icon(context, it, sizePx) } ?: return null
+        val picture = ResolvedIcon(bitmap = bitmap, monochrome = false)
         icons.put(key, picture)
         return picture
+    }
+
+    /**
+     * The icon [source] names, as the Icons screen writes it: a bundled glyph
+     * (`b:`), one of the user's own pictures (`u:`) or a drawable out of an
+     * installed launcher icon pack (`s:`). Null when it is gone.
+     */
+    private fun pickedIcon(context: Context, source: String): ResolvedIcon? {
+        if (source.startsWith(IconOverrides.BUILTIN_PREFIX)) {
+            return BuiltinIcons.byName(source.removePrefix(IconOverrides.BUILTIN_PREFIX))?.let { ResolvedIcon(vector = it) }
+        }
+        val libraryId = IconOverrides.libraryIdOf(source)
+        val library = IconLibrary.get(context)
+        // The revision, because a picture keeps its id when its colours or its size change.
+        val key = if (libraryId == null) source else "$source@${library.revision.value}"
+        icons.get(key)?.let { return it }
+        val picked = if (libraryId == null) resolveSystemPackIcon(context, source) else resolveLibraryIcon(library, libraryId)
+        if (picked != null) icons.put(key, picked)
+        return picked
     }
 
     private const val ICON_DIR = "custom_buttons"
@@ -423,10 +441,12 @@ object CustomShortcuts {
 }
 
 /**
- * A shortcut button's own picture where a tool's glyph goes (#1345): on the
- * toolbar, in the toolbox grid, a folder's face, the dragged ghost. Drawn as
- * it is, not tinted, as an app's icon on the toolbar is (#1159); [alpha] keeps
- * a ghost faint. The shortcut glyph while the picture loads or when it is gone.
+ * A shortcut button's own picture, or the icon picked for a button, where a
+ * tool's glyph goes (#1345): on the toolbar, in the toolbox grid, a folder's
+ * face, the dragged ghost. A picture is drawn as it is, not tinted, as an app's
+ * icon on the toolbar is (#1159), with the alpha of [tint] to keep a ghost
+ * faint; a one-colour icon is a glyph like the tools' own, and takes [tint] or
+ * [brush]. The button's glyph while the picture loads or when it is gone.
  */
 @Composable
 internal fun CustomShortcutPicture(
@@ -434,30 +454,86 @@ internal fun CustomShortcutPicture(
     contentDescription: String?,
     modifier: Modifier,
     tint: Color,
+    brush: Brush? = null,
 ) {
-    val context = LocalContext.current
-    val button = CustomButtonFaces.byId(id)
-    val px = with(LocalDensity.current) { CUSTOM_PICTURE_DP.dp.roundToPx() }.coerceAtLeast(1)
-    val picture by produceState<ImageBitmap?>(null, button, px) {
-        value = if (button == null) {
-            null
-        } else {
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CustomButtonFaces.icon(context, button, px) }
-        }
+    val shown = rememberCustomPicture(id)
+    val painter = shown?.let { resolvedPainter(it) }
+    if (shown == null || painter == null) {
+        SlotIcon(customGlyphSlot(id), contentDescription = contentDescription, modifier = modifier, tint = tint, brush = brush)
+        return
     }
-    val shown = picture
-    if (shown == null) {
-        // A switch or a page with a picked icon that is not there (yet): its own glyph.
-        val fallback = button?.takeIf { it.kind != CustomButtonKind.SHORTCUT }?.let(::customButtonSlot) ?: CUSTOM_SHORTCUT_SLOT
-        SlotIcon(fallback, contentDescription = contentDescription, modifier = modifier, tint = tint)
+    if (shown.monochrome) {
+        Icon(
+            painter,
+            contentDescription = contentDescription,
+            modifier = if (brush != null) modifier.paintedWith(brush) else modifier,
+            tint = tint,
+        )
         return
     }
     Image(
-        shown,
+        painter,
         contentDescription = contentDescription,
         modifier = modifier,
         alpha = if (tint.isSpecified) tint.alpha else 1f,
     )
+}
+
+/** [icon] as a painter, for a place that draws pictures and glyphs alike. Null when it holds neither. */
+@Composable
+fun resolvedPainter(icon: ResolvedIcon): Painter? {
+    val bitmap = icon.bitmap
+    if (bitmap != null) return remember(bitmap) { BitmapPainter(bitmap) }
+    return icon.vector?.let { rememberVectorPainter(it) }
+}
+
+/** Button [id]'s own picture, or null while it loads, when it is gone, and for a button that has none. */
+@Composable
+private fun rememberCustomPicture(id: String): ResolvedIcon? = rememberCustomPicture(CustomButtonFaces.byId(id))
+
+/** [button]'s own picture or the icon picked for it, redrawn when one of the user's own pictures changes. */
+@Composable
+fun rememberCustomPicture(button: CustomButton?): ResolvedIcon? {
+    val context = LocalContext.current
+    val library = remember(context) { IconLibrary.get(context) }
+    val revision by library.revision.collectAsState()
+    val px = with(LocalDensity.current) { CUSTOM_PICTURE_DP.dp.roundToPx() }.coerceAtLeast(1)
+    val picture by produceState<ResolvedIcon?>(null, button, px, revision) {
+        value = if (button == null) {
+            null
+        } else {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { CustomButtonFaces.picture(context, button, px) }
+        }
+    }
+    return picture
+}
+
+/** What button [id] wears while its picture is not there (yet): a switch's or a page's own glyph, else the shortcut's. */
+private fun customGlyphSlot(id: String): String =
+    CustomButtonFaces.byId(id)?.takeIf { it.kind != CustomButtonKind.SHORTCUT }?.let(::customButtonSlot) ?: CUSTOM_SHORTCUT_SLOT
+
+/** A custom button's face as a painter, and whether it takes the colour of what it is drawn with. */
+internal class CustomButtonFace(val painter: Painter, val tinted: Boolean)
+
+/**
+ * The face [SlotIcon] draws for custom button [id], for a place that draws in
+ * the draw phase and needs a painter: a flick arm on a key (#1840).
+ */
+@Composable
+internal fun rememberCustomButtonFace(id: String): CustomButtonFace {
+    val slot = customToolSlot(id)
+    val pictured = customPictureOfSlot(slot) != null
+    val picture = if (pictured) rememberCustomPicture(id) else null
+    val drawn = picture?.let { resolvedPainter(it) }
+    if (picture != null && drawn != null) return remember(drawn) { CustomButtonFace(drawn, picture.monochrome) }
+    val glyphSlot = if (pictured) customGlyphSlot(id) else slot
+    val resolved = LocalIconSet.current.resolve(glyphSlot)
+    val bitmap = resolved?.bitmap
+    val tinted = resolved?.monochrome != false
+    if (bitmap != null) return remember(bitmap, tinted) { CustomButtonFace(BitmapPainter(bitmap), tinted) }
+    val vector = resolved?.vector ?: IconDefaults.forSlot(glyphSlot) ?: Icons.Outlined.SmartButton
+    val painter = rememberVectorPainter(vector)
+    return remember(painter, tinted) { CustomButtonFace(painter, tinted) }
 }
 
 /** The name custom button [id] goes by as a tool, or the generic one for a button since deleted. */

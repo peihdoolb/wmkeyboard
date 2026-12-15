@@ -33,7 +33,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeString
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -64,7 +66,6 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.R
@@ -1298,6 +1299,7 @@ internal fun ProviderEditorSheet(
                         when {
                             type === ProviderTypes.LANGUAGETOOL -> R.string.providers_field_key_languagetool_hint
                             type === ProviderTypes.AUTOMATIC1111 -> R.string.providers_field_key_automatic1111_hint
+                            type === ProviderTypes.SEARXNG -> R.string.providers_field_key_searxng_hint
                             type.keyFrom != null && !another -> R.string.providers_field_key_borrowed_hint
                             another -> R.string.providers_field_key_another_hint
                             type.hasBuiltInKey -> R.string.providers_field_key_builtin_hint
@@ -1405,7 +1407,7 @@ internal fun ProviderEditorSheet(
                                 testResult = if (failure == null) {
                                     true to context.getString(R.string.providers_test_ok)
                                 } else {
-                                    false to context.getString(
+                                    false to context.safeString(
                                         R.string.providers_test_failed,
                                         ToolHttp.friendlyMessage(context, failure),
                                     )

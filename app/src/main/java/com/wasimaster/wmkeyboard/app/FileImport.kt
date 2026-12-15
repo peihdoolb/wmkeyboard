@@ -1,5 +1,9 @@
 package com.wasimaster.wmkeyboard.app
 
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeQuantityString
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.core.vocab.VocabImportLanguage
 import com.wasimaster.wmkeyboard.core.vocab.VocabPacks
 import com.wasimaster.wmkeyboard.core.vocab.VocabPackFile
@@ -16,6 +20,8 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,7 +31,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -56,8 +61,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -121,6 +124,7 @@ import com.wasimaster.wmkeyboard.core.plugins.PluginStore
 import com.wasimaster.wmkeyboard.core.plugins.resolve
 import com.wasimaster.wmkeyboard.core.settings.BackupCrypto
 import com.wasimaster.wmkeyboard.core.settings.ConfigBackup
+import com.wasimaster.wmkeyboard.core.settings.SelectiveRestore
 import com.wasimaster.wmkeyboard.core.settings.DeviceForm
 import com.wasimaster.wmkeyboard.core.settings.KeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.SettingsBackup
@@ -170,6 +174,7 @@ import com.wasimaster.wmkeyboard.core.util.MultilingExport
 import com.wasimaster.wmkeyboard.core.util.firstJsonDocument
 import com.wasimaster.wmkeyboard.core.util.MAX_BACKUP_BYTES
 import com.wasimaster.wmkeyboard.core.util.MAX_IMPORT_BYTES
+import com.wasimaster.wmkeyboard.core.util.MAX_THEME_BYTES
 import com.wasimaster.wmkeyboard.core.util.readCapped
 import com.wasimaster.wmkeyboard.core.util.requireInputStream
 import com.wasimaster.wmkeyboard.core.util.runCancellable
@@ -304,7 +309,8 @@ object WMFileTypes {
 
     /** What a file at [uri] turned out to be. */
     sealed interface Opened {
-        data class Theme(val theme: ThemeSpec) : Opened
+        /** [openLook] is the look the file says to switch to; see [ThemeCodec.encodeFileTo]. */
+        data class Theme(val theme: ThemeSpec, val openLook: Int = 0) : Opened
         data class Layout(val layout: ImportedLayout) : Opened
         data class Config(val text: String, val parsed: ConfigBackup.Parsed) : Opened
 
@@ -639,8 +645,14 @@ object WMFileTypes {
                 // Capped on what comes *out*: a few megabytes of gzip inflate
                 // to far more, and this is the one read where the file's own
                 // size says nothing about what it costs to hold. One of our own
-                // backups gets their ceiling, since the export has none (#1078).
-                input.readCapped(if (looksLikeOwnBackup(head, name)) MAX_BACKUP_BYTES else MAX_IMPORT_BYTES)
+                // backups gets their ceiling, since the export has none (#1078),
+                // and a theme its own, since its pictures travel inside (#1825).
+                val cap = when {
+                    looksLikeOwnBackup(head, name) -> MAX_BACKUP_BYTES
+                    looksLikeOwnTheme(head, name) -> MAX_THEME_BYTES
+                    else -> MAX_IMPORT_BYTES
+                }
+                input.readCapped(cap)
             }
         }.getOrNull() ?: return Opened.Unreadable
         // UTF-16 is read as such: MSKLC saves every `.klc` that way.
@@ -670,6 +682,11 @@ object WMFileTypes {
     private fun looksLikeOwnBackup(head: ByteArray, name: String): Boolean =
         name.endsWith(ConfigBackup.FILE_EXTENSION, ignoreCase = true) ||
             head.decodeToString().contains(ConfigBackup.FORMAT)
+
+    /** A theme file by its name, or by the board colour an export writes among its first fields. */
+    private fun looksLikeOwnTheme(head: ByteArray, name: String): Boolean =
+        name.endsWith(".${ThemeCodec.FILE_EXTENSION}", ignoreCase = true) ||
+            head.decodeToString().contains("\"boardBackground\"")
 
     private fun readHead(input: java.io.InputStream): ByteArray {
         val buffer = ByteArray(FileSniff.HEAD_BYTES)
@@ -791,8 +808,12 @@ object WMFileTypes {
         if (ClinkLayouts.looksLikeClinkLayout(text)) {
             ClinkLayouts.read(text)?.let { return Opened.ForeignLayout(it) }
         }
-        if (name.endsWith(".${ThemeCodec.FILE_EXTENSION}", ignoreCase = true) || looksLikeThemeExport(text)) {
-            ThemeCodec.decode(text)?.let { return Opened.Theme(it) }
+        val export = looksLikeThemeExport(text)
+        if (export || name.endsWith(".${ThemeCodec.FILE_EXTENSION}", ignoreCase = true)) {
+            // By its name alone it also has to set something: decoding to the
+            // default look is what any other JSON object does here.
+            ThemeCodec.decode(text)?.takeIf { export || !ThemeCodec.isBlank(it) }
+                ?.let { return Opened.Theme(it, ThemeCodec.openLook(text)) }
         }
 
         // Untagged JSON from other keyboards, each told by structure the theme
@@ -1277,6 +1298,12 @@ private data class ImportProposal(
     val language: String? = null,
     /** Set instead of [apply] by a proposal that has a [language] to settle. */
     val applyWithLanguage: (suspend (String) -> String)? = null,
+    /**
+     * Set by a backup of ours, beside its [apply] or [applyWithPassphrase]:
+     * the same file as a list to tick, for restoring some of it (#1796).
+     * Takes the passphrase that was typed, empty where none is asked for.
+     */
+    val choose: ((String) -> RestoreSource)? = null,
 ) {
     /** Whether there is anything to press the confirm button for. */
     val actionable: Boolean
@@ -1334,6 +1361,8 @@ internal fun ImportFileDialog(
     var opened by remember(uri) { mutableStateOf<WMFileTypes.Opened?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
+    var choosing by remember(uri) { mutableStateOf<RestoreSource?>(null) }
+    var passphrase by remember { mutableStateOf("") }
 
     LaunchedEffect(uri) {
         if (uri == null) return@LaunchedEffect
@@ -1376,6 +1405,25 @@ internal fun ImportFileDialog(
             OfflineFilesDialog(uri, state.kind, onClose)
             return
         }
+
+        // A backup of ours being picked from (#1796). Closing the list goes
+        // back to the question it was opened from.
+        choosing?.let { source ->
+            RestoreChooserDialog(
+                source = source,
+                repository = repository,
+                onDone = { done ->
+                    message = restoredMessage(context, done.result, done.choice, onImported)
+                    choosing = null
+                },
+                onFailed = { problem ->
+                    message = problem
+                    choosing = null
+                },
+                onDismiss = { choosing = null },
+            )
+            return
+        }
     }
 
     // A plugin is checked before there is anything to offer.
@@ -1395,7 +1443,6 @@ internal fun ImportFileDialog(
     } else {
         null
     }
-    var passphrase by remember { mutableStateOf("") }
     var language by remember(proposal) { mutableStateOf(proposal?.language.orEmpty()) }
     var pickingLanguage by remember { mutableStateOf(false) }
     val needsPassphrase = proposal?.applyWithPassphrase != null
@@ -1520,6 +1567,13 @@ internal fun ImportFileDialog(
             }
         },
         dismissButton = {
+            val choose = proposal?.choose
+            if (choose != null && messageText == null) {
+                TextButton(
+                    onClick = { choosing = choose(passphrase) },
+                    enabled = !working && (!needsPassphrase || passphrase.isNotEmpty()),
+                ) { Text(stringResource(R.string.restore_choose_button)) }
+            }
             if (unreadable || checking || proposal?.actionable == true) {
                 TextButton(onClick = onClose, enabled = !working) {
                     Text(stringResource(CommonR.string.common_cancel))
@@ -1553,6 +1607,7 @@ internal fun ImportFileDialog(
  * The look is the Material alert dialog's: same shape, colour, padding and
  * type.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ImportShell(
     onDismissRequest: () -> Unit,
@@ -1610,11 +1665,11 @@ private fun ImportShell(
                             ) { text() }
                         }
                     }
-                    if (showButtons) Row(
+                    if (showButtons) FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth().padding(top = 24.dp),
                     ) {
+                        // Onto a second line where three buttons are too long for one.
                         dismissButton()
                         confirmButton()
                     }
@@ -1765,7 +1820,7 @@ private fun keymanProposal(
                     store.invalidate(contents.keyboardId)
                 }
             }
-            context.getString(R.string.import_done_name, contents.name)
+            context.safeString(R.string.import_done_name, contents.name)
         },
     )
 }
@@ -1798,7 +1853,7 @@ private fun multilingProposal(
                 repository.upsertCustomLayout(
                     single.withLanguage(langId).copy(id = "custom_${System.currentTimeMillis()}"),
                 )
-                context.getString(R.string.import_done_name, single.layout.name)
+                context.safeString(R.string.import_done_name, single.layout.name)
             },
         )
     }
@@ -1807,7 +1862,7 @@ private fun multilingProposal(
         titleRes = R.string.import_multiling_title,
         body = buildString {
             if (count > 0) {
-                append(context.resources.getQuantityString(R.plurals.import_multiling_layouts_body, count, count))
+                append(context.resources.safeQuantityString(R.plurals.import_multiling_layouts_body, count, count))
             }
             if (state.theme != null) {
                 if (isNotEmpty()) append("\n\n")
@@ -1829,7 +1884,7 @@ private fun multilingProposal(
             }
             buildString {
                 if (count > 0) {
-                    append(context.resources.getQuantityString(R.plurals.import_multiling_layouts_done, count, count))
+                    append(context.resources.safeQuantityString(R.plurals.import_multiling_layouts_done, count, count))
                 }
                 if (state.theme != null) {
                     if (isNotEmpty()) append("\n\n")
@@ -1866,14 +1921,14 @@ private fun desktopProposal(
                 repository.upsertCustomLayout(
                     single.withLanguage(langId).copy(id = "custom_${System.currentTimeMillis()}"),
                 )
-                context.getString(R.string.import_done_name, single.layout.name)
+                context.safeString(R.string.import_done_name, single.layout.name)
             },
         )
     }
     val count = layouts.size
     return ImportProposal(
         titleRes = R.string.import_desktop_title,
-        body = context.resources.getQuantityString(R.plurals.import_desktop_layouts_body, count, count) +
+        body = context.resources.safeQuantityString(R.plurals.import_desktop_layouts_body, count, count) +
             layouts.joinToString(separator = "\n", prefix = "\n\n") { "• ${it.layout.name}" },
         apply = {
             // One stamp for the batch with the position after it, as for a
@@ -1884,7 +1939,7 @@ private fun desktopProposal(
                     converted.withLanguage(converted.guessedLangId).copy(id = "custom_${stamp}_$index"),
                 )
             }
-            context.resources.getQuantityString(R.plurals.import_multiling_layouts_done, count, count)
+            context.resources.safeQuantityString(R.plurals.import_multiling_layouts_done, count, count)
         },
     )
 }
@@ -1914,14 +1969,14 @@ private fun keyboard3Proposal(
                 repository.upsertCustomLayout(
                     single.withLanguage(langId).copy(id = "custom_${System.currentTimeMillis()}"),
                 )
-                context.getString(R.string.import_done_name, single.layout.name)
+                context.safeString(R.string.import_done_name, single.layout.name)
             },
         )
     }
     val count = layouts.size
     return ImportProposal(
         titleRes = R.string.import_keyboard3_title,
-        body = context.resources.getQuantityString(R.plurals.import_keyboard3_layouts_body, count, count) +
+        body = context.resources.safeQuantityString(R.plurals.import_keyboard3_layouts_body, count, count) +
             layouts.joinToString(separator = "\n", prefix = "\n\n") { "• ${it.layout.name}" },
         apply = {
             // One stamp for the batch with the position after it: the loop is
@@ -1932,7 +1987,7 @@ private fun keyboard3Proposal(
                     converted.withLanguage(converted.guessedLangId).copy(id = "custom_${stamp}_$index"),
                 )
             }
-            context.resources.getQuantityString(R.plurals.import_multiling_layouts_done, count, count)
+            context.resources.safeQuantityString(R.plurals.import_multiling_layouts_done, count, count)
         },
     )
 }
@@ -1965,16 +2020,16 @@ private fun fontProposal(
             when (result) {
                 is FontImportResult.Imported -> {
                     if (emoji) repository.setInstalledEmojiFont(result.font.id)
-                    context.getString(
+                    context.safeString(
                         if (result.alreadyInstalled) R.string.fonts_import_already_message else R.string.import_done_name,
                         result.font.name,
                     )
                 }
                 is FontImportResult.NotAFont -> context.getString(result.messageRes)
-                FontImportResult.TooManyFonts -> context.resources.getQuantityString(
+                FontImportResult.TooManyFonts -> context.resources.safeQuantityString(
                     R.plurals.fonts_import_limit_message, FontStore.MAX_FONTS, FontStore.MAX_FONTS,
                 )
-                is FontImportResult.Failed -> context.getString(result.messageRes, *result.messageArgs.toTypedArray())
+                is FontImportResult.Failed -> context.safeString(result.messageRes, *result.messageArgs.toTypedArray())
             }
         },
     )
@@ -2002,16 +2057,16 @@ private fun keySoundProposal(
             when (result) {
                 is SoundImportResult.Imported -> {
                     repository.setKeySoundCustomId(result.sound.id)
-                    context.getString(R.string.import_done_name, result.sound.name)
+                    context.safeString(R.string.import_done_name, result.sound.name)
                 }
                 is SoundImportResult.NotASound -> context.getString(result.messageRes)
-                SoundImportResult.TooManySounds -> context.resources.getQuantityString(
+                SoundImportResult.TooManySounds -> context.resources.safeQuantityString(
                     R.plurals.hardware_sound_limit_error, SoundStore.MAX_SOUNDS, SoundStore.MAX_SOUNDS,
                 )
                 is SoundImportResult.Failed -> if (result.messageArg.isEmpty()) {
                     context.getString(result.messageRes)
                 } else {
-                    context.getString(result.messageRes, result.messageArg)
+                    context.safeString(result.messageRes, result.messageArg)
                 }
             }
         },
@@ -2033,7 +2088,7 @@ private fun dictionariesProposal(
     return ImportProposal(
         titleRes = R.string.import_name_title,
         titleArg = found.first().description ?: found.first().name,
-        body = context.resources.getQuantityString(R.plurals.import_dictionary_body, words, words),
+        body = context.resources.safeQuantityString(R.plurals.import_dictionary_body, words, words),
         language = guessFileLanguage(found.firstNotNullOfOrNull { it.locale }),
         applyWithLanguage = { langId ->
             val written = withContext(Dispatchers.IO) {
@@ -2042,7 +2097,7 @@ private fun dictionariesProposal(
                 }
             }
             repository.bumpCustomDictVersion()
-            context.resources.getQuantityString(
+            context.resources.safeQuantityString(
                 R.plurals.customdict_import_added_words, written, written, LanguageRegistry.byId(langId).displayName,
             )
         },
@@ -2078,7 +2133,7 @@ private fun vocabProposal(
             runCatching { VocabPacks.save(context.filesDir, plan.languageOf(0, chosen), read) }.getOrNull()
         }
         when (result) {
-            is VocabPacks.ImportResult.Imported -> context.resources.getQuantityString(
+            is VocabPacks.ImportResult.Imported -> context.resources.safeQuantityString(
                 R.plurals.import_vocab_done, result.wordCount, result.wordCount,
             )
             else -> context.getString(R.string.import_vocab_error)
@@ -2126,18 +2181,12 @@ private fun proposalFor(
                 titleArg = themeName,
                 body = context.getString(R.string.import_theme_body),
                 apply = {
-                    val id = "custom_${System.currentTimeMillis()}"
-                    // Fresh ids first — the theme's and every variant's — so
-                    // extracted image filenames key off them and stay unique
-                    // against the themes already saved.
-                    repository.upsertCustomTheme(
-                        state.theme.withFreshIds(id)
-                            .withExtractedImages(
-                                File(context.filesDir, "theme_images").apply { mkdirs() },
-                            ),
-                    )
-                    repository.setKeyboardThemeId(id)
-                    context.getString(R.string.import_done_name, themeName)
+                    val unpacked = withContext(Dispatchers.IO) {
+                        UnpackedTheme.of(context, state.theme, "custom_${System.currentTimeMillis()}")
+                    }
+                    repository.upsertCustomTheme(unpacked.theme)
+                    repository.setKeyboardThemeId(unpacked.lookId(state.openLook))
+                    themeImportedMessage(context, themeName, unpacked)
                 },
             )
         }
@@ -2164,7 +2213,7 @@ private fun proposalFor(
                 repository.upsertCustomLayout(
                     state.layout.layout.copy(id = "custom_${System.currentTimeMillis()}"),
                 )
-                context.getString(R.string.import_done_name, state.layout.layout.name)
+                context.safeString(R.string.import_done_name, state.layout.layout.name)
             },
         )
 
@@ -2183,7 +2232,7 @@ private fun proposalFor(
                     state.converted.withLanguage(langId)
                         .copy(id = "custom_${System.currentTimeMillis()}"),
                 )
-                context.getString(R.string.import_done_name, state.converted.layout.name)
+                context.safeString(R.string.import_done_name, state.converted.layout.name)
             },
         )
 
@@ -2198,7 +2247,7 @@ private fun proposalFor(
                     state.converted.withLanguage(langId)
                         .copy(id = "custom_${System.currentTimeMillis()}"),
                 )
-                context.getString(R.string.import_done_name, state.converted.layout.name)
+                context.safeString(R.string.import_done_name, state.converted.layout.name)
             },
         )
 
@@ -2213,7 +2262,7 @@ private fun proposalFor(
                     state.converted.withLanguage(langId)
                         .copy(id = "custom_${System.currentTimeMillis()}"),
                 )
-                context.getString(R.string.import_done_name, state.converted.layout.name)
+                context.safeString(R.string.import_done_name, state.converted.layout.name)
             },
         )
 
@@ -2236,7 +2285,7 @@ private fun proposalFor(
 
         is WMFileTypes.Opened.FlorisLanguagePack -> ImportProposal(
             titleRes = R.string.import_flex_language_title,
-            body = context.getString(
+            body = context.safeString(
                 R.string.import_flex_language_body,
                 state.schemas.joinToString(", ").ifEmpty { "?" },
             ),
@@ -2252,9 +2301,9 @@ private fun proposalFor(
                 CjkDictDownloadManager.refresh(context.filesDir)
                 when (result) {
                     is FlexLanguagePack.Result.Imported ->
-                        context.getString(R.string.languages_cjk_flex_import_done, result.schema, result.rows)
+                        context.safeString(R.string.languages_cjk_flex_import_done, result.schema, result.rows)
                     is FlexLanguagePack.Result.NoUsableTable ->
-                        context.getString(R.string.languages_cjk_flex_import_unusable, result.schemas.joinToString(", "))
+                        context.safeString(R.string.languages_cjk_flex_import_unusable, result.schemas.joinToString(", "))
                     FlexLanguagePack.Result.NotALanguagePack ->
                         context.getString(R.string.languages_cjk_flex_import_not_a_pack)
                     FlexLanguagePack.Result.Unreadable ->
@@ -2275,7 +2324,7 @@ private fun proposalFor(
                     // does: a converted theme is the thing worth looking at first.
                     val stored = result.theme.copy(id = "custom_${System.currentTimeMillis()}")
                     repository.upsertCustomTheme(stored)
-                    context.getString(R.string.import_heli_done, stored.name, result.coloursUsed, result.coloursRead)
+                    context.safeString(R.string.import_heli_done, stored.name, result.coloursUsed, result.coloursRead)
                 },
             )
         }
@@ -2292,7 +2341,7 @@ private fun proposalFor(
                     // light-and-dark pair is a family, so its variant needs an id too.
                     val stored = result.theme.withFreshIds("custom_${System.currentTimeMillis()}")
                     repository.upsertCustomTheme(stored)
-                    context.getString(R.string.import_clink_done, stored.familyName ?: stored.name)
+                    context.safeString(R.string.import_clink_done, stored.familyName ?: stored.name)
                 },
             )
         }
@@ -2308,7 +2357,7 @@ private fun proposalFor(
                     state.converted.withLanguage(langId)
                         .copy(id = "custom_${System.currentTimeMillis()}"),
                 )
-                context.getString(R.string.import_done_name, state.converted.layout.name)
+                context.safeString(R.string.import_done_name, state.converted.layout.name)
             },
         )
 
@@ -2322,14 +2371,14 @@ private fun proposalFor(
                 },
                 body = buildString {
                     append(
-                        context.resources.getQuantityString(
+                        context.resources.safeQuantityString(
                             R.plurals.langemoji_kaomoji_import_faces, preview.faces.size, preview.faces.size,
                         ),
                     )
                     if (preview.images.isNotEmpty()) {
                         append("\n\n")
                         append(
-                            context.resources.getQuantityString(
+                            context.resources.safeQuantityString(
                                 R.plurals.langemoji_kaomoji_import_images, preview.images.size, preview.images.size,
                             ),
                         )
@@ -2348,7 +2397,7 @@ private fun proposalFor(
 
         is WMFileTypes.Opened.DoublePinyinScheme -> ImportProposal(
             titleRes = R.string.import_double_pinyin_title,
-            body = context.getString(
+            body = context.safeString(
                 R.string.import_double_pinyin_body,
                 state.name ?: WMFileTypes.displayName(context, uri),
             ),
@@ -2376,7 +2425,7 @@ private fun proposalFor(
                         context.getString(R.string.layout_editor_im_failed)
                     } else {
                         repository.upsertCustomLayout(layout)
-                        context.getString(R.string.layout_editor_import_done_message, layout.name)
+                        context.safeString(R.string.layout_editor_import_done_message, layout.name)
                     }
                 },
             )
@@ -2400,7 +2449,7 @@ private fun proposalFor(
                 when {
                     count == EmojiKeywordPacks.TOO_LARGE -> context.getString(R.string.customdict_import_too_large_error)
                     count <= 0 -> context.getString(R.string.customdict_emoji_import_empty_error)
-                    else -> context.resources.getQuantityString(
+                    else -> context.resources.safeQuantityString(
                         R.plurals.customdict_emoji_import_added, count, count, LanguageRegistry.byId(langId).displayName,
                     )
                 }
@@ -2444,7 +2493,7 @@ private fun proposalFor(
                     }
                 }
                 if (copied) {
-                    context.getString(R.string.import_language_model_done, name)
+                    context.safeString(R.string.import_language_model_done, name)
                 } else {
                     context.getString(R.string.import_language_model_error)
                 }
@@ -2466,6 +2515,10 @@ private fun proposalFor(
             counts = repository.describeConfig(state.parsed),
             hasSecrets = repository.configContainsSecrets(state.parsed),
             onImported = onImported,
+            source = RestoreSource { read ->
+                read { state.text.byteInputStream() }
+                null
+            },
         ) { repository.importConfig(state.text) }
 
         is WMFileTypes.Opened.ConfigFile -> configProposal(
@@ -2473,6 +2526,10 @@ private fun proposalFor(
             counts = state.summary.counts,
             hasSecrets = state.summary.hasSecrets,
             onImported = onImported,
+            source = RestoreSource { read ->
+                read { context.contentResolver.requireInputStream(uri) }
+                null
+            },
         ) { repository.importConfig { context.contentResolver.requireInputStream(uri) } }
 
         WMFileTypes.Opened.EncryptedConfig -> ImportProposal(
@@ -2482,63 +2539,20 @@ private fun proposalFor(
             // usual "this file contains…" summary is not available here. The
             // ordinary confirmation appears afterwards, on the decrypted text.
             applyWithPassphrase = { entered ->
-                // Into a file in the cache a piece at a time, every tag
-                // checked, and restored from there a section at a time: the
-                // bundle is never held whole (#1080). Nothing is restored
-                // from a file that failed a tag anywhere.
-                val plain = File(context.cacheDir, "restore-decrypted.wmconfig.json")
-                try {
-                    val decrypted = withContext(Dispatchers.IO) {
-                        runCancellable {
-                            context.contentResolver.requireInputStream(uri).use { input ->
-                                plain.outputStream().buffered().use { out ->
-                                    BackupCrypto.decryptTo(input, entered.toCharArray(), out)
-                                }
-                            }
-                        }.getOrElse { BackupCrypto.DecryptResult.BadPassphraseOrCorrupt }
-                    }
-                    // The tag cannot tell a wrong passphrase from a damaged
-                    // file, and pretending otherwise would be a lie in one of
-                    // the two cases. Say both.
-                    if (decrypted == BackupCrypto.DecryptResult.UnsupportedVersion) {
-                        // Not the passphrase: a later build wrote this file in a
-                        // way this one cannot read yet.
-                        context.getString(R.string.import_encrypted_newer)
-                    } else if (decrypted != null) {
-                        context.getString(R.string.import_encrypted_failed)
-                    } else {
-                        when (
-                            val result = runCancellable { repository.importConfig { plain.inputStream() } }.getOrNull()
-                        ) {
-                            is SettingsRepository.ConfigImportResult.Applied ->
-                                if (result.restored.isEmpty()) {
-                                    context.getString(R.string.import_backup_nothing)
-                                } else {
-                                    if (!result.settingsFailed) onImported()
-                                    context.getString(
-                                        R.string.import_backup_restored,
-                                        result.restored.joinToString {
-                                            sectionLabelLowercase(context, it)
-                                        },
-                                    )
-                                }
-                            SettingsRepository.ConfigImportResult.NotABackup ->
-                                context.getString(R.string.import_not_a_backup)
-                            null -> context.getString(R.string.import_encrypted_failed)
-                        }
-                    }
-                } finally {
-                    // Plaintext of a backup the user protected: never left behind.
-                    withContext(NonCancellable + Dispatchers.IO) { plain.delete() }
+                var result: SettingsRepository.ConfigImportResult? = null
+                val problem = encryptedBackupSource(context, uri, entered).read { open ->
+                    result = runCancellable { repository.importConfig(open) }.getOrNull()
                 }
+                problem ?: restoredMessage(context, result, null, onImported)
             },
+            choose = { entered -> encryptedBackupSource(context, uri, entered) },
         )
 
         is WMFileTypes.Opened.Settings -> ImportProposal(
             titleRes = R.string.import_settings_title,
             body = buildString {
                 append(
-                    context.resources.getQuantityString(
+                    context.resources.safeQuantityString(
                         R.plurals.import_settings_overwrite,
                         state.parsed.entries.size,
                         state.parsed.entries.size,
@@ -2550,7 +2564,7 @@ private fun proposalFor(
                 if (state.parsed.skipped > 0) {
                     append("\n\n")
                     append(
-                        context.resources.getQuantityString(
+                        context.resources.safeQuantityString(
                             R.plurals.import_settings_skipped,
                             state.parsed.skipped,
                             state.parsed.skipped,
@@ -2562,7 +2576,7 @@ private fun proposalFor(
                 when (val result = repository.importSettings(state.text)) {
                     is SettingsRepository.ImportResult.Applied -> {
                         onImported()
-                        context.resources.getQuantityString(
+                        context.resources.safeQuantityString(
                             R.plurals.import_settings_restored,
                             result.settings,
                             result.settings,
@@ -2574,6 +2588,7 @@ private fun proposalFor(
                         context.getString(R.string.import_not_a_settings_backup)
                 }
             },
+            choose = { settingsFileSource(context, state.text) },
         )
 
         is WMFileTypes.Opened.Snippets -> ImportProposal(
@@ -2596,7 +2611,7 @@ private fun proposalFor(
                     // The adds are in-memory only; save() is what writes the file.
                     store.save()
                 }
-                context.resources.getQuantityString(
+                context.resources.safeQuantityString(
                     R.plurals.import_snippets_done,
                     state.snippets.snippets.size,
                     state.snippets.snippets.size,
@@ -2611,7 +2626,7 @@ private fun proposalFor(
                 ImportProposal(
                     titlePluralRes = R.plurals.import_vocab_title,
                     titleQuantity = state.pack.words.size,
-                    body = context.getString(R.string.import_vocab_body, state.pack.meta.name.ifBlank { name }),
+                    body = context.safeString(R.string.import_vocab_body, state.pack.meta.name.ifBlank { name }),
                 ),
             )
         }
@@ -2648,13 +2663,17 @@ private fun proposalFor(
                 val read = withContext(Dispatchers.IO) {
                     ThemeBundles.read(context, uri, "custom_${System.currentTimeMillis()}")
                 }
-                if (read.isEmpty()) {
+                val themes = read.themes
+                if (themes.isEmpty()) {
                     context.getString(R.string.theme_import_wrong_file_error)
                 } else {
                     // One write for the whole zip, as the theme screen's import
                     // does; none of them is switched to.
-                    repository.replaceCustomThemes(emptyList(), read)
-                    context.resources.getQuantityString(R.plurals.pick_import_summary, read.size, read.size)
+                    repository.replaceCustomThemes(emptyList(), themes)
+                    buildString {
+                        append(context.resources.safeQuantityString(R.plurals.pick_import_summary, themes.size, themes.size))
+                        appendLostPictures(context, read.lostPictures, R.plurals.theme_import_lost_pictures)
+                    }
                 }
             },
         )
@@ -2706,7 +2725,7 @@ private fun proposalFor(
             // opened, and a heading saying it is not a WM Keyboard file read as
             // a dead end sitting above a button that is not one.
             titleRes = R.string.import_text_title,
-            body = context.getString(R.string.import_text_body, WMFileTypes.displayName(context, uri)),
+            body = context.safeString(R.string.import_text_body, WMFileTypes.displayName(context, uri)),
             confirmLabelRes = R.string.import_open_editor_action,
             open = { FileEditorActivity.start(context, uri) },
         )
@@ -2766,7 +2785,7 @@ private fun foreignSnippetsProposal(
     return ImportProposal(
         titlePluralRes = R.plurals.import_snippets_title,
         titleQuantity = parsed.snippets.size,
-        body = context.getString(
+        body = context.safeString(
             when {
                 plain -> R.string.import_snippet_text_body
                 table -> R.string.import_csv_body
@@ -2791,7 +2810,7 @@ private fun foreignSnippetsProposal(
                 // The adds are in-memory only; save() is what writes the file.
                 store.save()
             }
-            context.resources.getQuantityString(
+            context.resources.safeQuantityString(
                 R.plurals.import_snippets_done,
                 parsed.snippets.size,
                 parsed.snippets.size,
@@ -2831,12 +2850,12 @@ private fun gboardDictionaryProposal(
         titleRes = R.string.import_gboard_dictionary_title,
         body = buildString {
             if (words.isNotEmpty()) {
-                append(res.getQuantityString(R.plurals.import_gboard_dictionary_words, words.size, words.size))
+                append(res.safeQuantityString(R.plurals.import_gboard_dictionary_words, words.size, words.size))
             }
             if (snippets.isNotEmpty()) {
                 if (isNotEmpty()) append("\n\n")
                 append(
-                    res.getQuantityString(
+                    res.safeQuantityString(
                         R.plurals.import_gboard_dictionary_shortcuts,
                         snippets.size,
                         snippets.size,
@@ -2846,7 +2865,7 @@ private fun gboardDictionaryProposal(
             }
             if (readings.isNotEmpty()) {
                 if (isNotEmpty()) append("\n\n")
-                append(res.getQuantityString(R.plurals.import_gboard_dictionary_readings, readings.size, readings.size))
+                append(res.safeQuantityString(R.plurals.import_gboard_dictionary_readings, readings.size, readings.size))
             }
         },
         repairs = converted.notes.map { it.resolve(context) },
@@ -2895,15 +2914,15 @@ private fun gboardDictionaryProposal(
             }
             buildString {
                 if (words.isNotEmpty()) {
-                    append(res.getQuantityString(R.plurals.import_gboard_dictionary_words_done, words.size, words.size))
+                    append(res.safeQuantityString(R.plurals.import_gboard_dictionary_words_done, words.size, words.size))
                 }
                 if (snippets.isNotEmpty()) {
                     if (isNotEmpty()) append("\n\n")
-                    append(res.getQuantityString(R.plurals.import_snippets_done, snippets.size, snippets.size))
+                    append(res.safeQuantityString(R.plurals.import_snippets_done, snippets.size, snippets.size))
                 }
                 if (readings.isNotEmpty()) {
                     if (isNotEmpty()) append("\n\n")
-                    append(res.getQuantityString(R.plurals.import_gboard_dictionary_readings_done, readingsAdded, readingsAdded))
+                    append(res.safeQuantityString(R.plurals.import_gboard_dictionary_readings_done, readingsAdded, readingsAdded))
                 }
             }
         },
@@ -2932,7 +2951,7 @@ private fun florisProposal(
         titleRes = R.string.import_floris_title,
         body = buildString {
             append(
-                context.getString(
+                context.safeString(
                     R.string.import_floris_body,
                     result.mappedRuleCount,
                     result.ruleCount,
@@ -2942,7 +2961,7 @@ private fun florisProposal(
             if (credit != null || result.license.isNotBlank()) {
                 append("\n\n")
                 append(
-                    context.getString(
+                    context.safeString(
                         R.string.import_floris_credit,
                         credit ?: context.getString(R.string.import_floris_credit_unknown),
                         result.license.ifBlank { context.getString(R.string.import_floris_credit_unknown) },
@@ -2973,13 +2992,13 @@ private fun florisProposal(
             val entry = groupAsFamily(stored, result.title)
             repository.upsertCustomTheme(entry)
             if (stored.size >= 2) {
-                context.getString(
+                context.safeString(
                     R.string.import_floris_done_family,
                     themeFamilyName(context, entry),
                     stored.size,
                 )
             } else {
-                context.resources.getQuantityString(
+                context.resources.safeQuantityString(
                     R.plurals.import_floris_done,
                     stored.size,
                     stored.size,
@@ -3010,7 +3029,7 @@ private fun futoThemeProposal(
     body = buildString {
         append(context.getString(R.string.import_futo_theme_body))
         if (result.author.isNotBlank()) {
-            append("\n\n").append(context.getString(R.string.import_futo_theme_credit, result.author))
+            append("\n\n").append(context.safeString(R.string.import_futo_theme_credit, result.author))
         }
     },
     repairs = result.dropped.map { futoThemeDroppedLine(context, it) },
@@ -3036,7 +3055,7 @@ internal suspend fun saveFutoTheme(
     }
     repository.upsertCustomTheme(stored)
     return buildString {
-        append(context.getString(R.string.import_futo_theme_done, stored.name))
+        append(context.safeString(R.string.import_futo_theme_done, stored.name))
         if (result.dropped.isNotEmpty()) {
             append("\n\n").append(context.getString(R.string.import_repairs_title))
             for (line in result.dropped) append("\n• ").append(futoThemeDroppedLine(context, line))
@@ -3094,11 +3113,11 @@ private fun gboardProposal(
         titleRes = R.string.import_name_title,
         titleArg = result.packName.ifBlank { context.getString(R.string.import_gboard_pack_fallback_title) },
         body = buildString {
-            append(context.resources.getQuantityString(R.plurals.import_gboard_pack_file_body, count, count))
+            append(context.resources.safeQuantityString(R.plurals.import_gboard_pack_file_body, count, count))
             if (result.skipped > 0) {
                 append("\n\n")
                 append(
-                    context.resources.getQuantityString(
+                    context.resources.safeQuantityString(
                         R.plurals.import_gboard_pack_skipped,
                         result.skipped,
                         result.skipped,
@@ -3106,7 +3125,7 @@ private fun gboardProposal(
                 )
             }
             if (result.packAuthor.isNotBlank()) {
-                append("\n\n").append(context.getString(R.string.import_gboard_credit, result.packAuthor))
+                append("\n\n").append(context.safeString(R.string.import_gboard_credit, result.packAuthor))
             }
         },
         repairs = result.themes.flatMap { it.dropped }.distinct().map { gboardDroppedLine(context, it) },
@@ -3191,14 +3210,14 @@ private fun florisDroppedLine(
     val named = result.unknownElements.take(MAX_NAMED_ELEMENTS).joinToString(", ")
     val rest = result.unknownElements.size - MAX_NAMED_ELEMENTS
     return if (rest > 0) {
-        context.resources.getQuantityString(
+        context.resources.safeQuantityString(
             R.plurals.import_floris_dropped_unknown_named_more,
             rest,
             named,
             rest,
         )
     } else {
-        context.getString(R.string.import_floris_dropped_unknown_named, named)
+        context.safeString(R.string.import_floris_dropped_unknown_named, named)
     }
 }
 
@@ -3314,13 +3333,13 @@ private fun pluginProposal(context: android.content.Context, plugin: PluginPacka
             append("\n\n")
             append(
                 if (manifest.manifest.author.isNotBlank()) {
-                    context.getString(
+                    context.safeString(
                         R.string.import_plugin_version_by_author,
                         manifest.manifest.pluginVersion,
                         manifest.manifest.author,
                     )
                 } else {
-                    context.getString(
+                    context.safeString(
                         R.string.import_plugin_version,
                         manifest.manifest.pluginVersion,
                     )
@@ -3340,15 +3359,15 @@ private fun pluginProposal(context: android.content.Context, plugin: PluginPacka
             when (result) {
                 is PluginImportResult.Imported ->
                     if (result.replaced) {
-                        context.getString(R.string.import_plugin_updated, result.plugin.name)
+                        context.safeString(R.string.import_plugin_updated, result.plugin.name)
                     } else {
-                        context.getString(R.string.import_plugin_installed, result.plugin.name)
+                        context.safeString(R.string.import_plugin_installed, result.plugin.name)
                     }
 
                 is PluginImportResult.Rejected -> result.reasonText.resolve(context)
                 PluginImportResult.NotAPlugin -> context.getString(R.string.import_not_a_plugin)
                 PluginImportResult.TooManyPlugins ->
-                    context.resources.getQuantityString(
+                    context.resources.safeQuantityString(
                         R.plurals.import_plugin_too_many,
                         PluginStore.MAX_PLUGINS,
                         PluginStore.MAX_PLUGINS,
@@ -3371,6 +3390,7 @@ private fun configProposal(
     counts: Map<ConfigBackup.Section, Int>,
     hasSecrets: Boolean,
     onImported: () -> Unit,
+    source: RestoreSource,
     restore: suspend () -> SettingsRepository.ConfigImportResult,
 ): ImportProposal = ImportProposal(
     titleRes = R.string.import_backup_title,
@@ -3380,7 +3400,7 @@ private fun configProposal(
         for ((section, count) in counts) {
             append("\n")
             append(
-                context.getString(
+                context.safeString(
                     R.string.import_backup_section_line,
                     sectionLabel(context, section),
                     sectionSummary(context, section, count),
@@ -3392,36 +3412,84 @@ private fun configProposal(
             append("\n\n").append(context.getString(R.string.import_api_keys_note))
         }
     },
-    apply = {
-        when (val result = runCancellable { restore() }.getOrNull()) {
-            is SettingsRepository.ConfigImportResult.Applied -> buildString {
-                if (result.restored.isNotEmpty() && !result.settingsFailed) onImported()
-                if (result.restored.isEmpty()) {
-                    append(context.getString(R.string.import_backup_nothing))
-                } else {
-                    append(
-                        context.getString(
-                            R.string.import_backup_restored,
-                            // Each name carries its own mid-sentence form. A
-                            // translated name cannot be put into lower case in
-                            // code.
-                            result.restored.joinToString {
-                                sectionLabelLowercase(context, it)
-                            },
-                        ),
-                    )
-                }
-                if (result.settingsFailed) {
-                    append("\n\n")
-                    append(context.getString(R.string.import_backup_settings_failed))
-                }
-            }
-            SettingsRepository.ConfigImportResult.NotABackup ->
-                context.getString(R.string.import_not_a_backup)
-            null -> context.getString(R.string.import_file_unreadable)
-        }
-    },
+    apply = { restoredMessage(context, runCancellable { restore() }.getOrNull(), null, onImported) },
+    choose = { source },
 )
+
+/**
+ * What a restore of one of our bundles did, for the dialog's last page.
+ * [choice] is what was picked of it, or null for a restore of everything.
+ */
+private fun restoredMessage(
+    context: android.content.Context,
+    result: SettingsRepository.ConfigImportResult?,
+    choice: SelectiveRestore.Choice?,
+    onImported: () -> Unit,
+): String = when (result) {
+    is SettingsRepository.ConfigImportResult.Applied -> buildString {
+        if (result.restored.isNotEmpty() && !result.settingsFailed) onImported()
+        if (result.restored.isEmpty()) {
+            append(context.getString(R.string.import_backup_nothing))
+        } else {
+            append(context.safeString(R.string.import_backup_restored, restoredNames(context, result.restored, choice)))
+        }
+        if (result.settingsFailed) {
+            append("\n\n")
+            append(context.getString(R.string.import_backup_settings_failed))
+        }
+    }
+    SettingsRepository.ConfigImportResult.NotABackup -> context.getString(R.string.import_not_a_backup)
+    null -> context.getString(R.string.import_file_unreadable)
+}
+
+private const val DECRYPTED_PREFIX = "restore-decrypted"
+
+/**
+ * A passphrase-protected bundle, opened with [passphrase] each time it is read.
+ *
+ * Into a file in the cache a piece at a time, every tag checked, and read from
+ * there a section at a time: the bundle is never held whole (#1080). Nothing is
+ * read from a file that failed a tag anywhere.
+ */
+private fun encryptedBackupSource(
+    context: android.content.Context,
+    uri: Uri,
+    passphrase: String,
+): RestoreSource = RestoreSource { read ->
+    // Its own name each time: a list closed while it was still being decrypted
+    // deletes its file late, and must not take the next one's. What a killed
+    // process left goes first.
+    val plain = withContext(Dispatchers.IO) {
+        context.cacheDir.listFiles { file -> file.name.startsWith(DECRYPTED_PREFIX) }?.forEach { it.delete() }
+        File(context.cacheDir, "$DECRYPTED_PREFIX-${java.util.UUID.randomUUID()}.wmconfig.json")
+    }
+    try {
+        val decrypted = withContext(Dispatchers.IO) {
+            runCancellable {
+                context.contentResolver.requireInputStream(uri).use { input ->
+                    plain.outputStream().buffered().use { out ->
+                        BackupCrypto.decryptTo(input, passphrase.toCharArray(), out)
+                    }
+                }
+            }.getOrElse { BackupCrypto.DecryptResult.BadPassphraseOrCorrupt }
+        }
+        // The tag cannot tell a wrong passphrase from a damaged file, and
+        // pretending otherwise would be a lie in one of the two cases. Say both.
+        if (decrypted == BackupCrypto.DecryptResult.UnsupportedVersion) {
+            // Not the passphrase: a later build wrote this file in a way this
+            // one cannot read yet.
+            context.getString(R.string.import_encrypted_newer)
+        } else if (decrypted != null) {
+            context.getString(R.string.import_encrypted_failed)
+        } else {
+            read { plain.inputStream() }
+            null
+        }
+    } finally {
+        // Plaintext of a backup the user protected: never left behind.
+        withContext(NonCancellable + Dispatchers.IO) { plain.delete() }
+    }
+}
 
 /**
  * What the Files tool's preview shows for a file this app imports: the
@@ -3457,7 +3525,7 @@ internal fun describeForKeyboard(
             R.string.foreign_backup_section_settings to backup.settings.size,
         ).filter { it.second > 0 }.map { (res, n) -> "${context.getString(res)}: $n" }
         return com.wasimaster.wmkeyboard.ime.files.ImportableFiles.Found(
-            title = context.getString(R.string.foreign_backup_title, keyboardName(context, backup.keyboard)),
+            title = context.safeString(R.string.foreign_backup_title, keyboardName(context, backup.keyboard)),
             body = context.getString(R.string.foreign_backup_intro),
             notes = parts,
             visual = null,
@@ -3480,8 +3548,8 @@ internal fun describeForKeyboard(
     if (!proposal.actionable && !ownDialog) return null
     val title = when {
         proposal.titlePluralRes != 0 ->
-            context.resources.getQuantityString(proposal.titlePluralRes, proposal.titleQuantity, proposal.titleQuantity)
-        proposal.titleArg != null -> context.getString(proposal.titleRes, proposal.titleArg)
+            context.resources.safeQuantityString(proposal.titlePluralRes, proposal.titleQuantity, proposal.titleQuantity)
+        proposal.titleArg != null -> context.safeString(proposal.titleRes, proposal.titleArg)
         else -> context.getString(proposal.titleRes)
     }
     return com.wasimaster.wmkeyboard.ime.files.ImportableFiles.Found(

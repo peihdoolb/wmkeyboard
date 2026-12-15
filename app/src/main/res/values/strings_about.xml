@@ -208,7 +208,7 @@
     <string name="about_bundled_python_stdlib_used">Python\'s own modules that plugins import, such as decimal, pickle and ipaddress</string>
     <string name="about_bundled_kleidi_used">Faster matrix and image arithmetic on newer ARM processors for on-device AI, dictation and the document scanner (native library)</string>
     <string name="about_bundled_divvun_runtime_used">Runs GiellaLT\'s grammar checkers for the Sámi languages and Faroese (native library, GPL-3.0)</string>
-    <string name="about_bundled_kokoro_used">Reads English and Mandarin aloud for Read back and the speaker buttons, once downloaded</string>
+    <string name="about_bundled_kokoro_used">Reads English, Spanish, French, Italian, Brazilian Portuguese and Mandarin aloud for Read back and the speaker buttons, once downloaded</string>
     <string name="about_bundled_cld3_used">Tells what language a text is in for translation on builds without Google\'s identifier (native library)</string>
     <string name="about_bundled_opencv_used">Finds, flattens and cleans up pages in the built-in document scanner (native library)</string>
     <string name="about_bundled_hunspell_used">Checks spelling and compound words against imported Hunspell dictionaries (native library)</string>
@@ -288,6 +288,7 @@
     <string name="about_bundled_gemoji_used">The emoji shortcodes, the :tada: names that GitHub, Discord and Slack use</string>
     <string name="about_bundled_holidays_used">The holidays in the Calendar tool. Built from release 0.109 of the package</string>
     <string name="about_bundled_banglatlit_used">Some of the romanized Bangla spellings the keyboard knows</string>
+    <string name="about_bundled_neptype_used">Some of the romanized Nepali spellings and English words the Nepali phonetic layout knows</string>
     <!-- X11 is the window system of Linux; keysym is its word for a key's character. -->
     <string name="about_bundled_keysyms_used">The table of X11 keysym names, to read Linux keyboard layouts</string>
     <string name="about_bundled_jquery_ime_used">The exact transliteration schemes for Indian languages: Mozhi, Swanalekha, Lekhani, and Nepali, Sanskrit and Hindi transliteration</string>
@@ -326,6 +327,7 @@
     <!-- "Noto Animated Emoji" is the name of the image set. Keep it as it is. -->
     <string name="about_pack_animated_emoji_used">The moving emoji that the press and hold popup sends, from Noto Animated Emoji</string>
     <string name="about_pack_noto_myanmar_used">The Burmese key font for phones set up for Zawgyi, downloaded when Unicode key font is turned on</string>
+    <string name="about_pack_noto_signwriting_used">The SignWriting key font, downloaded the first time the SignWriting layout is shown</string>
     <string name="about_pack_cedict_used">The Chinese Pinyin conversion dictionary</string>
     <!-- dictionary_oss is the name of the file inside mozc. -->
     <string name="about_pack_mozc_used">The Japanese kana to kanji conversion dictionary (dictionary_oss)</string>

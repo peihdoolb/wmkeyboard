@@ -1,6 +1,6 @@
 ---
 title: "Languages overview"
-description: "1,555 languages, each enabled independently with its own layouts, numerals, and dictionary."
+description: "1,556 languages, each enabled independently with its own layouts, numerals, and dictionary."
 sidebar:
   label: "Overview"
   order: 1
@@ -13,7 +13,7 @@ import LayoutExplorer from '@components/LayoutExplorer.astro';
 import cherokee from '../../../../../app/src/main/assets/layouts/chr_cherokee.wmlayout.json';
 import Shot from '@components/Shot.astro';
 
-WM Keyboard's language catalogue holds 1,555 entries. Alongside the languages you'd expect are InScript variants, minority Cyrillic alphabets, and a dozen constructed languages. Every one you enable becomes a full input mode with its own layout, dictionary, and settings, and you move between them without leaving the keyboard.
+WM Keyboard's language catalogue holds 1,556 entries. Alongside the languages you'd expect are InScript variants, minority Cyrillic alphabets, and a dozen constructed languages. Every one you enable becomes a full input mode with its own layout, dictionary, and settings, and you move between them without leaving the keyboard.
 
 <PhoneFrame caption="The Languages screen: your enabled languages and Add language to search the full catalogue.">
   <Shot id="languages/list-overview" alt="The Languages screen: your enabled languages, plus Add language to search the full catalogue." />
@@ -71,7 +71,7 @@ Tap any enabled language to reach its screen. **Layouts** and **Dictionaries** a
 - **Punctuation**: **Smart punctuation key**, on by default while the main switch in Typing is on. Turn it off and the key beside the spacebar is an ordinary period key while typing this language, while your other languages keep the guessing key; worth doing for a language the model reads thinly or was never trained on. The row is hidden while the main **Smart punctuation key** switch is off, because that switch turns it off for every language. See [Autocorrect](/smart/autocorrect/#the-smart-punctuation-key).
 - **Glide typing**: **Start error radius**, **End error radius** and **Path error radius** for this language alone, shown at the Advanced depth while glide typing is on and swipes type words. Each starts at the value set in Glide typing's Advanced tuning and follows it until you move it. Once moved, glides in this language use the new value and your other languages keep theirs, so Japanese on Kana JIS can be strict while English stays forgiving. The row's reset makes it follow the global value again. See [Glide typing](/typing/glide-typing/#how-it-picks-a-word).
 - **Numerals**: which digits the number row and keypad show while this language is active. Two options: the language's own digits (the default) or plain `0-9`. This is set per language, so Arabic can show `٠-٩` while English next to it stays on `0-9`. Languages that already use `0-9` don't get the group at all, and no language offers another language's digits, since nobody writes Bangla with Persian numerals. Ho in Warang Citi has its own digits, 𑣠 to 𑣩, which sit outside Unicode's basic plane; since 0.6.8 the number row draws and types them like any other set, and the number chips on the strip only read `0-9` there.
-- **Also suggest from**: appears once you have more than one language enabled. Toggle other enabled languages on to blend their words into suggestions while you type this one. Words pulled in this way are never autocorrected away.
+- **Also suggest from**: appears once you have more than one language enabled. Toggle other enabled languages on to blend their words into suggestions while you type this one. Words pulled in this way are never autocorrected away. Since 0.6.9, **Leave this language's words off the strip** at the end of the group keeps only theirs: with English on for Vietnamese, the strip on the Vietnamese keyboard shows English words and no Vietnamese ones.
 - **Dictionaries**: the language's word list, emoji keywords and word pairs, one row each. A row on the device has a checkbox and a delete button, a row that is not has a Download button, and a **Download all** button sits in the heading while anything is missing. [Downloadable dictionaries](/languages/dictionaries/) covers it in full.
 - For Chinese, Japanese, and Cantonese, a conversion-dictionary group with a larger conversion dictionary plus script and input-scheme options. [Chinese, Japanese & Korean](/languages/cjk/) covers it.
 
@@ -99,7 +99,7 @@ Two settings on the Languages screen connect your language choices to the rest o
 
 Everything above is about the languages you *type*. The words the app *shows
 you*, on its settings screens, its panels and its keys, are a separate thing,
-and they now come in 48 languages besides English.
+and they now come in 49 languages besides English.
 
 The app follows your phone's language on its own. Set the phone to German and
 the settings screens are in German the next time you open them. To give the app
@@ -123,20 +123,23 @@ corner hints and the hold popups as well. What lands in the text is the
 standard opening or closing bracket, so it still reads right when the text is
 copied anywhere else.
 
-The 48 are Arabic, Bengali, Bulgarian, Catalan, Chinese, Croatian, Czech,
+The 49 are Arabic, Bengali, Bulgarian, Catalan, Chinese, Croatian, Czech,
 Danish, Dutch, Estonian, Finnish, French, German, Greek, Gujarati, Hebrew,
 Hindi, Hungarian, Icelandic, Indonesian, Italian, Japanese, Kannada, Korean,
 Latvian, Lithuanian, Malayalam, Marathi, Norwegian, Persian, Polish,
 Portuguese, Punjabi, Romanian, Russian, Slovak, Slovenian, Spanish, Swahili,
-Swedish, Tamil, Telugu, Thai, Turkish, Ukrainian, Urdu, Vietnamese and Zulu.
+Swedish, Tamil, Telugu, Thai, Turkish, Ukrainian, Urdu, Uyghur, Vietnamese and
+Zulu. Uyghur is a start someone sent in: a few hundred strings are translated and
+the rest is in English. The Play Store copy does not have it.
 
 :::caution[These are machine translations]
-Google Play translated them, and nobody has read them line by line. Expect a
+Google Play translated nearly all of them, and nobody has read them line by line. Expect a
 clumsy sentence, and expect a term that does not match the one your phone uses
 for the same idea. A string that has no translation yet falls back to English,
 so a screen can show both at once. Corrections are welcome: report the string
 and the language, and see [Contributing](/development/contributing/) for how
-translations get regenerated.
+to change one yourself. A correction is kept when Play's translations are
+renewed.
 :::
 
 :::note[Visarga on the colon key]
@@ -159,13 +162,13 @@ Neither script has capitals, so <KeyCap>Shift</KeyCap> opens a second set of key
 
 ## What ships
 
-WM Keyboard ships 4,175 layouts in total, in six groups. On a television every one of them is drawn as an even grid for the remote (see [Android TV and Google TV](/typing/television/)).
+WM Keyboard ships 4,176 layouts in total, in six groups. On a television every one of them is drawn as an even grid for the remote (see [Android TV and Google TV](/typing/television/)).
 
 56 are built into the app: QWERTY, AZERTY, Dvorak, Colemak, Workman, Halmak, Avro, Khipro Classic, Khipro Dark, Probhat, Jatiya, BSTI, dedicated layouts for French, German, Spanish, Korean, Russian, Arabic, Greek, Hebrew, and Hindi, the phonetic grids for Hindi, Urdu, Marathi, Gujarati, Punjabi, Odia, Assamese, Tamil, Telugu, Kannada, Malayalam, Nepali, Sanskrit, Persian and Arabic, and fifteen [exact transliteration schemes](/languages/phonetic/#exact-transliteration-schemes) from jquery.ime. Two more boards put more than one letter on a key: T9 and Compact QWERTY. See [Ambiguous layouts](/languages/ambiguous/) for how those two work, and for the one-row boards, layout files that put a whole alphabet on a single row in 36 languages, Avro included. T9 also ships as a layout file for 315 more languages, and Compact QWERTY for 319.
 
 Every letter layout carries the same alternates as QWERTY: a digit on each key of the top letter row, 1 to 0, and a symbol on the keys of the two rows below, shown in the key's corner and typed by a press and hold. On Russian, Ukrainian, Greek, Hebrew, Arabic, Korean, Hindi and Bangla that puts the digit ahead of the letters already on the hold, so ё sits on е behind the 5. AZERTY's lower rows differ in a few places for French: <KeyCap>c</KeyCap> holds `ç` first, <KeyCap>d</KeyCap> holds `€` before `$`, and French's symbols page has `€` on the currency key. Layouts whose author placed digits somewhere else are left as they were, and so are the [Keyman layouts](/languages/keyman/), the Chinese and Japanese layouts and Vietnamese VNI, where a digit means something else to the keyboard. Layouts you make yourself get only the alternates you give them.
 
-4,119 more are bundled as individual layout files, one per language or variant that isn't among those 21. English has QWERTZ among them, the German grid with Y and Z swapped, for anyone whose hands learned German keyboards but who types in English. It also has three [honeycombs](/languages/custom-layouts/#honeycomb-layouts), whose keys are hexagons in interlocking rows: Hex QWERTY; Hex ABC, the alphabet in order on eight big cells a row; and Hex large, five rows of the same big cells with the letters near their QWERTY places and a space key on each side of the middle. **QWERTY corner swipes (Unexpected Keyboard)** is that keyboard's QWERTY, with the digits and symbols on swipes to each key's corners. Bosnian and Croatian open on QWERTZ too, the grid keyboards are sold with there, with the plain QWERTY version still on the shelf. Portuguese has **QWERTY sem Ç** next to its usual QWERTY: the same grid without the <KeyCap>ç</KeyCap> key, so the second row is the plain a to l. Holding <KeyCap>c</KeyCap> types ç, and the vowels hold their accents in the order Brazilian Portuguese uses them most: á, ã, â, à on <KeyCap>a</KeyCap>, ó, õ, ô on <KeyCap>o</KeyCap>. Spanish has **QWERTY sin Ñ** and **Dvorak sin Ñ**. Every letter is where English QWERTY and Dvorak have it, and there's no <KeyCap>ñ</KeyCap> key. Holding <KeyCap>n</KeyCap> offers ñ first. Each vowel's hold has its Spanish accent straight after the digit or symbol, with ü after ú on <KeyCap>u</KeyCap>. ¡ and ¿ are on holds too.
+4,120 more are bundled as individual layout files, one per language or variant that isn't among those 21. English has QWERTZ among them, the German grid with Y and Z swapped, for anyone whose hands learned German keyboards but who types in English. It also has three [honeycombs](/languages/custom-layouts/#honeycomb-layouts), whose keys are hexagons in interlocking rows: Hex QWERTY; Hex ABC, the alphabet in order on eight big cells a row; and Hex large, five rows of the same big cells with the letters near their QWERTY places and a space key on each side of the middle. **QWERTY corner swipes (Unexpected Keyboard)** is that keyboard's QWERTY, with the digits and symbols on swipes to each key's corners. Bosnian and Croatian open on QWERTZ too, the grid keyboards are sold with there, with the plain QWERTY version still on the shelf. Portuguese has **QWERTY sem Ç** next to its usual QWERTY: the same grid without the <KeyCap>ç</KeyCap> key, so the second row is the plain a to l. Holding <KeyCap>c</KeyCap> types ç, and the vowels hold their accents in the order Brazilian Portuguese uses them most: á, ã, â, à on <KeyCap>a</KeyCap>, ó, õ, ô on <KeyCap>o</KeyCap>. Spanish has **QWERTY sin Ñ** and **Dvorak sin Ñ**. Every letter is where English QWERTY and Dvorak have it, and there's no <KeyCap>ñ</KeyCap> key. Holding <KeyCap>n</KeyCap> offers ñ first. Each vowel's hold has its Spanish accent straight after the digit or symbol, with ü after ú on <KeyCap>u</KeyCap>. ¡ and ¿ are on holds too.
 
 English's Dvorak is laid out the way Gboard draws it. <KeyCap>'</KeyCap> <KeyCap>,</KeyCap> <KeyCap>.</KeyCap> open the top row, so the bottom row has no second comma and full stop: <KeyCap>q</KeyCap> sits between the 🌐 key and the spacebar, and <KeyCap>z</KeyCap> between the spacebar and Enter. The 🌐 key stays right after <KeyCap>?123</KeyCap>, where every other layout has it, so it doesn't move when you switch between Dvorak and another layout, with the full stop's punctuation on its hold. Holding a top-row key types its digit while the number row is off, and the symbol Gboard puts there (`%` `\` `|` `=` `[` `]` `<` `>` `{` `}`) once the number row is showing. The shift row holds the same symbols as Gboard's, from `*` on <KeyCap>j</KeyCap> to `?` on <KeyCap>v</KeyCap>. Spanish's Dvorak sin Ñ has the same shape.
 
@@ -238,7 +241,7 @@ In Klingon a capital is a different letter: `q` and `Q` are two consonants, and 
 - **Numbers.** Type digits and the strip offers the number in Klingon words: `42` becomes `loSmaH cha'`.
 - **Glide.** The apostrophe is a letter in both languages, so a swipe draws it through the `'` key without the **Apostrophe in a glide** setting having to name one, and a swipe through the `ch` key writes the `c` of `ch`.
 
-The registry also carries a handful of entries that aren't spoken languages at all but behave like one in every setting on this page: IPA, musical notation, chorded Braille, and Morse code, plus a Unicode "fancy text" keyboard with 31 switchable styles. These get their own pages, [Music, braille & Morse](/languages/notation/) and [Fancy text](/languages/fancy-text/), because typing on them works differently enough to need separate walkthroughs.
+The registry also carries a handful of entries that aren't spoken languages at all but behave like one in every setting on this page: IPA, musical notation, chorded Braille, Morse code, and SignWriting, plus a Unicode "fancy text" keyboard with 31 switchable styles. These get their own pages, [Music, braille, Morse & SignWriting](/languages/notation/) and [Fancy text](/languages/fancy-text/), because typing on them works differently enough to need separate walkthroughs.
 
 ## Writing for legacy fonts
 
@@ -321,7 +324,7 @@ click a heading to sort.
 <FilterTable
 	columns={[{ label: 'Id' }, { label: 'Name' }, { label: 'English name' }, { label: 'Script' }]}
 	rows={languages.map((l) => [l.id, l.name, l.english, l.script])}
-	placeholder="Filter 1,555 languages…"
+	placeholder="Filter 1,556 languages…"
 	caption="Generated from the app's language registry."
 />
 {/* keep it */}

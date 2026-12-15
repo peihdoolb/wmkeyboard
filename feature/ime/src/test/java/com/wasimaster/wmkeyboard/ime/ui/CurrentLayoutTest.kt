@@ -80,6 +80,21 @@ class CurrentLayoutTest {
     }
 
     /**
+     * The Bottom row preset is drawn over the letters only, so the symbols
+     * pages keep their own row until they are told to take the letters' (#1430).
+     */
+    @Test
+    fun `the symbols page takes the letters' preset only when asked`() {
+        val base = plain().let { it.copy(bottomRow = it.bottomRow.copy(preset = BottomRowPreset.MINIMAL)) }
+        fun symbolsRow(settings: KeyboardSettings) =
+            currentLayout(state(settings = settings).copy(layoutMode = LayoutMode.SYMBOLS)).rows.last().map { it.action }
+        val own = BuiltInLayouts.QWERTY.compile(LayoutLayer.SYMBOLS).rows.last().map { it.action }
+        assertEquals(own, symbolsRow(base))
+        val on = base.copy(layoutBehavior = base.layoutBehavior.copy(lettersRowsOnSymbols = true))
+        assertEquals(listOf(KeyAction.Letters, KeyAction.Space, KeyAction.Enter), symbolsRow(on))
+    }
+
+    /**
      * The hold shortcut is an ordinary popup entry, after the accents the key
      * already had — and entry 0, the one a plain hold commits, is still the
      * accent it has always been.
@@ -941,6 +956,9 @@ class CurrentLayoutTest {
         assertEquals("\u25CC\u064E", visibleAlternate("\u064E"))
         assertEquals("ب\u064E", visibleAlternate("ب\u064E"))
         assertEquals("ZWNJ", visibleAlternate("\u200C"))
+        // A SignWriting hand draws larger than a letter in a popup.
+        assertEquals(1f, alternateGlyphScale("a"))
+        assertTrue(alternateGlyphScale("\uD836\uDC00") > 1f)
         assertEquals(listOf("LRI", "RLI", "FSI", "PDI"), listOf("\u2066", "\u2067", "\u2068", "\u2069").map(::visibleAlternate))
     }
 

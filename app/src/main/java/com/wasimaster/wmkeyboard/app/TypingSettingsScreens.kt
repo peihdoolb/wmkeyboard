@@ -73,11 +73,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.otp.NotificationOtpCapture
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.dictionaries.PunctuationModelCatalog
 import com.wasimaster.wmkeyboard.core.dictionaries.PunctuationModelDownloadManager
@@ -149,6 +151,7 @@ import com.wasimaster.wmkeyboard.core.settings.stripHidden
 import com.wasimaster.wmkeyboard.core.settings.SuggestionOverflow
 import com.wasimaster.wmkeyboard.core.settings.SpaceSwipeAction
 import com.wasimaster.wmkeyboard.core.settings.SpaceSwipeUp
+import com.wasimaster.wmkeyboard.core.layout.PhysicalLayouts
 import com.wasimaster.wmkeyboard.core.layout.SpaceSwipeSlot
 import com.wasimaster.wmkeyboard.core.layout.bindingOf
 import com.wasimaster.wmkeyboard.core.layout.secondaryLayouts
@@ -880,6 +883,7 @@ internal fun TypingWritingSettings(
     val smartPunctuationOn = settings.watch { it.autoText.smartPunctuation }
     val recaseOn = settings.watch { it.textEditing.recapitalizeSelectionWithShift }
     val capitalizeOn = settings.watch { it.autoText.capitalize }
+    val capitalizeWordsOn = settings.watch { it.autoText.capitalizeWords }
     val spaceAfterPickOn = settings.watch { it.suggestionStrip.autoSpaceAfterSuggestion }
     val spaceAfterGlideOn = settings.watch { it.gesture.autoSpaceAfterGlide }
     SettingsGroup(stringResource(R.string.typing_group_capitals_title)) {
@@ -901,6 +905,15 @@ internal fun TypingWritingSettings(
                 default = SettingsDefaults.autoText.capitalizeWords,
             ) { scope.launch { repository.setAutoCapitalizeWords(it) } }
         }
+        item(visible = capitalizeOn && capitalizeWordsOn, level = SettingLevel.STANDARD) {
+            ToggleSetting(
+                R.string.typing_auto_capitalize_word_parts_title,
+                stringResource(R.string.typing_auto_capitalize_word_parts_subtitle),
+                settings.watch { it.autoText.capitalizeWordParts },
+                info = stringResource(R.string.typing_auto_capitalize_word_parts_info),
+                default = SettingsDefaults.autoText.capitalizeWordParts,
+            ) { scope.launch { repository.setAutoCapitalizeWordParts(it) } }
+        }
         // Capitals where the app never asked for any (#1341).
         item(visible = capitalizeOn, level = SettingLevel.STANDARD) {
             ToggleSetting(
@@ -910,6 +923,16 @@ internal fun TypingWritingSettings(
                 info = stringResource(R.string.typing_auto_capitalize_any_field_info),
                 default = SettingsDefaults.autoText.capitalizeAnyField,
             ) { scope.launch { repository.setAutoCapitalizeAnyField(it) } }
+        }
+        // A message sent starts the next one without the lock (#1819), or with it (#1687).
+        item(level = SettingLevel.STANDARD) {
+            ToggleSetting(
+                R.string.typing_caps_lock_after_send_title,
+                stringResource(R.string.typing_caps_lock_after_send_subtitle),
+                settings.watch { it.autoText.capsLockAfterSend },
+                info = stringResource(R.string.typing_caps_lock_after_send_info),
+                default = SettingsDefaults.autoText.capsLockAfterSend,
+            ) { scope.launch { repository.setCapsLockAfterSend(it) } }
         }
         item(level = SettingLevel.STANDARD) {
             ToggleSetting(
@@ -986,7 +1009,7 @@ internal fun TypingWritingSettings(
                 subtitle = stringResource(R.string.typing_double_space_window_subtitle),
                 value = settings.watch { it.textEditing.doubleSpaceWindowMs }.toFloat(),
                 range = 50f..800f,
-                display = { context.getString(R.string.keypress_value_ms, it.toInt()) },
+                display = { context.safeString(R.string.keypress_value_ms, it.toInt()) },
                 info = stringResource(R.string.typing_double_space_window_info),
                 default = SettingsDefaults.textEditing.doubleSpaceWindowMs.toFloat(),
             ) { scope.launch { repository.setDoubleSpaceWindowMs(it.toInt()) } }
@@ -1127,7 +1150,7 @@ internal fun TypingWritingSettings(
         // The address bar's space waits for the next key (#679).
         item(visible = spaceAfterPickOn, level = SettingLevel.ADVANCED) { AddressBarSpaceRow(repository, settings, scope) }
         // Every word's space waits for the next key (#1682).
-        item(visible = spaceAfterPickOn || spaceAfterGlideOn, level = SettingLevel.ADVANCED) {
+        item(visible = spaceAfterPickOn || spaceAfterGlideOn || autoSpaceOn, level = SettingLevel.ADVANCED) {
             NextKeySpaceRow(repository, settings, scope)
         }
     }
@@ -1962,7 +1985,7 @@ internal fun TypingAutopilotSettings(
                     subtitle = stringResource(R.string.typing_autopilot_strength_subtitle),
                     value = settings.watch { it.layoutBehavior.autopilotStrength }.toFloat(),
                     range = 1f..20f,
-                    display = { context.getString(R.string.values_number, it.toInt()) },
+                    display = { context.safeString(R.string.values_number, it.toInt()) },
                     info = stringResource(R.string.typing_autopilot_strength_info),
                     default = SettingsDefaults.layoutBehavior.autopilotStrength.toFloat(),
                 ) { scope.launch { repository.setAutopilotStrength(it.toInt()) } }
@@ -2056,7 +2079,7 @@ internal fun TypingOctopusSettings(
                     value = settings.watch { it.octopus.density }.toFloat(),
                     range = OctopusSettings.MIN_DENSITY.toFloat()..
                         OctopusSettings.MAX_DENSITY.toFloat(),
-                    display = { context.getString(R.string.values_number, it.toInt()) },
+                    display = { context.safeString(R.string.values_number, it.toInt()) },
                     info = stringResource(R.string.typing_octopus_density_info),
                     default = SettingsDefaults.octopus.density.toFloat(),
                 ) { scope.launch { repository.setOctopusDensity(it.toInt()) } }
@@ -2158,7 +2181,7 @@ internal fun TypingOctopusSettings(
                     subtitle = stringResource(R.string.typing_octopus_stack_subtitle),
                     value = settings.watch { it.octopus.wordsPerKey },
                     range = OctopusSettings.WORDS_PER_KEY_RANGE.toList(),
-                    display = { context.getString(R.string.values_number, it) },
+                    display = { context.safeString(R.string.values_number, it) },
                     info = stringResource(R.string.typing_octopus_stack_info),
                     default = SettingsDefaults.octopus.wordsPerKey,
                 ) { scope.launch { repository.setOctopusWordsPerKey(it) } }
@@ -2577,10 +2600,10 @@ private fun RedactedCodesRow(settings: LiveSettings, onUnblocked: () -> Unit) {
                     NotificationOtpCapture.clearRedacted(context)
                     onUnblocked()
                 }
-                android.widget.Toast.makeText(
+                com.wasimaster.wmkeyboard.core.util.AppToast.makeText(
                     context,
                     if (ok) R.string.typing_otp_redacted_unblocked else R.string.shell_access_result_failed,
-                    android.widget.Toast.LENGTH_LONG,
+                    com.wasimaster.wmkeyboard.core.util.AppToast.LENGTH_LONG,
                 ).show()
             }
         } else {
@@ -2588,7 +2611,7 @@ private fun RedactedCodesRow(settings: LiveSettings, onUnblocked: () -> Unit) {
                 "${context.packageName} RECEIVE_SENSITIVE_NOTIFICATIONS allow"
             context.getSystemService(android.content.ClipboardManager::class.java)
                 ?.setPrimaryClip(android.content.ClipData.newPlainText("adb", command))
-            android.widget.Toast.makeText(context, copied, android.widget.Toast.LENGTH_LONG).show()
+            com.wasimaster.wmkeyboard.core.util.AppToast.makeText(context, copied, com.wasimaster.wmkeyboard.core.util.AppToast.LENGTH_LONG).show()
         }
     }
 }
@@ -2929,6 +2952,9 @@ internal fun TypingGlideSettings(
                         onChange = { scope.launch { repository.setGestureTwoThumbWordEnd(it) } },
                         default = SettingsDefaults.gesture.twoThumbWordEnd,
                     )
+                }
+                item(visible = twoThumb, level = SettingLevel.ADVANCED) {
+                    TwoThumbWordsOnlyRow(repository, settings, scope)
                 }
                 // How long the thumbs have to stay off before an all-up word
                 // ends (#674, #676); only the all-up word end has a pause.
@@ -3384,7 +3410,16 @@ internal fun TypingGlideSettings(
     // the list builder below is not composable.
     val pinned = themePin(settings) { it.gestureTrailWidthDp } != null ||
         themePin(settings) { it.gestureTrailOpacity } != null
+    val savedAway = powerSavingDrops(settings) { it.dropGlideTrail }
     SettingsGroup(stringResource(R.string.typing_group_glide_trail_title)) {
+        // Everything below goes on reading as if there were a trail, so the
+        // reason there is none comes first, with the way to it.
+        item(visible = savedAway && glideOn && swipeAction != LetterSwipeAction.SELECT_KEY) {
+            NavRow(
+                R.string.typing_trail_power_saving_title,
+                stringResource(R.string.typing_trail_power_saving_subtitle),
+            ) { onNavigate("tool/${ToolbarTool.POWER_SAVING.name}") }
+        }
         // A slide-to-select lights the key it is over and draws no trail.
         if (glideOn && swipeAction != LetterSwipeAction.SELECT_KEY) {
             // One choice over the three sliders under it (SETTINGS_REDESIGN.md
@@ -3653,7 +3688,7 @@ internal fun TypingSpacebarSettings(
                 subtitle = stringResource(R.string.typing_space_swipe_distance_subtitle),
                 value = settings.watch { it.textEditing.spaceSwipeDistanceDp }.toFloat(),
                 range = SpaceSwipeDistanceRange.first.toFloat()..SpaceSwipeDistanceRange.last.toFloat(),
-                display = { context.getString(R.string.typing_value_dp, it.roundToInt()) },
+                display = { context.safeString(R.string.typing_value_dp, it.roundToInt()) },
                 info = stringResource(R.string.typing_space_swipe_distance_info),
                 default = SettingsDefaults.textEditing.spaceSwipeDistanceDp.toFloat(),
             ) { scope.launch { repository.setSpaceSwipeDistanceDp(it.roundToInt()) } }
@@ -3707,7 +3742,7 @@ internal fun TypingSpacebarSettings(
                     value = settings.watch { it.textEditing.spaceCursorStepDp }.toFloat(),
                     // Down to 4 dp for the people who want it much faster (#970).
                     range = 4f..32f,
-                    display = { context.getString(R.string.typing_value_dp, it.toInt()) },
+                    display = { context.safeString(R.string.typing_value_dp, it.toInt()) },
                     info = stringResource(R.string.typing_space_cursor_step_info),
                     default = SettingsDefaults.textEditing.spaceCursorStepDp.toFloat(),
                 ) { scope.launch { repository.setSpaceCursorStepDp(it.toInt()) } }
@@ -3997,6 +4032,18 @@ internal fun TypingFlicksSettings(
                 info = stringResource(R.string.typing_flick_hints_info),
                 default = SettingsDefaults.layoutBehavior.flickHints,
             ) { scope.launch { repository.setFlickHints(it) } }
+        }
+        item(level = SettingLevel.ADVANCED) {
+            // Issue #1821: a honeycomb key with a flick up in two halves.
+            val armsDrawn = settings.watch { it.layoutBehavior.flickHints }
+            ToggleSetting(
+                R.string.typing_divided_flick_title,
+                stringResource(R.string.typing_divided_flick_subtitle),
+                settings.watch { it.layoutBehavior.dividedFlickKeys },
+                info = stringResource(R.string.typing_divided_flick_info),
+                enabled = armsDrawn,
+                default = SettingsDefaults.layoutBehavior.dividedFlickKeys,
+            ) { scope.launch { repository.setDividedFlickKeys(it) } }
         }
         item(level = SettingLevel.ADVANCED) {
             ToggleSetting(
@@ -4304,6 +4351,23 @@ internal fun TypingHardwareSettings(
                 default = SettingsDefaults.hardwareKeyboard.languageSwitchShiftSpace,
                 info = stringResource(R.string.typing_hw_lang_shift_space_info),
             ) { scope.launch { repository.setHwLanguageSwitchShiftSpace(it) } }
+        }
+        item(level = SettingLevel.STANDARD) {
+            // Named in the phone's language, as the country's own layout: the
+            // same words Android's list of physical layouts uses.
+            val locale = LocalConfiguration.current.locales[0]
+            ChoiceSetting(
+                R.string.typing_hw_physical_layout_title,
+                subtitle = stringResource(R.string.typing_hw_physical_layout_subtitle),
+                info = stringResource(R.string.typing_hw_physical_layout_info),
+                options = listOf("" to stringResource(R.string.typing_hw_physical_layout_phone)) +
+                    PhysicalLayouts.all.map { layout ->
+                        layout.id to java.util.Locale.forLanguageTag(layout.languageTag).getDisplayName(locale)
+                            .replaceFirstChar { it.titlecase(locale) }
+                    },
+                selected = PhysicalLayouts.byId(settings.watch { it.hardwareKeyboard.physicalLayout })?.id.orEmpty(),
+                default = SettingsDefaults.hardwareKeyboard.physicalLayout,
+            ) { scope.launch { repository.setHwPhysicalLayout(it) } }
         }
         item(level = SettingLevel.STANDARD) {
             ToggleSetting(

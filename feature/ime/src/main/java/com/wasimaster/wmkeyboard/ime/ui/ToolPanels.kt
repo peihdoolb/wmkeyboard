@@ -92,7 +92,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -123,6 +122,7 @@ import com.wasimaster.wmkeyboard.core.settings.ThemeSelectionTarget
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.ui.WmSlider
 import com.wasimaster.wmkeyboard.core.ui.rememberLiveSlider
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.core.util.PlayServices
 import com.wasimaster.wmkeyboard.core.settings.modeThemeOwner
 import com.wasimaster.wmkeyboard.core.settings.slotThemeId
@@ -2853,7 +2853,7 @@ internal fun SoundHapticsPanel(
                     value = volume.value,
                     onValueChange = volume::onDrag,
                     onValueChangeFinished = volume::onRelease,
-                    valueRange = 0.05f..KeySoundPlayer.MAX_VOLUME,
+                    valueRange = KeySoundPlayer.MIN_VOLUME..KeySoundPlayer.MAX_VOLUME,
                     modifier = Modifier.weight(1f).height(28.dp),
                 )
                 Text(

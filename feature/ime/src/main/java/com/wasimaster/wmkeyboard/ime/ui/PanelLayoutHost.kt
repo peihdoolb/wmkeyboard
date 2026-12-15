@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import com.wasimaster.wmkeyboard.core.icons.IconSlots
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -38,6 +37,7 @@ import com.wasimaster.wmkeyboard.core.settings.EmojiBarMode
 import com.wasimaster.wmkeyboard.core.settings.MediaPanelExtraHeightRange
 import com.wasimaster.wmkeyboard.core.settings.PanelHeightKind
 import com.wasimaster.wmkeyboard.core.settings.TextEditAction
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.PanelMode
 import com.wasimaster.wmkeyboard.ime.layoutKind
@@ -126,6 +126,8 @@ internal fun KeyboardUiState.panelLayout(kind: PanelKind): PanelLayoutSpec {
                     rowHeights = number.rowHeights,
                     flickHints = number.flickHints,
                     shiftCornerHintMode = number.shiftCornerHintMode,
+                    cornerHints = number.cornerHints,
+                    cornerHintSource = number.cornerHintSource,
                 ),
                 appearance = number.appearance,
             )
@@ -140,9 +142,6 @@ internal fun KeyboardUiState.panelLayout(kind: PanelKind): PanelLayoutSpec {
     if (kind == PanelKind.GIF || kind == PanelKind.STICKER || kind == PanelKind.EMOJI_MIX) {
         return mediaPanelLayout(kind, panelLayout(PanelKind.EMOJI), mediaSwitcherPlacement(settings))
     }
-    // The shipped clipboard with the abc / space / enter row its setting adds
-    // (#615), the way the emoji panel takes its switch placement.
-    if (kind == PanelKind.CLIPBOARD) return BuiltInPanelLayouts.clipboard(keyRow = settings.clipboard.keyRow)
     return shared ?: BuiltInPanelLayouts.default(kind)
 }
 
@@ -506,10 +505,13 @@ private fun ClipboardHistoryPage(
     // Stacked over the keys (#414): a short panel, the keys under it, and the
     // height bar of every panel over the keys rather than the clipboard's own.
     val stacked = clipboardStacked(state)
-    // The key row setting's abc / space / enter stand down while stacked: the
-    // real keys are right under the panel, and the row was history's room.
-    val spec = state.panelLayout(PanelKind.CLIPBOARD).let { spec ->
-        if (stacked && spec == BuiltInPanelLayouts.clipboard(keyRow = true)) BuiltInPanelLayouts.CLIPBOARD else spec
+    // The key row setting's abc / space / enter go under the layout, the
+    // shipped one or the user's own. They stand down while stacked: the real
+    // keys are right under the panel, and the row was history's room.
+    val laidOut = state.panelLayout(PanelKind.CLIPBOARD)
+    val keyRow = state.settings.clipboard.keyRow && !stacked
+    val spec = remember(laidOut, keyRow) {
+        if (keyRow) BuiltInPanelLayouts.withClipboardKeyRow(laidOut) else laidOut
     }
     val keysToggle: @Composable () -> Unit = {
         ToolCircle(
@@ -525,10 +527,10 @@ private fun ClipboardHistoryPage(
     // The search and the view switch put in the layout's last row, for the
     // thumb (#414): the keyboard button goes down there with them, at the
     // search's end, rather than staying alone in the header.
-    val lastRow = spec.grid.rows.lastOrNull().orEmpty()
+    val lastRow = laidOut.grid.rows.lastOrNull().orEmpty()
     val searchCell = lastRow.any { (it.action as? KeyAction.Field)?.kind == PanelFieldKind.CLIPBOARD_SEARCH }
     val viewCell = lastRow.any { (it.action as? KeyAction.Field)?.kind == PanelFieldKind.CLIPBOARD_VIEW }
-    val keysBelow = state.settings.clipboard.fullBleed && spec.grid.rows.size >= 2 && (searchCell || viewCell)
+    val keysBelow = state.settings.clipboard.fullBleed && laidOut.grid.rows.size >= 2 && (searchCell || viewCell)
     val keysIn = when {
         !keysBelow -> null
         searchCell && clipSearchCellParts(session).isNotEmpty() -> PanelFieldKind.CLIPBOARD_SEARCH

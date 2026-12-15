@@ -19,7 +19,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.view.PixelCopy
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeString
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +55,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.view.drawToBitmap
@@ -474,7 +475,7 @@ private fun sendByEmail(context: Context, kind: FeedbackKind, text: String, scre
     if (!opened) {
         Toast.makeText(
             context,
-            context.getString(R.string.about_no_email_app_error, Support.EMAIL),
+            context.safeString(R.string.about_no_email_app_error, Support.EMAIL),
             Toast.LENGTH_LONG,
         ).show()
     }

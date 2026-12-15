@@ -222,7 +222,7 @@ handwriting recogniser, at a pinned commit, four C++ files and CMake) into
 `core/intelligence/src/zinnia/jniLibs`. It is what reads Chinese and
 Japanese handwriting in this build, which has no ML Kit; the next entry's
 `scandelete` needs that path added, and the copy of the recipe here already
-has it. The models it reads (the Tegaki project's, LGPL 2.1) are not in the
+has it. The models it reads (the Tegaki project's and our own trained on its data, LGPL 2.1) are not in the
 APK or the library: they are CJK pack downloads from the data repository.
 
 From the release after 0.6.2 the script also builds `native/divvunspell-jni`
@@ -399,8 +399,10 @@ does not read build logic, so it flags strings this build never resolves:
   repository (`feature/ime/libs/googlehome` holds only a README and a
   `.gitignore`), so the `if` around the block is always false on their
   builder, but the scanner reads `maven { url = ... }` and fails on an
-  unknown repository. The `sed` deletes from the `val` line to the `if`'s
-  closing brace, the first line that is eight spaces and a `}`. The same
+  unknown repository. The `sed` deletes from the `val` line to the brace that
+  closes the `run` block under it, the first line that is eight spaces and a
+  `}`. The BOOX repository (from 0.6.9) is inside the same block, so the same
+  `sed` takes it out; a new optional repository belongs there too. The same
   path came out of `scandelete`, where fdroidserver fails on a path with
   nothing to delete.
 * `libs.play.app.update`, `libs.play.feature.delivery` and

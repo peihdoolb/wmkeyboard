@@ -29,7 +29,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -38,6 +37,7 @@ import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Add
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.KeyboardArrowDown
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.KeyboardArrowUp
+import com.wasimaster.wmkeyboard.core.input.DeadKeys
 import com.wasimaster.wmkeyboard.core.layout.AlternateEntry
 import com.wasimaster.wmkeyboard.core.layout.Key
 import com.wasimaster.wmkeyboard.core.layout.KeyAction
@@ -59,6 +59,7 @@ import com.wasimaster.wmkeyboard.core.layout.withoutHoldEntry
 import com.wasimaster.wmkeyboard.core.settings.KeyboardMode
 import com.wasimaster.wmkeyboard.core.settings.TextEditAction
 import com.wasimaster.wmkeyboard.core.settings.applyLayoutTheme
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.ui.EditorAlternates
 import com.wasimaster.wmkeyboard.ime.ui.EditorAlternatesActions
 import com.wasimaster.wmkeyboard.ime.ui.EditorAlternatesLabels
@@ -119,9 +120,12 @@ private fun popupActions(shown: Key, onAdd: () -> Unit, onChange: ((Key) -> Key)
     onAdd = onAdd,
 )
 
-/** What there is to know about a popup shown as [shown] for the key stored as [key]. */
+/**
+ * What there is to know about a popup shown as [shown] for the key stored as
+ * [key], or, with [address], for what the layout hangs on it in an address field.
+ */
 @Composable
-private fun popupCaption(key: Key, shown: Key, editable: Boolean): String {
+private fun popupCaption(key: Key, shown: Key, editable: Boolean, address: Boolean): String {
     val edits = editable && key.canEditHold()
     val how = when {
         !editable && key.action == KeyAction.Enter -> stringResource(R.string.layout_editor_popup_caption_enter)
@@ -131,7 +135,13 @@ private fun popupCaption(key: Key, shown: Key, editable: Boolean): String {
         else -> stringResource(R.string.layout_editor_popup_caption)
     }
     val added = remember(key, shown) { key.holdAdditions(shown).any { it } }
-    return if (added && edits) how + "\n\n" + stringResource(R.string.layout_editor_popup_caption_added) else how
+    val why = when {
+        !edits -> null
+        address -> stringResource(R.string.layout_editor_popup_caption_address)
+        added -> stringResource(R.string.layout_editor_popup_caption_added)
+        else -> null
+    }
+    return if (why == null) how else how + "\n\n" + why
 }
 
 /**
@@ -147,10 +157,14 @@ internal fun KeyPopupSheet(
     settings: LiveSettings,
     themeId: String?,
     editsPopup: Boolean,
+    /** The popup is the one this key has in an address field; see [PopupTarget.address]. */
+    address: PopupTarget? = null,
     addAlternateFocus: FocusRequester?,
     secondaryLayouts: List<LayoutSpec>,
     keyboardModes: List<KeyboardMode>,
     onDismiss: () -> Unit,
+    /** The rows for the popup this key has with Shift on; see [shiftHoldRows]. */
+    shiftHold: SettingsGroupScope.() -> Unit = {},
     onChange: ((Key) -> Key) -> Unit,
 ) {
     KeyEditTitle(title ?: stringResource(R.string.layout_editor_key_position_title, ref.row + 1, ref.col + 1), onDismiss)
@@ -158,7 +172,7 @@ internal fun KeyPopupSheet(
         CaptionText(stringResource(R.string.layout_editor_popups_none_caption))
         return
     }
-    CaptionText(popupCaption(key, shown, editsPopup))
+    CaptionText(popupCaption(key, shown, editsPopup, address != null))
     SettingsGroup(stringResource(R.string.layout_editor_key_section_hold)) {
         holdEntryRows(
             key = key,
@@ -168,11 +182,54 @@ internal fun KeyPopupSheet(
             themeId = themeId,
             popupOpen = true,
             editsPopup = editsPopup,
+            address = address,
             addAlternateFocus = addAlternateFocus,
             secondaryLayouts = secondaryLayouts,
             keyboardModes = keyboardModes,
             onChange = onChange,
         )
+        shiftHold()
+    }
+}
+
+/** Which letter an accent key accents; see [DeadKeys.marksForLetterBefore]. Only on a key that types one accent. */
+internal fun SettingsGroupScope.accentPlacementRow(key: Key, onChange: ((Key) -> Key) -> Unit) {
+    if (key.action != KeyAction.Text) return
+    val typed = key.output ?: key.label
+    val before = DeadKeys.marksForLetterBefore(typed)
+    val mark = DeadKeys.markOf(before ?: typed) ?: return
+    item {
+        ToggleSetting(
+            R.string.layout_editor_accent_before_title,
+            stringResource(R.string.layout_editor_accent_before_subtitle),
+            before != null,
+        ) { on -> onChange { it.copy(output = if (on) DeadKeys.onLetterBefore(mark) else mark.toString()) } }
+    }
+}
+
+/**
+ * The popup [key] has with Shift on, as a list to type (the Hindi board: signs
+ * with Shift off, whole vowels with it on). Blank is the same popup either way.
+ *
+ * With [target] the popup above is already that one, since the preview shows
+ * the shift plane, so this says so. Nothing in an address field, where the
+ * popup above is the field's.
+ */
+internal fun SettingsGroupScope.shiftHoldRows(
+    key: Key,
+    ref: KeyRef,
+    target: PopupTarget?,
+    onChange: ((Key) -> Key) -> Unit,
+) {
+    if (target?.address == true || !key.canEditHold() || key.action != KeyAction.Text) return
+    if (target != null) item { CaptionText(stringResource(R.string.layout_editor_shift_hold_caption)) }
+    item(level = SettingLevel.STANDARD) {
+        AlternatesTextField(
+            stored = key.shiftLongPress,
+            ref = ref,
+            label = stringResource(R.string.layout_editor_shift_hold_label),
+            hint = stringResource(R.string.layout_editor_shift_hold_hint),
+        ) { parsed -> onChange { it.copy(shiftLongPress = parsed) } }
     }
 }
 
@@ -190,6 +247,8 @@ internal fun SettingsGroupScope.holdEntryRows(
     /** The popup is open over the grid, so it is not drawn here as well. */
     popupOpen: Boolean,
     editsPopup: Boolean,
+    /** [key] is what the layout hangs on this key in an address field; see [PopupTarget.address]. */
+    address: PopupTarget? = null,
     addAlternateFocus: FocusRequester?,
     secondaryLayouts: List<LayoutSpec>,
     keyboardModes: List<KeyboardMode>,
@@ -203,15 +262,32 @@ internal fun SettingsGroupScope.holdEntryRows(
         item { CaptionText(stringResource(R.string.layout_editor_select_hold_notice)) }
     }
     if (!popupOpen && shown.opensAlternatesPopup()) item {
-        KeyPopupInPage(key, shown, settings, themeId, editsPopup, addAlternateFocus, onChange)
+        KeyPopupInPage(key, shown, settings, themeId, editsPopup, address != null, addAlternateFocus, onChange)
     }
     if (edits && shown.opensAlternatesPopup()) item {
-        HoldEntryList(key, shown, ref, startOpen = popupOpen, secondaryLayouts, keyboardModes, onChange)
+        HoldEntryList(key, shown, ref, startOpen = popupOpen, address != null, secondaryLayouts, keyboardModes, onChange)
+    }
+    address?.reset?.let { reset ->
+        item {
+            WmRow(
+                title = stringResource(R.string.layout_editor_address_reset_title),
+                icon = SettingsRowIcons[R.string.layout_editor_address_reset_title],
+                subtitle = stringResource(R.string.layout_editor_address_reset_subtitle),
+                onClick = reset,
+            )
+        }
     }
     if (key.canEditHold()) item {
         AddAlternateField(addAlternateFocus) { text -> onChange { it.withHoldText(text) } }
     }
-    item { AlternatesTextField(key, ref, onChange) }
+    item {
+        AlternatesTextField(
+            stored = key.longPress,
+            ref = ref,
+            label = stringResource(R.string.layout_editor_alternates_field_label),
+            hint = stringResource(R.string.layout_editor_alternates_text_hint),
+        ) { parsed -> onChange { it.copy(longPress = parsed) } }
+    }
     item(level = SettingLevel.STANDARD) {
         ActionAlternatesRows(
             alternates = key.actionAlternates,
@@ -232,7 +308,13 @@ internal fun SettingsGroupScope.holdEntryRows(
     if (key.canEditHold()) item(level = SettingLevel.STANDARD) {
         ToggleSetting(
             R.string.layout_editor_hold_as_laid_out_title,
-            stringResource(R.string.layout_editor_hold_as_laid_out_subtitle),
+            stringResource(
+                if (address == null) {
+                    R.string.layout_editor_hold_as_laid_out_subtitle
+                } else {
+                    R.string.layout_editor_hold_as_laid_out_address_subtitle
+                },
+            ),
             key.holdAsLaidOut,
             info = stringResource(R.string.layout_editor_hold_as_laid_out_info),
         ) { on -> onChange { it.copy(holdAsLaidOut = on) } }
@@ -250,12 +332,13 @@ private fun KeyPopupInPage(
     settings: LiveSettings,
     themeId: String?,
     editsPopup: Boolean,
+    address: Boolean,
     addAlternateFocus: FocusRequester?,
     onChange: ((Key) -> Key) -> Unit,
 ) {
     ControlSetting(
         R.string.layout_editor_popup_preview_title,
-        subtitle = popupCaption(key, shown, editsPopup),
+        subtitle = popupCaption(key, shown, editsPopup, address),
     ) {
         KeyboardThemeProvider(settings.watch { it.applyLayoutTheme(themeId) }) {
             // The keyboard lays a popup out left to right in every language.
@@ -293,6 +376,7 @@ private fun HoldEntryList(
     shown: Key,
     ref: KeyRef,
     startOpen: Boolean,
+    address: Boolean,
     secondaryLayouts: List<LayoutSpec>,
     keyboardModes: List<KeyboardMode>,
     onChange: ((Key) -> Key) -> Unit,
@@ -308,7 +392,7 @@ private fun HoldEntryList(
             },
             onClick = { open = !open },
         )
-        if (open) HoldEntryListRows(key, shown, ref, secondaryLayouts, keyboardModes, onChange)
+        if (open) HoldEntryListRows(key, shown, ref, address, secondaryLayouts, keyboardModes, onChange)
     }
 }
 
@@ -318,6 +402,7 @@ private fun HoldEntryListRows(
     key: Key,
     shown: Key,
     ref: KeyRef,
+    address: Boolean,
     secondaryLayouts: List<LayoutSpec>,
     keyboardModes: List<KeyboardMode>,
     onChange: ((Key) -> Key) -> Unit,
@@ -374,7 +459,7 @@ private fun HoldEntryListRows(
                 )
                 if (isAdded) {
                     Text(
-                        stringResource(R.string.layout_editor_entry_added),
+                        stringResource(if (address) R.string.layout_editor_entry_usual else R.string.layout_editor_entry_added),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -464,8 +549,13 @@ private fun AddAlternateField(focus: FocusRequester?, onAdd: (String) -> Unit) {
  * every list that arrives is an older one, as in [SheetField].
  */
 @Composable
-private fun AlternatesTextField(key: Key, ref: KeyRef, onChange: ((Key) -> Key) -> Unit) {
-    val stored = key.longPress
+private fun AlternatesTextField(
+    stored: List<String>,
+    ref: KeyRef,
+    label: String,
+    hint: String,
+    onChange: (List<String>) -> Unit,
+) {
     var text by remember(ref) { mutableStateOf(alternatesText(stored)) }
     var pending by remember(ref) { mutableStateOf<List<String>?>(null) }
     when (pending) {
@@ -478,10 +568,10 @@ private fun AlternatesTextField(key: Key, ref: KeyRef, onChange: ((Key) -> Key) 
             text = typed
             val parsed = alternatesFromText(typed, stored)
             pending = parsed
-            onChange { it.copy(longPress = parsed) }
+            onChange(parsed)
         },
-        label = { Text(stringResource(R.string.layout_editor_alternates_field_label)) },
-        supportingText = { Text(stringResource(R.string.layout_editor_alternates_text_hint)) },
+        label = { Text(label) },
+        supportingText = { Text(hint) },
         maxLines = AlternatesMaxLines,
         modifier = Modifier
             .fillMaxWidth()

@@ -5,6 +5,7 @@ import com.wasimaster.wmkeyboard.core.gesture.GlideKeyMap
 import com.wasimaster.wmkeyboard.core.gesture.GlideToken
 import com.wasimaster.wmkeyboard.core.gesture.KeyCenter
 import com.wasimaster.wmkeyboard.core.prediction.TouchPoint
+import com.wasimaster.wmkeyboard.ime.ui.GLIDE_SLIP_REACH_WIDTHS
 
 /**
  * The two-thumb loop's signals to the service, each sent as a preview with no
@@ -49,6 +50,17 @@ internal fun isTapSizedStroke(points: List<GesturePoint>, keyWidthPx: Float): Bo
     return true
 }
 
+/**
+ * Whether a stroke never got further from where it landed than a tap skids
+ * ([GLIDE_SLIP_REACH_WIDTHS], a key and a quarter). Only asked of one the
+ * decoder found no word in (#1808): the shortest real words are as short.
+ */
+internal fun isSkidSizedStroke(points: List<GesturePoint>, keyWidthPx: Float): Boolean {
+    val down = points.firstOrNull() ?: return false
+    val reach = keyWidthPx * GLIDE_SLIP_REACH_WIDTHS
+    return points.all { kotlin.math.hypot(it.x - down.x, it.y - down.y) < reach }
+}
+
 /** The two-thumb loop's commit floor: a stroke with fewer samples never decodes as one (#738). */
 internal const val DUET_STROKE_MIN_POINTS = 4
 
@@ -67,6 +79,19 @@ private const val DUET_STROKE_MIN_KEYS = 0.5f
  */
 internal fun typedHeadStandsAlone(head: String?, merged: String?, isWord: (String) -> Boolean): Boolean =
     !head.isNullOrEmpty() && merged != null && !merged.startsWith(head, ignoreCase = true) && isWord(head)
+
+/**
+ * The word a two-thumb word that ended on [shown], the start of a word or the
+ * letters under the gestures, goes in as when only words may: [shown] itself
+ * when it is one, else the first of the strip's [offered] that carries it on,
+ * else the first that is a word at all. Null when none is. A single letter
+ * counts as unfinished, since most lists hold every letter.
+ */
+internal fun wholeWordFor(shown: String, offered: List<String>, isWord: (String) -> Boolean): String? {
+    if (shown.length > 1 && isWord(shown)) return shown
+    val words = offered.filter { it.length > 1 && it.all(Char::isLetter) && isWord(it) }
+    return words.firstOrNull { it.startsWith(shown, ignoreCase = true) } ?: words.firstOrNull()
+}
 
 /**
  * The part of [word] a swipe from [start] to [end] drew, for the hand model

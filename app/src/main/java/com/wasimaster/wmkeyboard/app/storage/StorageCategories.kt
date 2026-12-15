@@ -43,6 +43,7 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Inventory2
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Mic
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.MoreHoriz
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.NetworkCheck
+import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.OpenInBrowser
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Palette
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.PhotoCamera
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Psychology
@@ -88,6 +89,7 @@ import com.wasimaster.wmkeyboard.core.stickers.StickerPackStore
 import com.wasimaster.wmkeyboard.core.tools.PhotoBackgroundManager
 import com.wasimaster.wmkeyboard.core.tools.offlinegif.OfflineGifPacks
 import com.wasimaster.wmkeyboard.core.tools.yomichan.YomichanDictionaries
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.core.vocab.VocabDownloadManager
 import com.wasimaster.wmkeyboard.core.vocab.VocabPacks
 import com.wasimaster.wmkeyboard.core.voice.StrongDenoise
@@ -107,9 +109,13 @@ import com.wasimaster.wmkeyboard.core.voice.whisper.WhisperStore
 import com.wasimaster.wmkeyboard.core.voice.whistle.WhistleModelDownloadManager
 import com.wasimaster.wmkeyboard.core.voice.whistle.WhistleModelStore
 import com.wasimaster.wmkeyboard.core.xlit.IndicXlitLatinDownloads
+import com.wasimaster.wmkeyboard.ime.browser.BrowserData
+import com.wasimaster.wmkeyboard.ime.browser.BrowserStore
 import com.wasimaster.wmkeyboard.ime.ui.mediaImageLoader
 import java.io.File
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Everything the app keeps on disk, named in words a user recognises.
@@ -263,6 +269,9 @@ internal object StorageCategories {
     const val OTHER_CACHE = "other_cache"
     const val OTHER_DATA = "other_data"
     const val UPDATES = "updates"
+
+    /** Where Android's WebView keeps what sites left in the Browser tool: its own name, next to files/. */
+    private const val WEBVIEW_DIR = "app_webview"
 
     /**
      * The kept sticker sources, listed beside the packs in the sticker
@@ -635,7 +644,7 @@ internal object StorageCategories {
                         files = listOf(dir),
                     )
                 } + listOfNotNull(
-                    // Read back's Kokoro voices (English and Mandarin), one model.
+                    // Read back's Kokoro voices, every language in one model.
                     KokoroVoices.rootDir(env.roots.files).takeIf { it.isDirectory }?.let { dir ->
                         StorageItem(
                             id = KOKORO_ITEM_ID,
@@ -1534,6 +1543,35 @@ internal object StorageCategories {
             clearOf = { NetLog.clear() },
         ),
         StorageCategory(
+            id = "browser",
+            title = R.string.storage_browser_title,
+            subtitle = R.string.storage_browser_subtitle,
+            icon = Icons.Outlined.OpenInBrowser,
+            accent = Color(0xFF00897B),
+            group = StorageGroup.PERSONAL,
+            danger = Danger.PERSONAL,
+            manageRoute = "tool/BROWSER",
+            pathsOf = { listOf(File(it.files, BrowserStore.DIR), File(it.dataDir, WEBVIEW_DIR)) },
+            itemsOf = { env ->
+                (childrenOf(File(env.roots.files, BrowserStore.DIR)) + File(env.roots.dataDir, WEBVIEW_DIR))
+                    .filter(File::exists)
+                    .map { env.namedItem(it) }
+            },
+            // Through the browser, not a raw delete: an open page would write
+            // its site's data straight back, and the WebView holds its files open.
+            deleteOne = { env, item ->
+                val name = item.files.firstOrNull()?.name
+                withContext(Dispatchers.Main) {
+                    when (name) {
+                        WEBVIEW_DIR -> BrowserData.clear(env.context)
+                        BrowserStore.TABS_FILE -> BrowserStore.saveTabs(env.context, emptyList())
+                        else -> BrowserStore.clearHistory(env.context)
+                    }
+                }
+            },
+            clearOf = { env -> withContext(Dispatchers.Main) { BrowserData.clear(env.context) } },
+        ),
+        StorageCategory(
             id = "clipboard",
             title = R.string.storage_clipboard_title,
             subtitle = R.string.storage_clipboard_subtitle,
@@ -1741,7 +1779,7 @@ internal object StorageCategories {
         val model = name.substringBefore(".litertlm").substringBefore(".task")
         return StorageItem(
             id = file.absolutePath,
-            label = if (kind == 0) name else env.context.getString(kind, model),
+            label = if (kind == 0) name else env.context.safeString(kind, model),
             detail = name.takeIf { kind != 0 },
             bytes = diskUsage(file, env.roots.blockSize),
             files = listOf(file),
@@ -1900,7 +1938,7 @@ internal object StorageCategories {
         val protected = file.absolutePath.startsWith(env.roots.deDataDir.absolutePath) &&
             env.roots.deDataDir.absolutePath != env.roots.dataDir.absolutePath
         return if (protected) {
-            env.context.getString(R.string.storage_file_direct_boot_detail, name)
+            env.context.safeString(R.string.storage_file_direct_boot_detail, name)
         } else {
             name
         }

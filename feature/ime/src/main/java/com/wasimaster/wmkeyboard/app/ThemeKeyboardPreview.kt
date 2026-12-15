@@ -49,7 +49,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -77,7 +76,6 @@ import com.wasimaster.wmkeyboard.core.layout.arrowRowFor
 import com.wasimaster.wmkeyboard.core.layout.numberRowFor
 import com.wasimaster.wmkeyboard.core.layout.panelLayers
 import com.wasimaster.wmkeyboard.core.layout.repair
-import com.wasimaster.wmkeyboard.core.layout.resolveLayout
 import com.wasimaster.wmkeyboard.core.layout.script
 import com.wasimaster.wmkeyboard.core.layout.secondaryLayouts
 import com.wasimaster.wmkeyboard.core.layout.tabletGridWidth
@@ -85,17 +83,21 @@ import com.wasimaster.wmkeyboard.core.settings.DeviceForm
 import com.wasimaster.wmkeyboard.core.settings.KeySoundStyle
 import com.wasimaster.wmkeyboard.core.settings.KeyboardSettings
 import com.wasimaster.wmkeyboard.core.settings.OneHandedMode
+import com.wasimaster.wmkeyboard.core.settings.shownLayout
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.settings.keySound
 import com.wasimaster.wmkeyboard.core.theme.FrostSurface
 import com.wasimaster.wmkeyboard.core.theme.ThemeSpec
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.EmojiLibraryUi
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.LayoutMode
 import com.wasimaster.wmkeyboard.ime.LayoutSet
 import com.wasimaster.wmkeyboard.ime.authoredHolds
 import com.wasimaster.wmkeyboard.ime.PanelMode
+import com.wasimaster.wmkeyboard.ime.withLettersRowsOnSymbols
 import com.wasimaster.wmkeyboard.ime.R
+import com.wasimaster.wmkeyboard.ime.ui.CustomButtonFaces
 import com.wasimaster.wmkeyboard.ime.ui.KeyPreviewBandMode
 import com.wasimaster.wmkeyboard.ime.ui.KeyboardScreen
 import com.wasimaster.wmkeyboard.ime.ui.LocalKeyPreviewBand
@@ -187,10 +189,13 @@ fun ThemeKeyboardPreview(
     val customs = previewSettings.customLayouts
     val current = sandbox.value
     val layoutId = current.layoutId ?: previewSettings.activeLayoutId
-    val spec = remember(customs, layoutId) { resolveLayout(customs, layoutId) }
+    val semicolon = previewSettings.layoutBehavior.khiproSemicolon
+    val spec = remember(customs, layoutId, semicolon) { previewSettings.shownLayout(layoutId) }
     val symbolsPage = previewSettings.layoutBehavior.symbolsPage
-    val layouts = remember(spec, form, previewSettings.numberRow, symbolsPage, customs) {
+    val lettersRows = previewSettings.layoutBehavior.lettersRowsOnSymbols
+    val layouts = remember(spec, form, previewSettings.numberRow, symbolsPage, lettersRows, customs) {
         previewLayoutSet(spec, form, previewSettings.numberRow, symbolsPage, customs)
+            .let { if (lettersRows) it.withLettersRowsOnSymbols() else it }
     }
     val script = remember(spec) { spec.script() }
     val composer = remember(spec, script) { composerFor(script, spec.composerType(), spec.langId) }
@@ -522,7 +527,10 @@ private fun keyPick(key: Key, page: KeyPage, resources: Resources): KeyPick? {
         // The Numpad's own `5`, told from the one that is every grid's.
         KeyAction.Text -> if (page == KeyPage.NUMPAD) humanisedOverrideId(id) else key.label.uppercase()
         is KeyAction.Edit -> resources.getString(textEditDescription(action.op))
-        is KeyAction.Tool -> resources.getString(toolLabelRes(action.tool))
+        is KeyAction.Tool -> action.custom?.let { custom ->
+            CustomButtonFaces.byId(custom)?.label?.takeIf { it.isNotBlank() }
+                ?: resources.getString(R.string.ime_custom_button_label)
+        } ?: resources.getString(toolLabelRes(action.tool))
         else -> key.label.takeIf { it.isNotBlank() && it.none(Char::isISOControl) }
             ?.let { "${humanisedOverrideId(id)} ($it)" }
             ?: humanisedOverrideId(id)

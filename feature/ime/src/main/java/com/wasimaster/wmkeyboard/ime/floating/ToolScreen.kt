@@ -1,5 +1,6 @@
 package com.wasimaster.wmkeyboard.ime.floating
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,7 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,11 +44,14 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Settings
 import com.wasimaster.wmkeyboard.core.settings.AppletTools
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.settings.floats
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.ime.KeyboardUiState
 import com.wasimaster.wmkeyboard.ime.PanelMode
 import com.wasimaster.wmkeyboard.ime.PwSettingAction
 import com.wasimaster.wmkeyboard.ime.R
 import com.wasimaster.wmkeyboard.ime.calendar.CalendarCallbacks
+import com.wasimaster.wmkeyboard.ime.lock.LockableTools
+import com.wasimaster.wmkeyboard.ime.lock.ToolLock
 import com.wasimaster.wmkeyboard.ime.ui.CaptureCaretHandle
 import com.wasimaster.wmkeyboard.ime.ui.CompassPanel
 import com.wasimaster.wmkeyboard.ime.ui.IconDefaults
@@ -132,6 +135,12 @@ object ToolScreens {
          * the screen (#1571).
          */
         fun floatScreen(tool: ToolbarTool, tucked: Boolean): Boolean
+
+        /**
+         * Back pressed on the screen: one step inside [tool], a folder up or
+         * a page back. False when there is none left, and the screen closes.
+         */
+        fun backOnScreen(tool: ToolbarTool): Boolean
     }
 
     private val _ready = MutableStateFlow(false)
@@ -159,6 +168,12 @@ object ToolScreens {
 class ToolScreenSession internal constructor(val tool: ToolbarTool) {
     /** Puts the tool on screen; false while the keyboard is not running, or the tool cannot run. */
     fun resume(): Boolean = ToolScreens.host?.openScreen(tool) == true
+
+    /** [resume], asked for by hand: a locked tool's check comes up even where one was just turned down (#1811). */
+    fun unlock(): Boolean {
+        ToolLock.gate.forgetCancel()
+        return resume()
+    }
 
     /** The window went out of sight. */
     fun pause() {
@@ -209,6 +224,9 @@ fun ToolScreenContent(
     val state by host.state.collectAsState()
     val tool = session.tool
     val panel = ToolScreens.panelOf(tool) ?: return
+    // Only the tools with places to go back through take Back from Android,
+    // which otherwise shows its own preview of the page behind.
+    BackHandler(enabled = tool in StepBackTools) { if (!host.backOnScreen(tool)) onClose() }
     KeyboardThemeProvider(state.settings) {
         val colors = MaterialTheme.colorScheme
         val light = colors.surface.luminance() > 0.5f
@@ -287,10 +305,17 @@ fun ToolScreenContent(
                 // The box or the keyboard may have taken the tool since this
                 // screen opened it: the two share one copy of its state.
                 val mine = state.appletPanel == panel && state.applet.onScreen
-                if (mine) {
-                    ScreenBody(panel, state, host, onClose)
-                } else {
-                    Elsewhere(title) { session.resume() }
+                val closed by ToolLock.closed.collectAsState()
+                when {
+                    mine -> ScreenBody(panel, state, host, onClose)
+                    LockableTools.lockOf(tool) in closed -> AwayNote(
+                        stringResource(R.string.ime_screen_tool_locked, title),
+                        stringResource(R.string.ime_screen_tool_unlock),
+                    ) { session.unlock() }
+                    else -> AwayNote(
+                        stringResource(R.string.ime_screen_tool_elsewhere, title),
+                        stringResource(R.string.ime_screen_tool_bring_back),
+                    ) { session.resume() }
                 }
             }
         }
@@ -341,6 +366,9 @@ private fun ScreenBody(panel: PanelMode, state: KeyboardUiState, host: ToolScree
         SelectionOverlay(selectionOverlay, Modifier.matchParentSize())
     }
 }
+
+/** The tools on screen whose own steps Back goes through first: folders, pages, the clock's searches. */
+private val StepBackTools = setOf(ToolbarTool.FILES, ToolbarTool.BROWSER, ToolbarTool.CLOCK)
 
 private val AppletToolNames: Set<String> = AppletTools.mapTo(HashSet()) { it.name }
 
@@ -395,9 +423,9 @@ private fun ScreenOnlyPanel(
     }
 }
 
-/** The tool has moved to the floating box or the keyboard since: a way to have it back here. */
+/** Why the tool is not on this screen, moved to the floating box or the keyboard since or locked, and the way to have it here. */
 @Composable
-private fun Elsewhere(title: String, onBack: () -> Unit) {
+private fun AwayNote(text: String, action: String, onAction: () -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
@@ -406,12 +434,12 @@ private fun Elsewhere(title: String, onBack: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            stringResource(R.string.ime_screen_tool_elsewhere, title),
+            text,
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(12.dp))
-        TextButton(onClick = onBack) { Text(stringResource(R.string.ime_screen_tool_bring_back)) }
+        TextButton(onClick = onAction) { Text(action) }
     }
 }

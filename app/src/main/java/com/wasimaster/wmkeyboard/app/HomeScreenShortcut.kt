@@ -2,11 +2,11 @@ package com.wasimaster.wmkeyboard.app
 
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -16,7 +16,7 @@ import com.wasimaster.wmkeyboard.ime.floating.ToolScreens
 
 /**
  * "Add to home screen" for a tool with a screen of its own in this app (#970):
- * the clock, the notes, the to-do list. Asks the launcher to pin a shortcut
+ * the notes, the to-do list. Asks the launcher to pin a shortcut
  * that opens [route] straight away, the way the app icon's menu does for the
  * pages in it.
  *

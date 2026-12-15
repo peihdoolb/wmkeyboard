@@ -27,6 +27,7 @@ import com.wasimaster.wmkeyboard.core.translate.NllbTranslator
 import com.wasimaster.wmkeyboard.core.translate.OfflineTranslation
 import com.wasimaster.wmkeyboard.core.translate.OnDeviceTranslator
 import com.wasimaster.wmkeyboard.ime.AppLaunchModes
+import com.wasimaster.wmkeyboard.ime.handwriting.onyx.OnyxInkSupport
 
 /**
  * How much an entry is worth next to the others, as a percentage applied to
@@ -505,8 +506,10 @@ private fun SearchStrings.typingWritingRows(): List<SettingsSearchEntry> {
     return listOf(
         row(R.string.typing_auto_capitalize_title, R.string.typing_auto_capitalize_subtitle, weight = EntryWeight.PRIMARY),
         row(R.string.typing_auto_capitalize_words_title, R.string.typing_auto_capitalize_words_subtitle),
+        row(R.string.typing_auto_capitalize_word_parts_title, R.string.typing_auto_capitalize_word_parts_subtitle),
         row(R.string.typing_auto_capitalize_any_field_title, R.string.typing_auto_capitalize_any_field_subtitle),
         row(R.string.typing_capitals_apps_title, R.string.typing_capitals_apps_add),
+        row(R.string.typing_caps_lock_after_send_title, R.string.typing_caps_lock_after_send_subtitle),
         row(R.string.typing_shift_recase_title, R.string.typing_shift_recase_subtitle),
         row(R.string.typing_shift_recase_caret_title, R.string.typing_shift_recase_caret_subtitle),
         row(R.string.typing_shift_recase_inside_title, R.string.typing_shift_recase_inside_subtitle),
@@ -782,6 +785,7 @@ private fun SearchStrings.typingGlideRows(): List<SettingsSearchEntry> {
         row(R.string.typing_two_thumb_retract_title, R.string.typing_two_thumb_retract_subtitle),
         row(R.string.typing_two_thumb_pause_band_title, R.string.typing_two_thumb_pause_band_subtitle),
         row(R.string.typing_two_thumb_pinyin_pause_title, R.string.typing_two_thumb_pinyin_pause_subtitle),
+        row(R.string.typing_two_thumb_words_only_title, R.string.typing_two_thumb_words_only_subtitle),
         row(R.string.typing_two_thumb_backspace_title),
         row(R.string.typing_two_thumb_backspace_space_first_title, R.string.typing_two_thumb_backspace_space_first_subtitle),
         row(R.string.typing_two_thumb_backspace_join_first_title, R.string.typing_two_thumb_backspace_join_first_subtitle),
@@ -920,6 +924,7 @@ private fun SearchStrings.typingFlicksRows(): List<SettingsSearchEntry> {
         row(R.string.typing_hint_flick_title, R.string.typing_hint_flick_subtitle, weight = EntryWeight.PRIMARY),
         row(R.string.typing_capital_flick_title, R.string.typing_capital_flick_subtitle),
         row(R.string.typing_flick_hints_title, R.string.typing_flick_hints_subtitle),
+        row(R.string.typing_divided_flick_title, R.string.typing_divided_flick_subtitle),
         row(R.string.typing_flick_popup_title, R.string.typing_flick_popup_subtitle),
         row(R.string.typing_swipe_only_tap_title, R.string.typing_swipe_only_tap_subtitle),
         row(R.string.typing_flick_distance_title, R.string.typing_flick_distance_subtitle),
@@ -936,6 +941,7 @@ private fun SearchStrings.typingFlicksRows(): List<SettingsSearchEntry> {
         row(R.string.typing_pinch_reset_title, R.string.typing_pinch_reset_subtitle),
         row(R.string.typing_shake_action_title, R.string.typing_shake_action_subtitle),
         row(R.string.typing_one_finger_swipes_title, R.string.typing_one_finger_swipes_subtitle),
+        row(R.string.typing_one_finger_delete_title, R.string.typing_one_finger_delete_subtitle),
         row(R.string.typing_one_finger_up_title),
         row(R.string.typing_one_finger_down_title),
         row(R.string.typing_one_finger_left_title),
@@ -969,6 +975,7 @@ private fun SearchStrings.typingHardwareRows(): List<SettingsSearchEntry> {
         row(R.string.typing_hw_lang_ctrl_shift_title, R.string.typing_hw_lang_ctrl_shift_subtitle),
         row(R.string.typing_hw_lang_alt_space_title, R.string.typing_hw_lang_alt_space_subtitle),
         row(R.string.typing_hw_lang_shift_space_title, R.string.typing_hw_lang_shift_space_subtitle),
+        row(R.string.typing_hw_physical_layout_title, R.string.typing_hw_physical_layout_subtitle),
         row(R.string.typing_hw_follow_layout_title, R.string.typing_hw_follow_layout_subtitle),
         row(R.string.typing_hw_modifier_words_title, R.string.typing_hw_modifier_words_subtitle),
         row(R.string.typing_hw_picker_timeout_title, R.string.typing_hw_picker_timeout_subtitle),
@@ -1116,6 +1123,7 @@ private fun SearchStrings.keypressShortcutsRows(): List<SettingsSearchEntry> {
     )
     return listOf(
         row(R.string.keypress_long_press_hints_title, R.string.keypress_long_press_hints_subtitle),
+        row(R.string.keypress_hint_source_title, R.string.keypress_hint_source_subtitle),
         row(R.string.keypress_shift_hints_title, R.string.keypress_shift_hints_subtitle),
         row(R.string.keypress_all_accents_title, R.string.keypress_all_accents_subtitle),
         row(R.string.keypress_no_accents_title, R.string.keypress_no_accents_subtitle),
@@ -1237,6 +1245,23 @@ private fun SearchStrings.appearanceRows(): List<SettingsSearchEntry> {
     )
 }
 
+/** Rows on the appearance/animations page, in screen order. */
+private fun SearchStrings.animationRows(): List<SettingsSearchEntry> {
+    fun row(@StringRes title: Int, @StringRes subtitle: Int = 0) = entry(
+        title, subtitle, R.string.animations_title, "appearance/animations", screenParent = R.string.home_appearance_title,
+    )
+    return listOf(
+        row(R.string.animations_suggestions_title, R.string.animations_suggestions_subtitle),
+        row(R.string.animations_key_press_title, R.string.animations_key_press_subtitle),
+        row(R.string.animations_key_press_strength_title, R.string.animations_key_press_strength_subtitle),
+        row(R.string.animations_key_popup_title, R.string.animations_key_popup_subtitle),
+        row(R.string.animations_opening_title, R.string.animations_opening_subtitle),
+        row(R.string.animations_layers_title, R.string.animations_layers_subtitle),
+        row(R.string.animations_panels_title, R.string.animations_panels_subtitle),
+        row(R.string.animations_speed_title, R.string.animations_speed_subtitle),
+    )
+}
+
 /** Rows on the appearance/toolbar page, in screen order. */
 private fun SearchStrings.appearanceToolbarRows(): List<SettingsSearchEntry> {
     fun row(@StringRes title: Int, @StringRes subtitle: Int = 0, weight: EntryWeight = EntryWeight.NORMAL) = entry(
@@ -1274,6 +1299,7 @@ private fun SearchStrings.appearanceToolbarRows(): List<SettingsSearchEntry> {
         row(R.string.appearance_status_chips_title, R.string.appearance_status_chips_subtitle),
         row(R.string.appearance_toolbar_keep_tools_title, R.string.appearance_toolbar_keep_tools_subtitle),
         row(R.string.appearance_toolbar_keep_tools_minutes_title, R.string.appearance_toolbar_keep_tools_minutes_subtitle),
+        row(R.string.appearance_toolbar_keep_tools_in_app_title, R.string.appearance_toolbar_keep_tools_in_app_subtitle),
         row(R.string.appearance_toolbar_labels_title, R.string.appearance_toolbar_labels_subtitle),
         row(R.string.appearance_toolbar_label_size_title, R.string.appearance_toolbar_label_size_subtitle),
         row(R.string.appearance_toolbar_labels_fixed_title, R.string.appearance_toolbar_labels_fixed_subtitle),
@@ -1297,6 +1323,7 @@ private fun SearchStrings.appearanceToolbarRows(): List<SettingsSearchEntry> {
         row(R.string.appearance_strip_buttons_show_title, R.string.appearance_strip_buttons_show_subtitle),
         row(R.string.appearance_strip_buttons_add_title, R.string.appearance_strip_buttons_add_subtitle),
         row(R.string.langemoji_strip_toolbox_title, R.string.appearance_strip_buttons_toolbox_subtitle),
+        row(R.string.appearance_strip_buttons_drag_title, R.string.appearance_strip_buttons_drag_subtitle),
         row(R.string.langemoji_strip_own_size_title, R.string.langemoji_strip_own_size_subtitle),
         row(R.string.langemoji_strip_tool_width_title, R.string.langemoji_strip_tool_width_subtitle),
         row(R.string.langemoji_strip_icon_size_title, R.string.langemoji_strip_icon_size_subtitle),
@@ -1325,6 +1352,7 @@ private fun SearchStrings.appearanceToolboxRows(): List<SettingsSearchEntry> {
         row(R.string.appearance_toolbox_search_button_title, R.string.appearance_toolbox_search_button_subtitle),
         row(R.string.appearance_toolbox_search_at_end_title, R.string.appearance_toolbox_search_at_end_subtitle),
         row(R.string.appearance_toolbox_search_sort_title, R.string.appearance_toolbox_search_sort_subtitle),
+        row(R.string.appearance_toolbox_add_cell_title, R.string.appearance_toolbox_add_cell_subtitle),
         row(R.string.appearance_toolbox_hold_title, R.string.appearance_toolbox_hold_subtitle),
         row(R.string.appearance_toolbox_reset_title, R.string.appearance_toolbox_reset_subtitle),
     )
@@ -1357,6 +1385,7 @@ private fun SearchStrings.layoutRows(): List<SettingsSearchEntry> {
         numberRow(R.string.layout_custom_number_row_title, R.string.layout_custom_number_row_caption),
         arrowRow(R.string.layout_custom_arrow_row_title, R.string.layout_custom_arrow_row_caption),
         symbols(R.string.layout_symbols_page_title, R.string.layout_symbols_page_subtitle),
+        symbols(R.string.layout_letters_rows_title, R.string.layout_letters_rows_subtitle),
         symbols(R.string.layout_symbols_return_title, R.string.layout_symbols_return_subtitle),
         symbols(R.string.layout_symbols_return_chars_title),
         symbols(R.string.layout_symbols_return_space_title, R.string.layout_symbols_return_space_subtitle),
@@ -1422,6 +1451,7 @@ private fun SearchStrings.layoutSizeRows(): List<SettingsSearchEntry> {
         row(R.string.layout_key_spacing_title, R.string.layout_key_spacing_subtitle),
         row(R.string.layout_key_spacing_columns_title, R.string.layout_key_spacing_columns_subtitle),
         row(R.string.layout_key_spacing_rows_title, R.string.layout_key_spacing_rows_subtitle),
+        row(R.string.layout_fill_rows_title, R.string.layout_fill_rows_subtitle),
         row(R.string.layout_extend_edge_keys_title, R.string.layout_extend_edge_keys_subtitle),
         row(R.string.layout_keyboard_scale_title, R.string.layout_keyboard_scale_subtitle),
         row(R.string.layout_bottom_padding_title, R.string.layout_bottom_padding_subtitle),
@@ -1548,6 +1578,8 @@ private fun SearchStrings.floatingButtonRows(): List<SettingsSearchEntry> {
         row(R.string.floating_button_while_typing_title, R.string.floating_button_while_typing_subtitle),
         row(R.string.floating_button_over_keyboard_title, R.string.floating_button_over_keyboard_subtitle),
         row(R.string.floating_button_landscape_title, R.string.floating_button_landscape_subtitle),
+        row(R.string.floating_button_stay_away_title, R.string.floating_button_stay_away_subtitle)
+            .takeIf { ChannelFeatures.SYSTEM_BUTTONS && com.wasimaster.wmkeyboard.core.accessibility.SystemButtonsService.canUseKeyboard },
         row(R.string.floating_button_haptics_title, R.string.floating_button_haptics_subtitle),
         row(R.string.floating_button_reset_position_title, R.string.floating_button_reset_position_subtitle),
     )
@@ -1585,6 +1617,8 @@ private fun SearchStrings.languageRows(): List<SettingsSearchEntry> {
         row(R.string.languages_translit_hints_row_title),
         row(R.string.languages_phonetic_strip_fixed_title),
         row(R.string.languages_raw_keys_chip_title, R.string.languages_raw_keys_chip_subtitle),
+        row(R.string.languages_secondary_only_title, R.string.languages_secondary_only_subtitle),
+        row(R.string.languages_khipro_semicolon_title, R.string.languages_khipro_semicolon_subtitle),
         row(R.string.languages_phonetic_strip_source_title, R.string.languages_phonetic_strip_source_subtitle),
         row(R.string.languages_phonetic_candidates_title, R.string.languages_phonetic_candidates_subtitle),
         // The subtitle is a format string (the download size); the title carries the search.
@@ -1775,6 +1809,9 @@ private fun SearchStrings.voiceRows(): List<SettingsSearchEntry> {
         row(R.string.voice_engine_title, R.string.providers_add_subtitle),
         row(R.string.voice_languages_title, R.string.voice_languages_subtitle),
         row(R.string.voice_engine_languages_title, R.string.voice_engine_languages_subtitle),
+        row(R.string.voice_hold_engine_title, R.string.voice_hold_engine_subtitle),
+        row(R.string.voice_offline_engine_title, R.string.voice_offline_engine_subtitle),
+        row(R.string.voice_incognito_device_title, R.string.voice_incognito_device_subtitle),
         row(R.string.voice_ui_title, R.string.voice_ui_subtitle),
         row(R.string.voice_strip_language_title, R.string.voice_strip_language_subtitle),
         row(R.string.voice_strip_mic_right_title, R.string.voice_strip_mic_right_subtitle),
@@ -1794,6 +1831,7 @@ private fun SearchStrings.voiceRows(): List<SettingsSearchEntry> {
         row(R.string.voice_keep_screen_on_title, R.string.voice_keep_screen_on_subtitle),
         row(R.string.voice_model_keep_title, R.string.voice_model_keep_subtitle),
         row(R.string.voice_silence_stop_title, R.string.voice_silence_stop_subtitle),
+        row(R.string.voice_clip_length_title, R.string.voice_clip_length_subtitle),
         row(R.string.voice_vad_title, R.string.voice_vad_subtitle),
         row(R.string.voice_vad_threshold_title, R.string.voice_vad_threshold_subtitle),
         row(R.string.voice_smart_turn_title, R.string.voice_smart_turn_subtitle),
@@ -1936,6 +1974,7 @@ private fun SearchStrings.clipboardChipsRows(): List<SettingsSearchEntry> {
         row(R.string.clipboard_secret_chip_title, R.string.clipboard_secret_chip_subtitle),
         row(R.string.clipboard_entities_title, R.string.clipboard_entities_subtitle),
         row(R.string.clipboard_entity_icons_title, R.string.clipboard_entity_icons_subtitle),
+        row(R.string.clipboard_entity_icons_keep_chips_title, R.string.clipboard_entity_icons_keep_chips_subtitle),
         row(R.string.clipboard_entity_to_clipboard_title, R.string.clipboard_entity_to_clipboard_subtitle),
         row(R.string.clipboard_fragments_on_strip_title, R.string.clipboard_fragments_on_strip_subtitle),
     )
@@ -2076,6 +2115,9 @@ private fun SearchStrings.toolPageRowsA(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.CLOCK, R.string.clock_sort_zones_title, R.string.clock_sort_zones_subtitle),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_zones_grid_title, R.string.clock_zones_grid_subtitle),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_insert_format_title, R.string.clock_insert_format_subtitle),
+    toolEntry(ToolbarTool.CLOCK, R.string.clock_own_formats_title, R.string.clock_own_formats_subtitle),
+    toolEntry(ToolbarTool.CLOCK, R.string.clock_all_format_title, R.string.clock_all_format_subtitle),
+    toolEntry(ToolbarTool.CLOCK, R.string.clock_all_relative_title, R.string.clock_all_relative_subtitle),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_alarm_sound_title),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_timer_sound_title),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_vibrate_title, R.string.clock_vibrate_subtitle),
@@ -2135,6 +2177,7 @@ private fun SearchStrings.toolPageRowsA(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.CALENDAR, R.string.toolai_weekend_title, R.string.toolai_weekend_subtitle),
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_week_start_title, R.string.tooldetail_calendar_week_start_subtitle),
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_hijri_title, R.string.tooldetail_calendar_hijri_subtitle),
+    toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_month_titles_title, R.string.tooldetail_calendar_month_titles_subtitle),
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_swipe_view_title, R.string.tooldetail_calendar_swipe_view_subtitle),
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_agenda_middle_title, R.string.tooldetail_calendar_agenda_middle_subtitle),
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_holidays_title, R.string.tooldetail_calendar_holidays_subtitle),
@@ -2163,6 +2206,8 @@ private fun SearchStrings.toolPageRowsA(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_default_calendar_title, R.string.tooldetail_calendar_default_calendar_subtitle),
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_default_length_title, R.string.tooldetail_calendar_default_length_subtitle),
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_default_reminder_title, R.string.tooldetail_calendar_default_reminder_subtitle),
+    toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_import_title, R.string.tooldetail_calendar_import_subtitle),
+    toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_export_title, R.string.tooldetail_calendar_export_subtitle),
     toolEntry(ToolbarTool.CALENDAR, R.string.tooldetail_calendar_weather_title, R.string.tooldetail_calendar_weather_subtitle),
     // #1274: Invite online.
     toolEntry(ToolbarTool.CALENDAR, R.string.invite_mobilizon_url_title, R.string.invite_info),
@@ -2490,6 +2535,8 @@ private fun SearchStrings.toolPageRowsA(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.APP_LAUNCHER, R.string.tooldetail_launcher_sole_title, R.string.tooldetail_launcher_sole_subtitle),
     // Subtitle left off: it counts the folders.
     toolEntry(ToolbarTool.APP_LAUNCHER, R.string.tooldetail_launcher_folders_title),
+    // #1836. Subtitle left off: it counts the notes.
+    toolEntry(ToolbarTool.APP_LAUNCHER, R.string.tooldetail_launcher_notes_title),
     toolEntry(ToolbarTool.APP_LAUNCHER, R.string.tooldetail_launcher_recents_title, R.string.tooldetail_launcher_recents_subtitle),
     toolEntry(
         ToolbarTool.APP_LAUNCHER,
@@ -2540,6 +2587,11 @@ private fun SearchStrings.toolPageRowsA(): List<SettingsSearchEntry> = listOfNot
         weight = EntryWeight.MIRROR,
     ),
     toolEntry(ToolbarTool.HANDWRITING, R.string.tooldetail_handwriting_stylus_title, R.string.tooldetail_handwriting_stylus_subtitle),
+    toolEntry(
+        ToolbarTool.HANDWRITING,
+        R.string.tooldetail_handwriting_onyx_pen_title,
+        R.string.tooldetail_handwriting_onyx_pen_subtitle,
+    ).takeIf { OnyxInkSupport.deviceSupported },
     toolEntry(
         ToolbarTool.HANDWRITING,
         R.string.tooldetail_handwriting_auto_space_title,
@@ -2702,6 +2754,7 @@ private fun SearchStrings.toolPageRowsB(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.QR_SCAN, R.string.tooldetail_qr_scan_zxing_title, R.string.tooldetail_qr_scan_zxing_subtitle)
         .takeIf { BarcodeEngine.mlKitUsable },
     toolEntry(ToolbarTool.QR_SCAN, R.string.tooldetail_qr_scan_auto_title, R.string.tooldetail_qr_scan_auto_subtitle),
+    toolEntry(ToolbarTool.QR_SCAN, R.string.tooldetail_qr_scan_keep_title, R.string.tooldetail_qr_scan_keep_subtitle),
     toolEntry(ToolbarTool.QR_SCAN, R.string.tooldetail_qr_scan_haptics_title, R.string.tooldetail_qr_scan_haptics_subtitle),
     toolEntry(ToolbarTool.QR_SCAN, R.string.tooldetail_qr_scan_preview_title, R.string.tooldetail_qr_scan_preview_subtitle),
     // A choice only where Google's scanner can run; elsewhere the built-in one is all there is.
@@ -2752,6 +2805,21 @@ private fun SearchStrings.toolPageRowsB(): List<SettingsSearchEntry> = listOfNot
         ToolbarTool.GRAMMAR,
         R.string.tooldetail_grammar_no_suggestions_title,
         R.string.tooldetail_grammar_no_suggestions_subtitle,
+    ),
+    toolEntry(
+        ToolbarTool.GRAMMAR,
+        R.string.tooldetail_spell_all_languages_title,
+        R.string.tooldetail_spell_all_languages_subtitle,
+    ),
+    toolEntry(
+        ToolbarTool.GRAMMAR,
+        R.string.tooldetail_spell_engines_first_title,
+        R.string.tooldetail_spell_engines_first_subtitle,
+    ),
+    toolEntry(
+        ToolbarTool.GRAMMAR,
+        R.string.tooldetail_spell_min_length_title,
+        R.string.tooldetail_spell_min_length_subtitle,
     ),
     toolEntry(ToolbarTool.WIKIPEDIA, R.string.tooldetail_wiki_source_title, R.string.tooldetail_wiki_source_subtitle),
     toolEntry(ToolbarTool.WIKIPEDIA, R.string.tooldetail_wiki_files_add_title, R.string.tooldetail_wiki_files_add_subtitle),
@@ -2831,6 +2899,14 @@ private fun SearchStrings.toolPageRowsB(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.REMOTE, R.string.tooldetail_remote_import_title, R.string.tooldetail_remote_import_subtitle),
     toolEntry(ToolbarTool.REMOTE, R.string.tooldetail_remote_find_title, R.string.tooldetail_remote_find_subtitle),
     toolEntry(ToolbarTool.REMOTE, R.string.tooldetail_remote_address_title, R.string.tooldetail_remote_address_subtitle),
+    // The browser (#1783).
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_tall_title, R.string.tooldetail_browser_tall_subtitle),
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_text_size_title, R.string.tooldetail_browser_text_size_subtitle),
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_results_title, R.string.tooldetail_browser_results_subtitle),
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_engine_title, R.string.tooldetail_browser_engine_subtitle),
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_keep_history_title, R.string.tooldetail_browser_keep_history_subtitle),
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_clear_history_title, R.string.tooldetail_browser_clear_history_subtitle),
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_clear_data_title, R.string.tooldetail_browser_clear_data_subtitle),
     // The services, their keys, addresses and models are rows of the AI provider list now.
     toolEntry(
         ToolbarTool.AI,
@@ -2911,6 +2987,7 @@ private fun SearchStrings.toolPageRowsB(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.AI, R.string.toolai_ai_selection_menu_title, R.string.toolai_ai_selection_menu_subtitle),
     toolEntry(ToolbarTool.AI, R.string.toolai_assistant_title, R.string.toolai_assistant_subtitle),
     toolEntry(ToolbarTool.AI, R.string.toolai_assistant_pick_title, R.string.toolai_assistant_pick_subtitle),
+    toolEntry(ToolbarTool.AI, R.string.toolai_assistant_voice_title, R.string.toolai_assistant_voice_subtitle),
     // The AI history screen's own heading. Indexed on that screen, not on the
     // tool page: the tool page only draws the NavRow that opens it (next).
     entry(
@@ -3196,11 +3273,13 @@ private fun SearchStrings.otherRows(): List<SettingsSearchEntry> {
         // Not offered on Play, so not indexed there either.
         automation(R.string.automation_type_text_title, R.string.automation_type_text_subtitle)
             .takeIf { AutomationPermission.TYPE_TEXT.offered },
-        // The fingerprint lock's own three settings. The per-target checkboxes
-        // below them are deliberately absent: each is named after a screen or
-        // a row that already has its own entry here, and a second result for
-        // "Personal dictionary" that lands on a checkbox is worse than none.
+        // The fingerprint lock's own settings, and its list of tools. The
+        // per-target checkboxes are deliberately absent: each is named after a
+        // screen, a row or a tool that already has its own entry here, and a
+        // second result for "Personal dictionary" that lands on a checkbox is
+        // worse than none.
         appLock(R.string.privacy_lock_enabled_title, R.string.privacy_lock_enabled_subtitle),
+        appLock(R.string.privacy_lock_tools_title, R.string.privacy_lock_tools_off),
         appLock(R.string.privacy_lock_relock_title, R.string.privacy_lock_relock_info),
         appLock(R.string.privacy_lock_credential_title, R.string.privacy_lock_credential_subtitle),
         appLock(R.string.privacy_lock_method_title, R.string.privacy_lock_method_info),
@@ -3217,6 +3296,7 @@ private fun SearchStrings.otherRows(): List<SettingsSearchEntry> {
         dataSaver(R.string.datasaver_addons_title, R.string.datasaver_addons_subtitle),
         dataSaver(R.string.datasaver_media_title, R.string.datasaver_media_subtitle),
         dataSaver(R.string.datasaver_search_title, R.string.datasaver_search_subtitle),
+        dataSaver(R.string.datasaver_browser_title, R.string.datasaver_browser_subtitle),
         dataSaver(
             R.string.datasaver_animated_emoji_title,
             R.string.datasaver_animated_emoji_subtitle,
@@ -3232,6 +3312,7 @@ private fun SearchStrings.otherRows(): List<SettingsSearchEntry> {
         notifications(R.string.notify_updates_title, R.string.notify_updates_subtitle),
         notifications(R.string.notify_backup_title, R.string.notify_backup_subtitle),
         notifications(R.string.notify_controls_title, R.string.notify_controls_subtitle),
+        notifications(R.string.notify_message_icon_title, R.string.notify_message_icon_subtitle),
         // Selection actions. The screen's own row is indexed as a section
         // above; these are the switches on it.
         selectionMacro(R.string.selection_macros_placement_title, R.string.selection_macros_placement_subtitle),
@@ -3691,6 +3772,10 @@ private fun SearchStrings.sectionRows(): List<SettingsSearchEntry> {
             R.string.home_appearance_title, "appearance/keys",
         ),
         under(
+            R.string.animations_title, R.string.animations_subtitle,
+            R.string.home_appearance_title, "appearance/animations",
+        ),
+        under(
             R.string.appearance_toolbar_section_title, R.string.appearance_toolbar_section_subtitle,
             R.string.home_appearance_title, "appearance/toolbar",
         ),
@@ -3742,9 +3827,10 @@ private fun SearchStrings.sectionRows(): List<SettingsSearchEntry> {
         // The buttons that import something, so a search for the word finds each (#970).
         under(R.string.emojimix_import_file_action, 0, R.string.emojimix_row_title, "emoji/mixes"),
         under(R.string.fonts_import_action, 0, R.string.tooldetail_appearance_fonts_nav_title, "fonts"),
-        under(R.string.hardware_sound_import_action, 0, R.string.keypress_haptics_page_title, "keypress/haptics"),
-        under(R.string.hardware_sound_pack_import_action, 0, R.string.keypress_haptics_page_title, "keypress/haptics"),
-        under(R.string.hardware_sound_pack_import_folder_action, 0, R.string.keypress_haptics_page_title, "keypress/haptics"),
+        under(
+            R.string.hardware_sound_import_any_action, R.string.hardware_sound_import_file_desc,
+            R.string.keypress_haptics_page_title, "keypress/haptics",
+        ),
         under(R.string.customdict_import_action, 0, R.string.typing_custom_dictionaries_title, "customdictionaries"),
         under(R.string.customdict_emoji_import_action, 0, R.string.typing_custom_dictionaries_title, "customdictionaries"),
         under(R.string.backup_android_import_title, R.string.backup_android_import_subtitle, R.string.typing_personal_dictionary_title, "dictionary"),
@@ -4220,6 +4306,7 @@ internal fun settingsSearchIndex(strings: SearchStrings): List<SettingsSearchEnt
         keypressPopupRows() +
         keypressShortcutsRows() +
         appearanceRows() +
+        animationRows() +
         appearanceToolbarRows() +
         appearanceToolboxRows() + photoRows() + layoutRows() +
         layoutSizeRows() +

@@ -341,6 +341,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Synonyms (#321) — "Synonyms for "word"" on English Latin-letter words opens a sheet of synonyms grouped by part of speech and meaning; a tap goes through the strip's own pick path (replaces the typed word, the caret word or a swipe's word, wears its capitals, is learned like a pick); stored menu sets from before it read it as on (`~synonyms` marker)
     - Ordered, switchable sources, first with synonyms wins, a source that is down or empty falls through — Vocabulary packs (offline), Datamuse `ml=` filtered to `syn` tags, Wiktionary via kaikki, Free Dictionary API, Datamuse similar words (flagged as such); `SynonymLookup` in `:core:tools` `core.thesaurus`, 32-word answer cache, bypasses data saver, own `NetSource.SYNONYMS`, Datamuse overridable on F-Droid
   - Pinned capitals — A word added or respelled by hand keeps its case against the vote; "Keep these capitals" switch on the dictionary screen; a tapped chip no longer teaches an auto-capital (#100)
+  - Several capitalisations of one word — "WM Keyboard" beside "keyboard", told apart by the word before after two uses; both on the strip, a pick between them counts (#1823)
   - Offensive-word filter — 60-word bundled English list, on by default
     - Never suggested, never an autocorrect target — So a neutral typo is never corrected into a slur
 - **Word-boundary fixes** — Commit-time rewrites that sit outside the correction engine
@@ -366,6 +367,11 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Contact awareness `RARE` — Loads contacts in its own process, independent of the active IME
     - A contact name or known address is never flagged
     - Close contact names lead the correction menu — Prefix completions plus one Norvig edit, kept in source capitalization
+  - Hunspell, GiellaLT and Voikko in the system spell checker `RARE` — The imported or downloaded speller of each language decides beside the word list, so inflected forms and compounds pass in every app
+    - Several languages at once — Opt-in: a word any keyboard language knows is not marked, and the fixes take turns
+    - Speller over word list — Opt-in: a word only the counted list knows is marked
+    - Shortest word to check, 1 to 8 letters
+    - One native copy per dictionary for the keyboard and all sessions, closed after a minute idle
   - Squiggle-only mode `RARE` — Flags the typo but suppresses the correction popup
     - Uses the DONT_SHOW_UI_FOR_SUGGESTIONS result attribute — Android 12+ only; the flag is meaningless below that
   - Warm-up on the first settings value `uncommon` — Harper's rule set takes about 100ms to build, so the first underline isn't late
@@ -515,6 +521,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Back closes the keyboard first `RARE` (#1646) — layoutBehavior.backHidesFirst, off by default; with the keyboard on screen its own Back callback is registered at PRIORITY_OVERLAY, above one an app registers later at the default priority, so the first Back closes the open tool or the keyboard. Android 13+
   - Swipe down to hide `uncommon` — Downward drag past 40 dp, steeper than wide, dismisses the keyboard; separate from the toolbar's own swipe-down
   - Key flicks `RARE` — Short (0.5–2 key heights, the 0.5 scaled by flickDistanceDp ÷ 22, #1664), straight (detour ≤1.4×), quick (≤250 ms) flicks inside a 30° cone; where no glide can start (FlickLimits.withoutGlide) any length, a 45° cone and until 20 ms before the hold (250–500 ms). Judged at the lift by keyFlick in two places (inside the glide lift, and a loop of its own on the Initial pass for strokes glide never claimed). Down types the corner hint (layoutBehavior.hintFlick, #178); up types the shifted form, shiftLabel or the letter's capital, without touching shift (layoutBehavior.capitalFlick). Both off by default. An up-flick off a key carrying an octopus word is left to the octopus
+  - Swipe left to delete as you go `RARE` (#1822) — gesture.oneFingerDelete, OFF/LETTERS/WORDS, default OFF: a one-finger swipe left deletes a Backspace-swipe step at a time while the finger moves (LetterDeleteSwipe), right puts it back in the same stroke or a later one while the text before the caret still matches (LetterCuts)
   - One-finger swipe distance `RARE` (#1666) — gesture.oneFingerDistanceDp, 24–96 dp, default 64; up and down keep at least 64 dp (more as Flick distance goes past 22) while the capital or hint flick is on that way, left and right on a row with pages, and a direction with no action is never claimed (oneFingerClaimPx)
   - 🌐 typing guard `RARE` — layoutBehavior.globeTypingGuardMs, 0–1000 ms in 50 ms steps, default 0 (off): a 🌐 tap within the window after a key that typed into the field (Text, Keyman, Space, Delete, ⌦, Enter, Newline) is dropped at the top of dispatchKey; 🌐 bursts, shift and mode keys do not arm it, and the hold picker is untouched
   - Spacebar label control `uncommon` — Language / layout / both, or a custom string where %s is the live language name
@@ -529,6 +536,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Grapheme-correct deletion — 64-character lookback so multi-codepoint emoji go in one press
     - ZWJ and tag sequences — 👨‍👩‍👧, 👍🏽, ☠️ delete whole rather than shedding a piece per press
     - Surrogate pairs — Falls back to a 2-unit delete when no emoji cluster matched
+    - Slow or silent apps — When the app won't say what is in front of the caret, or still answers with the text from before the last press, the Backspace key itself is sent, so no emoji is cut in half (#1857)
     - Per-language conjunct deletion — Opt-in per language id: Bengali/Devanagari clusters delete as one unit instead of code point by code point
   - Word-swipe delete with acceleration `uncommon` — Drag left past slop: 72 dp for the first word, 56 dp for the next, -6 dp each after, floor 28 dp
     - Reversal re-anchors — Dragging right stops the run and resets the acceleration; it never un-deletes
@@ -651,6 +659,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Choose without lifting — The first alternate is highlighted as the popup opens, a slide moves the highlight and the lift commits it, so a hold and a straight release types the first alternate; sliding clear of the popup types nothing. On by default; off restores the popup that stays up for a second tap
     - Action alternates `RARE` — A popup entry that runs an action instead of typing: Tab, a layer switch, or any tool. Available on every key whose hold is free, which is all of them bar backspace, forward delete, space and the braille dots
     - Custom currency popup — The $ key's popup list is user-ordered; built-in set is ৳ € £ ¥ ₹ ₿
+    - Bottom row and number row from Letters — One switch puts the letters' own bottom row, or the Bottom row preset, under both symbols pages with a key back to the letters in the ?123 key's place, and the letters' own number row over the first page; off by default
     - Currency by language and region — The letter holding $ and the symbols page's $ key lead with the language's currency; English, Spanish and Portuguese go by the phone's region (£ in Britain, R$ in Brazil)
     - No-alternates fallback — A long press on a key with no popup behaves like a tap rather than doing nothing
   - Key preview bubble `uncommon` — On-key or floating style, each with its own remembered height
@@ -675,7 +684,8 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Chorded and timed input modes `RARE` — Braille and morse ride the same key dispatch as every other press
     - 6-dot braille — Perkins contract: dots gather on the way down, the cell commits when the last finger lifts; stolen pointers still count as lifts
     - Morse — Dot/dash keys with a commit timer; backspace edits the pending sequence
-  - Dead keys `uncommon` — Any key emitting a U+0300–U+036F combining mark is a dead key; fuses via NFC so every precomposed pair Unicode defines is reachable
+  - Dead keys `uncommon` — Any key emitting a U+0300–U+036F combining mark is a dead key; fuses via NFC so every precomposed pair Unicode defines is reachable, and a letter with no such pair (ю́, ɛ́) keeps the mark after it
+    - Accents on the letter before `RARE` — a key or popup entry written ◌́ puts its mark on the letter before the caret (DeadKeys.marksForLetterBefore); the IPA, Syriac, Coptic, Church Slavonic, Osage, Kuvi and Ibibio boards do
     - Spacing fallback — 13 spacing accents for a lone press; no-precomposed-pair falls back to accent-then-letter
   - Modifier latch keys `uncommon` — Ctrl/Alt/Meta keys: tap arms, double-tap locks, third tap clears
     - Modifiers sent as real key events — KEYCODE_CTRL_LEFT down/up pairs, because TextView reads modifier state off the key events not getMetaState()
@@ -694,6 +704,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - A Shift pressed straight after a letter stays up — That letter's late echo no longer takes it down
     - A still hold locks, flick arms or not — On a Shift key with arms the lift locks, unless it ends on an arm
     - Tunable caps-lock window — 150–600 ms, default 350 (separate from the fixed modifier double-tap window)
+    - Caps lock lasts for the message — Tapped or glided, it stays on until the message is sent, by Enter or by the app emptying its box; Keep Caps Lock after sending leaves it on
     - Dedicated ⇪ key — Its own action that toggles caps lock outright, for grids wide enough to carry both keys
   - Auto-capitalise — Driven by getCursorCapsMode, so it follows the app's own sentence rules
     - Skipped on caseless scripts — Bengali and other scripts with no letter case never arm shift
@@ -708,7 +719,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Double-space tab `RARE` — Second space inserts a tab instead; wins over the period rule and works even at a line start
   - Auto-space after punctuation `uncommon` — 'hello,world' becomes 'hello, world'; plain-text fields only, and typing a space yourself right after does not double it
   - Address-bar pick space waits `RARE` — suggestionStrip.addressBarSpaceWaits, off by default (#679): in a URL field a pick's space is held (deferredWordSpace) and typed before the next letter, digit or pick; a full stop or any other mark, a space, Enter, a backspace or a caret move drops it, so `chrome` then `.com` stays an address
-  - Space waits for the next key everywhere `uncommon` — suggestionStrip.spaceWaitsForNextKey, off by default (#1682): FUTO's delayed space in every text field and address bar, for strip picks, key flicks and glides alike (same deferredWordSpace), so no trailing space is left
+  - Space waits for the next key everywhere `uncommon` — suggestionStrip.spaceWaitsForNextKey, off by default (#1682): FUTO's delayed space in every text field and address bar, for strip picks, key flicks, glides and the space after punctuation alike (same deferredWordSpace), so no trailing space is left
   - Space between CJK and Latin letters `RARE` — autoText.spaceMixedScripts, off by default; before a Latin letter typed after Han, kana or Hangul, and before Han or kana converted after a Latin letter (never Hangul: PC를); no digits, tags, mentions or addresses (needsMixedScriptSpace), and not where the user just deleted one (MixedScriptSpaces)
   - Space hold-to-repeat `uncommon` — Its own interval, separate from delete's, because a runaway spacebar costs more than a runaway backspace
   - Symbols layer springs back `uncommon` — Typing one of a configurable char set (default !?.,;:) on ?123 returns to the letters; digits deliberately excluded
@@ -742,6 +753,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Full-cell touch targets — Keys have no layout spacing — each touch target fills its whole grid cell including the visual gap
 - **Hardware keyboard** `uncommon` — Physical keys as a first-class input source plus a full shortcut layer
   - Typed characters through the IME pipeline `RARE` — Transliteration, composing buffer, suggestions and autocorrect all apply to physical keystrokes; toggleable
+  - Physical keyboard layout `RARE` — A layout of this app's own for the physical keys, by scan code, with AltGr and dead keys, for phones that lack it: Portuguese (Portugal)
     - Interception gate — Mirrors the soft keyboard's composing gate, plus every open panel search / typing test that eats keystrokes
     - AltGr passthrough — Ctrl+Alt together is treated as character production, not a shortcut, so German AltGr+Q types @
     - Space, backspace and enter reuse the soft handlers — So double-space period, glide undo and panel-search Enter all behave identically
@@ -830,7 +842,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 
 ## Languages, scripts, layouts, transliteration
 
-- **Language registry** — 1,555 languages, each with script, locale tag and its own layout list
+- **Language registry** — 1,556 languages, each with script, locale tag and its own layout list
   - Phonetic layouts for 77 more languages `RARE` — `rom_*` assets on table rules (`minor_phonetic.rs`), the languages Gboard transliterates and we had no rules for: 56 through the Indic engine, 17 Arabic-script, Yiddish, Mongolian, Ol Chiki, Meetei Mayek; a word list ranks all of them (Urdu's fold for the Arabic ones with their letters mapped, `AlphabetPhoneticIndex` for the rest)
   - Gboard parity `RARE` — every Gboard keyboard compared: 650 boards added as `gb_*` assets, 316 languages in the generated GboardLanguages, and Gboard's long-press letters appended to 233 of our layouts with the same keys (tools/gboard-layouts)
   - Catalogue size and shape — 826 LanguageDef entries across two Kotlin files, 386 hand-written and 440 generated from the Keyman corpus; unknown ids fall back to a generic Latin language
@@ -859,6 +871,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Layouts toggles — One switch per layout; the last enabled layout across the whole set cannot be turned off
     - Numerals — Two buttons - the language's own digits or 0-9 - hidden for languages already on Latin digits
     - Also suggest from — Blend other enabled languages' words into this language's suggestions
+    - Leave this language's words off the strip — Only the other languages' words, for someone who wants English suggestions on a Vietnamese keyboard
     - Clusters — Conjunct-aware backspace, with a real sample cluster per script (ক্ষ, क्ष, ක්ෂ)
     - Spellings — Use-known-spellings toggle, shown only for languages with a spelling map (currently bn)
     - Dictionary / Emoji / CJK conversion groups — Word list, emoji keyword pack, n-gram pack downloads with a combined size prompt
@@ -906,6 +919,8 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Labels apart from output everywhere (#1609) — shiftText types what shiftLabel only draws; a longPress entry or a flick / flickShift arm may be {"label","text"}. KeySerializer splits labels into Key.textLabels (text → label) while longPress and flick stay plain typed text, so glide, proximity and every alternate pass read the text and only draws call labelOf. Invisible format characters (bidi isolates, embeddings, joiners, variation selectors, spaces) draw their Unicode abbreviation
     - Key fields — label, output, shiftLabel, shiftText, action, width, rowSpan, longPress, actionAlternates, holdAsLaidOut, clipboardAction, role, icon, iconHint, hideHint, forceHint, flick map
     - Per-key hint override — hideHint drops the corner hint on one key, icon hint and first alternate alike, while press and hold keeps working; forceHint draws it on one key while the global hints switch is off, and hideHint wins if a file sets both
+    - Corner hint source (#1854) `RARE` — corners show the first press and hold character (default) or the character Shift types, drawn even with the hints switch off; layoutBehavior.cornerHintSource, over it cornerHintSource on the layout, the layer and then hintSource on the key; cornerHints shows or hides the corners of one layout or layer
+    - Short rows per layout (#1839) `RARE` — appearance.fillRows widens or keeps the short rows of one layout, over the global Stretch short rows
     - Repeated hint with Shift (#1591) `RARE` — a corner hint equal to what Shift put on the key is hidden (default), moved to the next alternate, or kept; layoutBehavior.shiftHints, over it shiftCornerHintMode on the layout and then the layer; the hint flick types what the corner shows
     - 26 key actions — text, shift, caps lock, delete, forward delete, space, enter, symbols, letters, language switch, input method picker, emoji, numpad, mod, send_key, fn, kana_variant, add_stroke, double_consonant, tool, broadcast, braille_dot, morse_dot, morse_dash, none, unknown
     - Broadcast-intent key — Fires an Android broadcast so a key can drive Tasker or any receiver; user-authored only
@@ -964,6 +979,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Shift-plane preview — Redraws every key with its shiftLabel (or uppercased label) without switching layers
     - Show as in `RARE` — The Letters preview for an ordinary, email or web address field, and apart from that for any Enter key: new line, search, send, go, next, previous, done or an app's own word, corner hint included (#1430); never saved, and Enter's popup is view-only where the preview adds to it
     - Action picker — 26 options in 6 groups: typing, layers, modifiers, keys apps understand, chorded input, other
+    - A popup of its own for Shift `RARE` — Key.shiftLongPress replaces longPress while Shift is on (Key.underShift), nothing is added to it; edited as "Alternates with Shift on" or in place with Show the shift plane on; the Hindi board holds vowel signs unshifted and whole vowels shifted; Samsung Keyboard and Keyboard3 imports keep their shifted lists in it
     - Popups view (#1612) `RARE` — a chip over any layer tab; a tapped key opens its popup over the grid in a Popup window drawn by the keyboard's own AlternatesGrid, theme, sizes and placement, the other keys fading. Tap puts an entry first, hold and drag reorders it or drops it on Remove, Add focuses the field below; the same popup is editable in the key section
       - Entries one by one — every entry, actions and the keyboard's additions included, in a ReorderableColumn, with separate text and label fields per character
       - Only this key's own entries — holdAsLaidOut on Key: currentLayout restores the authored hold after its passes, so shortcuts, other languages' letters, accents, period marks, borrowed QWERTY holds and hidden-row holds stay off. Moving or removing an added (faded) entry writes down the popup as shown and sets it (HoldEdits.kt); address field endings still join
@@ -1015,6 +1031,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Deterministic — space commits exactly the composed text; no spelling map, no phonetic fold, no autocorrect
     - Completion strip — composed word first, then bundled/downloaded Bangla words and learned words that start with it
     - Touch grid per the Khipro guideline — / slicer where shift sits, ; separator beside the spacebar, danda key kept
+    - Place of the ; key (#1794) — right of the spacebar, left of it, or swapped with the danda key; one setting for Classic and Dark, without turning either into an edited copy
     - Hardware keyboard uses the desktop spec — digits to ০-৯, . to ।, $ to ৳, chosen per word by the key that starts it
     - Khipro Dark (#631) — second layout on the same grid running the Dark specs; consonants join only on /, one press per extra consonant (ntrz/// → ন্ত্র্য); interpreter gained m17n markers, comparisons and macros for it; no glide yet
   - Lenient Banglish matching `RARE` — Both input and every dictionary word fold to a phonetic key where confusable sounds collapse
@@ -1064,7 +1081,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Marked forms on the strip — every listed word the letters could be with more marks (ban: bản, bán, bạn), ranked with completions or, as an option, all of them first
     - Regional words — about a hundred central and southern words (rứa, nác, chừ, tui, hông) beside the downloaded list
     - A w of its own — ư as Telex has it, or optionally a plain w at the start of a word or everywhere
-    - Reached marks come back off — the same key again undoes a mark made on an earlier letter (tamaa is tama), and a second syllable gives the letter back (manager)
+    - Reached marks come back off — the same key again undoes a mark made on an earlier letter (tamaa is tama, themee is theme), the key stays a letter from then on (passs is pass), and a second syllable gives the letter back (manager)
     - Spelling rules for learning — an unknown word is learned only if each part is Vietnamese, its rhyme takes that coda (no ônh, no cùnh) and g/gh, ng/ngh fit the vowel; gì, gìn, gích, giếng, chưn, xoong, týp and gen all pass
     - Slip correction — a marked word no syllable is spelled like is re-read from its Telex or VNI keys (neighbouring, extra or swapped key) and against the g/gh, ng/ngh and stop-tone rules, then put right at the normal confidence gate with autocorrect alone; unmarked words, syllables, teen-code and abbreviations are never touched
     - Standard tone placement — A marked vowel wins; else single vowel, else last vowel of a closed cluster, else first of an open one (oa/oe/uy take the second)
@@ -1083,6 +1100,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - 모아키 (Moakey) and two-hand: Key.bendsVowels, MoakeyDrag walks Samsung's bend table leg by leg (ㅏ ㅐ ㅑ ㅒ), MoakeyComposer opens the typed syllables so a tapped consonant becomes a final
     - No candidate step — Korean gets the ordinary suggestion/autocorrect strip, not a conversion bar
   - Dead keys — Any key emitting a combining mark U+0300-U+036F arms a dead key
+    - Physical dead keys too — Every accent Android's key maps report (´ ` ^ ~ ¨ and the US International quotes) arms the same state; Space types it alone, Backspace takes it back
     - NFC composition, not a table — Every precomposed pair Unicode defines is reachable, including ǹ, ẍ, ṽ
     - Spacing accents stay literal — Typing ´ ^ ~ ¨ on their own gives ordinary characters so a^2 and backticks still work
     - Visible fallback — A pair Unicode has no character for emits the spacing accent, or the mark on a dotted circle
@@ -1208,6 +1226,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Layout id carried in the extra value — layoutId=<id>, so a system-sheet selection maps back to a layout
     - Both locale spellings set — Legacy underscore subtypeLocale plus modern languageTag, because some OEM switchers still read the former
     - ASCII-capable flag from the script — True only for Latin-script layouts
+    - Region only from the word list — "en" by itself, "en-AU" with the Australian list downloaded; a language's default region (en-US, zh-CN) is never claimed, and the id does not depend on it
     - Explicit enabling on Android 14+ — setExplicitlyEnabledInputMethodSubtypes; below that the user must tick them in system settings
     - App-name-first label option — A %s string resource formats "WM Keyboard - <language>"
   - Per-app language memory `uncommon` — Remembers the layout you explicitly switched to in each package and restores it
@@ -1221,7 +1240,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Blended words are exempt from autocorrect — A borrowed word is not corrected back
     - Long-term mix confidence — Persisted decaying per-language usage weights the secondary tier, so a daily second language outranks a monthly one
     - Fast per-field language mix — Seeded from text already in the field, updated per commit, decayed per word, never persisted - swings back within two or three words on a code switch
-- **Notation pseudo-languages** `RARE` — Four non-language entries that behave like languages: IPA, music, braille, Morse
+- **Notation pseudo-languages** `RARE` — Five non-language entries that behave like languages: IPA, music, braille, Morse, SignWriting
   - IPA `RARE` — Four layers: pulmonic consonants, vowels, clicks/implosives/ejectives, diacritics and suprasegmentals
     - Long-press variants — p long-presses to pʰ, ⁱp, p̚
     - Rides Latin fonts — No pinned face needed - Latin faces carry IPA Extensions and the modifier letters
@@ -1238,6 +1257,10 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Live readout in the suggestion strip — Sequence in dot/dash glyphs plus the letter it currently spells
     - Rides Latin script — Autocapitalise and shift still apply to the decoded letters
     - Rolling SOS window — An 8-character buffer watches for "sos" to fire an easter egg
+  - SignWriting `RARE` — All 672 characters of the Sutton SignWriting block on four pages: hands, movement, face, body and punctuation; fill and rotation keys on each
+    - Generated — scripts/gen_signwriting_layout.py; a page is a list of where its keys' runs start, so no character can be missed
+    - Font fetched on first use — Noto Sans SignWriting from a pinned commit of notofonts.github.io, checked by SHA-256, with a font row of its own
+    - Plain character order — No placing of symbols within a sign
 - **Fancy text** `uncommon` — 22 Unicode styles applied at draw and commit time over one plain QWERTY grid
   - 22 styles `uncommon` — Bold, Italic, Bold Italic, Script, Bold Script, Fraktur, Bold Fraktur, Double-struck, Sans, Sans Bold, Sans Italic, Sans Bold Italic, Monospace, Fullwidth, Circled, Circled Filled, Squared, Squared Filled, Small Caps, Superscript, Strikethrough, Underline
     - WYSIWYG keys — The style substitutes on the key labels and on what a tap commits; the stored layout stays plain a-z
@@ -1261,7 +1284,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 | Per-script pinned fonts and per-script font pickers (Noto Music, Noto Sans Symbols 2, Noto Sans <script>) | fetched through the Google Play Services downloadable-fonts provider; on a GMS-free or offline device the async font falls back to the platform default |
 | Android subtype auto-enabling for every layout | needs API 34+ (setExplicitlyEnabledInputMethodSubtypes); on Android 13 and below the user must tick languages in system settings |
 | Layout import from FlorisBoard/HeliBoard files, and addon-repo layout installs | file picker / repository URL; foreign files capped at 4 MB |
-| Everything else in this area (1,555-language registry, 4,175 layouts, all composers, Avro, Bengali spelling maps, fancy text, notation layouts, layout editor) | no build gate: all of it ships in every build, F-Droid's included |
+| Everything else in this area (1,556-language registry, 4,176 layouts, all composers, Avro, Bengali spelling maps, fancy text, notation layouts, layout editor) | no build gate: all of it ships in every build, F-Droid's included |
 
 ## Themes and appearance
 
@@ -1370,6 +1393,9 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Circle on chips — Draws a pill, so short and long labels get the same outline; a square chip is still a circle
     - Menu and card shapes — List popups and panel cards; auto-derive safely from popup/chip shape
     - Long-press highlight shape — Circle (the popup's own shape, as before), square, or border only; travels with the theme
+    - Animations page `RARE` — Opt-in animations, each picked from tiles that play it: 6 for the suggestion words, 10 for the keyboard opening, 10 for changing layer, 9 key presses on any theme, 4 for the key popup, 5 ways for panels to open, and one speed; keys keep their touch targets while they move, and Reduce motion and power saving stop all of it (#1860)
+    - Held key's shape and highlight — A key takes another shape while held (a square that turns into a pill), with a ring of colour around it at a width you set; travels with the theme (#1855)
+    - Keys stay sharp behind glass popups `UNCOMMON` — Switch off the blur the whole keyboard takes while a glass popup or menu is open (#1855)
     - Safe container rule — Decorative shapes fall back to rounded on text surfaces unless explicitly set
   - Corner radii overrides — Key, popup and tool radii; null follows the global appearance sliders
     - Chip radius — Own override, defaults to a 12dp soft rectangle
@@ -1787,7 +1813,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - WhatsApp's saved-sticker folder — Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Stickers picked with the folder picker (it carries a .nomedia, so the photo picker never sees it); every WebP becomes one pack, newest 200
     - Hand-picked files — The document picker opened in that folder, multi-select, into an existing or new pack
     - No emoji arrive — Neither source carries any; the packs read no network and keep no folder access
-    - Animated sources stored byte-for-byte — Android has no animated-WebP encoder; those are capped at 2 MB instead of 100 KB
+    - Animated sources stored byte-for-byte, capped at 2 MB instead of 100 KB; one sent to WhatsApp goes as a copy that meets its limits (512×512, 500 KB, 10 s), GIFs included
     - 12 MB source ceiling — Anything larger is refused before decoding starts
   - Pack management `RARE` — Create, rename, delete, export, reorder packs; per sticker: search words, reorder, move, delete.
     - Photo picker up to 30 at once — A single still image routes into the editor instead; a batch is added directly
@@ -1818,6 +1844,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Import a converted model `RARE` — a zip or the five files of a bundle from tools/imagegen/convert_sd.py (any SD 1.x/2.x checkpoint, LCM and one-step models too); checked in the generator's process for loadable networks and matching shapes
     - Picture filter imported too — `nsfw-vit-falconsai.mnn`, alone or among a model's files, only with its pinned size and SHA-256; while an imported model lacks it, the Model group offers the download, in the browser on the offline build
   - Native runtimes on their own gate — libwmimagegen (MNN 3.6.1, CPU only, every ABI) and libwmimagegen_qnn (arm64, opens Qualcomm's runtime by path); `imagegen` gate, `:feature:imagegen` on Play, MNN built from source on F-Droid
+    - CPUs with i8mm and no SVE (Snapdragon 8 Elite) — the library's first build crashed there (SVE in MNN's KleidiAI glue); build.sh compiles that glue for the plain ABI and checks the objects, and `ImageGenNative` leaves an older library alone on such a CPU
   - Entry points — Sticker packs › Create stickers, a pack's Create from a prompt, and the sparkle chip beside + in the keyboard's My stickers
 - **Sticker editor** `RARE` — Crop, background removal and border for one sticker, all on the 512×512 canvas.
   - Four modes `RARE` — Crop (drag/pinch, 6× max zoom), Erase, Restore, Border.
@@ -1874,7 +1901,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 
 ## Toolbar and the tool set
 
-- **Toolbar & toolbox mechanics** `uncommon` — 86 tools in ToolbarTool enum; 3 pinned by default (Emoji, Clipboard, Settings)
+- **Toolbar & toolbox mechanics** `uncommon` — 116 tools in ToolbarTool enum; 3 pinned by default (Emoji, Clipboard, Settings)
   - Pinned bar vs toolbox — A tool is on the bar or in the toolbox grid, never both
     - Default pinned row — Emoji, Clipboard, Settings (DefaultToolbarTools)
     - Tablet-aware default pin set — 5 pinned on small tablets, 7 on large, applied only if user never rearranged
@@ -1937,7 +1964,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Tool background radius and shape — toolCircleRadiusDp default 20, toolShape shares the key shapes; 0 removes it
     - Tool button width 38dp default — toolWidthDp stretches the circle into a pill
     - Tool icon size 22dp default (14–30) — toolbarBehavior.iconSizeDp, glyph only, button stays 38dp; toolbar + toolbox grid
-  - Per-tool settings screen `RARE` — Every one of the 86 tools has its own screen under Settings → Tools
+  - Per-tool settings screen `RARE` — Every one of the 116 tools has its own screen under Settings → Tools
     - Eight groups plus an Other catch-all — Panels, Scanners, Online, Create & convert, Modes, Cursor, Quick actions, Utilities
     - Tune icon marks tools with real options — toolHasOptions; toggle-only tools show just the switch
     - One switch controls bar, toolbox and leader key — setToolEnabled hides the tool everywhere at once
@@ -1946,7 +1973,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Per-tool colour override — toolColorOverrides map, reset-all button when any override exists
     - Two-colour gradient icons — toolIconGradients off by default, with its own end-colour override map
     - Icon-pack glyph substitution — IconSlots.forTool resolves an installed icon pack's glyph
-  - Direct-boot tool filter `RARE` — 50 of 86 tools work before the first unlock after reboot
+  - Direct-boot tool filter `RARE` — 55 of 116 tools work before the first unlock after reboot
     - Rule is what the tool reads — Arithmetic, sensors and keyboard-own state stay; disk, credentials, providers, activities go
     - All 14 cursor tools stay usable — They only touch the input connection
     - Not a user toggle — isDirectBootSafeTool is automatic and only applies pre-first-unlock
@@ -2026,6 +2053,10 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Full panel or compact bar — Bar replaces the suggestion strip so keys stay usable while dictating
     - Microphone on the right — Off by default; the compact bar's mic and close button swap ends, and the type-while-you-speak mic button moves with them
     - Hold-to-talk — Long-press past ~600ms dictates only while held (full panel only)
+    - Engine for press and hold — `VoiceBarSettings.holdEngine`, off by default: the hold on a mic or the Voice tool dictates in another engine than a tap
+    - From the assistant gesture `RARE` — `AiSettings.assistantVoice`, off by default (#1681): with WM Keyboard the phone's assistant and the keyboard up on a text field, the gesture (a Samsung side button, say) starts or ends dictation in place of the assistant menu (`KeyboardControls.Host.dictateFromAssistant`)
+    - On-device engine to fall back on — `VoiceBarSettings.offlineEngine`: which engine stands in with no connection (Data saver's switch) or in incognito (`incognitoOnDevice`, off by default)
+    - Longest clip — `VoiceBarSettings.clipSeconds`: automatic (30 s to 2 min by engine), or 15 s to 5 min; a model with a fixed window reads a longer clip in pieces (`LongClip`)
     - Continuous mode — Next session starts automatically; two silent retries then idle
     - Spoken punctuation — English and Bengali phrase tables, including দাঁড়ি to ।
     - Undo the last dictated phrase — Only while it still sits immediately before the cursor
@@ -2044,6 +2075,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - 1600×1600 cap — JPEG to private storage; only 4 most recent scratch files kept
     - commitContent send with clipboard fallback — Toast explains when the field accepts no image type
   - Dictionary `uncommon` — English definitions from dictionaryapi.dev, keyless
+    - Look up card goes on from its own text — A tap on a word of a definition, or a selected phrase, opens on the same card with a way back; the dictionary chooser shows there too when the list is in pick mode (#1827)
     - Auto-lookup of selection or word at cursor — Latin-script only, ≤40 chars, quotes and hyphens trimmed
     - IPA and pronunciation audio — Play button when the API has a recording
     - Synonym/antonym chips — Up to 12 per row; tapping one looks it up in turn
@@ -2161,9 +2193,11 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Per-language subdomain — Free-text code, default en; drives search, summary, links and article
     - Markdown link insertion — Off by default; [Title](url) instead of a bare URL
     - Back arrow returns to the results list — Not to a blank search
+    - Speaker on an open article — Reads the summary, or the whole text in the Full article tab, with Read back's voices in the article's language (#1793)
     - Offline files `RARE` — Reads Kiwix's ZIM files where they were saved, through a lasting read grant; nothing copied, no library needed (#1589)
       - Own reader in Kotlin — Formats 5 and 6 in all their title lists (header list, titleOrdered v0 and v1, or paths alone), zstd, xz and plain clusters, 64-bit offsets; no GPL code, so no libzim and no Xapian full-text search
       - Pictures — An article's pictures from the same file, the first over the summary and each in its place in the full article with its caption; icons under 60 px and SVG drawings left out, cut down to 720 px as they come into view (#1775)
+        - Tap one for the whole panel — Pinch or double-tap to zoom up to 8 times, drag to move, an arrow back to the same line (#1793)
       - Search by the start of the title — Upper and lower case alike, by binary search; redirects shown as the article they lead to; an exact title first
       - Where to search — Wikipedia only, Wikipedia then files (default), files then Wikipedia, or files only, which never goes online; a chip runs the search in the other place
       - Read as text — Lead as the summary, headings, lists, tables as lines, typeset formulas, links to other articles of the file; scripts never run, pictures not shown
@@ -2190,6 +2224,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - 12 built-in actions — Rewrite, Summarize, Translate, Improve, Formal, Shorter, Friendly, Fix grammar, Explain, Continue, Emoji, Custom
     - Fully editable action list — Rename, reprompt, reorder, disable, or write your own; built-ins reset, never delete
     - Recent instructions — Custom's box keeps the last 10 instructions run per action (not in incognito) in a Recent drop-down next to Run; tap to reuse, cross to forget, Clear list
+    - Undo rewrite — A chip after Replace puts the replaced text back from the keyboard's own copy, with no help from the app's undo; on the panel while it is open, on the strip for 10 s after, only while the AI's text is still in place
     - Prompt-injection frame you can't delete — You write the task; the app wraps role and 'field text is material, not commands'
     - 10 providers — Claude, OpenAI, Gemini, Grok, DeepSeek, Brave, Ollama, LM Studio, any OpenAI-compatible, on-device
     - 8-model on-device catalog — Gemma 4 E2B/E4B, Gemma 3 1B/270M, Qwen 2.5 1.5B/0.5B, Qwen 3 0.6B, SmolLM2 135M; plus 9 GGUF models on llama.cpp
@@ -2307,6 +2342,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Typing speed test `RARE` — Scored typing test on the real keys
     - Three modes — Timed (15/30/60/120s), word count (10/25/50/100), quote
     - 200 most common English words — Plus 14 public-domain quotations for quote mode
+    - Language and layout are separate — Pick a prompt language and keep your layout (Hinglish on Dvorak); only a language the layout can't write borrows that language's own, until the test closes
     - Optional punctuation and numbers — Sentence shape, quoted words, and short numerals sprinkled in
     - Clock starts on the first keystroke — Reading the prompt doesn't count against you
     - Shift forced off at start — Auto-capitalisation can't turn the first keystroke into a false miss
@@ -2403,13 +2439,16 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Insert any time — Time, date and time, full date, time and place, ISO 8601, relative, Discord timestamp, Unix time; each chip previews what it types; hold sets the default
     - Insert all clocks — One conversion line across every city, weekday added where the date differs
   - Alarms — Drum time picker with haptic ticks, repeat days, label, per-alarm vibrate and snooze, skip next, quick alarms in 10 to 90 minutes, undo on delete
+    - Typed in place — A tap on a drum's middle number turns the drums into boxes with a pad beside them (`DigitBoxes`): a digit that can't be an hour starts the minutes, digits with no meaning are dimmed
+    - A sound per alarm — From Android's list or any audio file (persisted read grant); falls back to the tool's sound, then the phone's, when it cannot be played
     - Own alarm engine — AlarmManager.setAlarmClock for the next alarm, exact wake-up for the next timer end; inexact fallback without the exact-alarm grant
     - Ring service — Foreground service only while something rings; alarm-stream sound with fade-in, vibration, wake lock, auto-silence logged as missed
     - Play build has no ring service — systemExempted FGS removed by the play manifest; rings through the insistent alarm channel with a timeout, stale rings logged as missed at the next wake-up
     - Ring screen — Over the lock screen, slide to dismiss, big snooze with 5/10/15/30 chips, volume keys snooze, several rings stacked
     - Rings before first unlock — Alarms and settings in device-protected storage, receiver and service direct-boot aware
+    - Opens from the shade's clock — Through the next alarm, and with none set as the phone's clock app (SHOW_ALARMS), while no other clock app is enabled
     - No boot permission — Re-armed at process start (the keyboard starts at boot), on time or zone change, on app update
-  - Timers — Microwave-style keypad, presets (save, hold to delete), several at once with draining rings, pause, +1 min, reset
+  - Timers — Microwave-style keypad or three drums, whichever was used last; presets (save, hold to delete), several at once with draining rings, pause, +1 min, reset
     - Chronometer notifications — Count down in the shade by themselves with Pause, +1 min, Stop; no service
     - Pomodoro — Focus, short break, long break every N, each phase starting the next; dots for the set
   - Stopwatch — Centisecond reading in a minute-sweep dial, laps with best in green and worst in red, insert time and laps, shade buttons
@@ -2435,6 +2474,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Independent flat thresholds — A vial can read level a moment before the bullseye agrees
     - Gravity sensor preferred — Falls back to the accelerometer
   - Calendar `RARE` — Month grid with alternate calendar systems
+    - Event names in the month — Up to three lines in each day's cell where it is tall enough (full screen), dots otherwise; full screen the day's events are a list under the grid
     - 8 non-Gregorian systems, two at a time — Bengali, Hijri, Chinese, Hebrew, Hindu (Saka), Persian, Buddhist, Japanese era
     - Alternate day number inside the cell — Bengali digits ০–৯; a Chinese lunar month's first day shows the month name
     - Region-guessed defaults — From SIM, then network, then locale; only until the user picks
@@ -2444,6 +2484,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Foreign repeat rules kept — A rule the editor cannot model shows as Custom and is written back verbatim
     - Reminders, Busy/Free, calendar picker, overlap warning, time zone kept from the selection
     - Guests with contact suggestions — Attendee rows diffed so nobody is re-invited; the account may email invitations on sync
+    - Import and export .ics files — Into or out of one calendar on the phone: repeats with their skipped and changed days, reminders, all-day, time zones (Outlook's names and file-described zones too); events already there are left out, guests never imported (#1789)
     - Insert as text — One line in the user's date format, from the event sheet or the composer
     - Undo — Add, single delete, cancelled occurrence, cut series
     - Holidays `RARE` — Off by default: public, religious and optional days of 246 countries and territories, 2025 to 2035, from a 70 KB file in the APK built from the MIT `holidays` package; the phone's region until another country is picked (#1589)
@@ -2931,6 +2972,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Prompt-sentinel fallback where it does not — Brave and on-device models are told the protocol in prose and their stream is filtered for `<tool_call>` before anything is shown
     - LFM2 and LFM2.5 in their own form: the chat lists the tools as their model card does and reads their `[tool(arg="…")]` calls, for any GGUF whose header says lfm2 or lfm2moe (#1667)
     - No tools used: a small on-device model's or Gemini Nano's chat answer with no tool call behind it says nothing was done on the phone; goes by what ran, never by the words (#1667)
+    - Wrong argument names put right: `{"ARG":"5pm today"}` reaches set_alarm's `time` when nothing else could be meant, Qwen 3.5's `<function=…><parameter=…>` tags are read, and a failed call is not repeated (#1667)
     - Bounded rounds, never an error — 1-5 lookups per answer; the last round is sent with no tools offered so the model has to answer with what it found
     - Searches reuse the search tool's backend — SearXNG > Tavily > Brave, 5 results, logged under its own AI tool use network source
     - Pages are read as text and cut — markup, scripts and styles stripped, ~6000 characters, http/https only so an invented file:// address is refused
@@ -2988,6 +3030,12 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Reasoning models get 4x the ceiling — capped at 131072; guessed from 15 model-id substrings (thinking, reason, -r1, qwq, magistral, gpt-5, gpt-6, o1-, o3, o4-, qwen3, qwen-3, grok-4, deepseek-v4, deepseek-flash)
     - Anthropic over-ceiling auto-retry — Anthropic requires max_tokens and hard-rejects an oversize value; the app reads the real limit out of the error and retries once
   - Conversation normalisation before send `RARE` — blank turns dropped, leading/trailing assistant turns removed, same-role runs merged — Anthropic rejects all three
+- **Settings assistant** `RARE` — A chat about the keyboard itself, from settings search, a setting's "?" or the AI page, on any model the AI chat can use
+  - Proposes changes to about 1,000 settings — Read out of the settings screens by `scripts/build_assistant_settings.py`; each is a card with the value now and the new one, and only Apply writes it. Keys, accounts, locks, backup, sync, plugins and rows that ask for a permission stay out
+    - Several at once — "more compact and no vibration" gives a card each, with Apply all, Undo all and Dismiss all
+    - Undo refuses once the setting has been changed by hand
+  - Ready-made requests — Simplify the keyboard, Maximise privacy, Set up for one-handed use, Optimise for coding; they work with no AI set up
+  - Knows the page it was opened from — A chip names it, and the answer offers questions about the settings beside the one it named
 - **On-device LLM (LiteRT-LM)** `RARE` — A full LLM running locally with no network; 8-model curated catalog
   - Curated model catalog `RARE` — 8 models, quality-ordered: Gemma 4 E2B/E4B, Gemma 3 1B, Qwen 2.5 1.5B, Qwen 3 0.6B, Qwen 2.5 0.5B, Gemma 3 270M, SmolLM2 135M
     - Tier badges — Recommended / Standard / Untested / Experimental
@@ -3024,7 +3072,8 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Chat models used in place — Never copied; a picked one is opened once to check that the search can read it, and the row says if it cannot
   - 7-model GGUF catalog `RARE` — Qwen 3 1.7B, Llama 3.2 1B, Gemma 3 1B, Qwen 3 0.6B, Qwen 2.5 0.5B, SmolLM2 360M, Gemma 3 270M; each pinned to a Hugging Face commit and a SHA-256 checked after download, licence per row, none gated
   - The model's own chat template `RARE` — llama.cpp's Jinja interpreter renders the GGUF's template, falling back to its built-in formats, then ChatML; field text is tokenized without special tokens, so it cannot open a turn
-  - Prefix-reusing KV cache `RARE` — one context shared by chats and keyboard actions; a prompt decodes only what the cache does not already hold, so a chat's next turn is warm with no replay, and the oldest exchanges drop when a chat outgrows the window
+  - Prefix-reusing KV cache `RARE` — one context shared by chats and keyboard actions; a prompt decodes only what the cache does not already hold, so a chat's next turn is warm with no replay, and half of a chat's turns drop at once when it outgrows the window, so the next messages still match the cache
+  - Reasoning switched off in the template `uncommon` — enable_thinking=false reaches the model's own chat template on both runtimes; titles, strip suggestions, voice tidy and note jobs always use it
   - Stop that stops `RARE` — an answer ends at the next token and the cache keeps exactly the partial; a new keyboard request stops the one before it
   - Memory check before load `RARE` — weights plus KV cache (from the model's layer and head counts) plus 160 MB against free memory; the window halves down to 1024 tokens to fit, else a message with both figures; refused outright above 60% of RAM
   - Threads on the big cores — kernel cpu_capacity at half the top or more, else clocks above the slowest cluster, 1 to 8
@@ -3187,7 +3236,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - One speaker for everything — `VocabSpeaker` asks `SpeechOut` before the platform synthesiser, so vocabulary cards, Look up and selection Read aloud also use a downloaded voice; recordings still play first
   - Rides the `onnx` gate — same runtime download as Offline Sherpa; voices on the Storage screen under Voice models
 - **Handwriting** — ML Kit digital-ink recognition on a full-width canvas, or drawn straight on the letter keys
-  - zinnia for Chinese and Japanese `RARE` — Taku Kudo's BSD recogniser (native/zinnia-jni, `libwmzinnia.so`, ~450 KB arm64, gate `zinnia`, `:feature:zinnia` on Play) with the Tegaki project's LGPL models: Japanese 6,420 characters, Simplified Chinese 6,763 (GB 2312), Traditional Chinese 11,853 (Big5)
+  - zinnia for Chinese and Japanese `RARE` — Taku Kudo's BSD recogniser (native/zinnia-jni, `libwmzinnia.so`, ~450 KB arm64, gate `zinnia`, `:feature:zinnia` on Play) with LGPL models, the Tegaki project's for Japanese and our own training of its drawings for Chinese (`native/zinnia-jni/train`, standard stroke order added; a phone with the old model keeps it and the empty canvas offers the new one): Japanese 6,420 characters, Simplified Chinese 6,763 (GB 2312), Traditional Chinese 11,853 (Big5)
     - Takes over where ML Kit is not in the build (F-Droid: the only recogniser, so other languages get a "Chinese and Japanese only" panel note), for Cantonese (ML Kit has no model; Traditional), or with Handwriting > Offline recogniser for Chinese and Japanese (off by default, shown only where ML Kit is in the build)
     - Chinese model follows Traditional characters — Simplified with it off, Traditional with it on; the model list shows both
     - Models are CJK packs — pinned SHA-256, resumable download through CjkDictDownloadManager, offline import by file name, never listed on the language dictionary screens; one Download button fetches the library first, then the model
@@ -3343,7 +3392,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Data saving's say mid-download — Before every request, `DataSaverDownloadGate` stops a download that finds itself on a connection where data saving holds downloads (Downloads: Turn off), keeping what arrived
   - Same checks as before — Length and SHA-256 over the finished file before it is renamed into place; each request is a Network activity row under the feature's own source
 
-- **App lock** — Optional check in front of the settings screens and destructive buttons the user picks: BiometricPrompt, or the app's own PIN, password or pattern.
+- **App lock** — Optional check in front of the settings screens, destructive buttons and keyboard tools the user picks: BiometricPrompt, or the app's own PIN, password or pattern.
   - App-own secret — PIN (4–16 digits, own number pad, no IME), password (4+ chars) or 3×3 pattern (4+ dots, jumped middle dot joins); salted PBKDF2-SHA256 hash, 120k iterations, never the secret.
     - Fingerprint first — Optional BiometricPrompt shortcut with a "Use PIN" negative button down to the app's sheet.
     - Forgot? — The phone's own fingerprint or screen lock stands in, so a forgotten PIN never locks the owner out of the off switch.
@@ -3352,6 +3401,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Curated target registry — 22 lockable items (11 screens, 11 actions) in one file; a screen costs one entry, an action that entry plus a `lock =` argument.
     - Labels borrow the guarded row's own string — Configurator reads in the same words as the thing it protects and inherits its glyph.
     - Source-reading drift test — AppLockTargetsTest fails on a route with no destination or an action with no call site.
+  - Locked keyboard tools `OFF` — A list on the App lock screen (#1811), one tick per tool with a panel that is not itself a way to type; a locked tool asks before it opens from the toolbar, toolbox, a key, a swipe, a custom button, the floating button, its box, its full-screen shortcut or a tool being restored, all through one gate in `onPanelChange`. The check is a see-through activity; the keyboard comes back with the tool open, and one check opens every locked tool until the keyboard closes or the screen goes off. Chips, status icons and suggestions drawn from a locked tool are left out meanwhile
   - Self-locking configurator — The `applock` route resolves to AppLockTargets.SELF, so the screen holding the off switch is behind the prompt.
     - Both toggle directions authenticate — Controlled switch; the value is written only after a passed check.
     - First enable seeds the defaults — Eight targets ticked once, on an empty selection; turning the feature off keeps the picks.
@@ -3612,6 +3662,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - Nothing typed is ever logged — Call sites pass what happened, never what the user wrote.
   - Crash record in device-protected storage `RARE` — Last 10 crashes, so a crash on the lock screen is still recorded.
     - Record carries the last 40 ring entries — The ring dies with the process, so the run-up is inlined.
+    - Deep stack traces keep their first 160 and last 80 lines (#1786), and the screen draws a record line by line — ten StackOverflowErrors used to be laid out as one text.
     - Default handler chained — Android's handler is what actually ends the process; skipping it leaves a dead app on screen.
     - Crash screen in its own process — Diagnostic builds only; the crashing process is about to be killed.
   - Diagnostics export `uncommon` — Build, flavour, channel, device, crashes and session log as one shareable text blob.
@@ -3943,6 +3994,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
     - wm.log / print — One log, 512-char lines
     - wm.ui.set_input — Writes into one of the plugin's own text boxes, 8 KB cap; applied after the handler returns; panel only
     - wm.storage — get(key, default), set (strings only, ValueError on quota), remove, keys; 128 keys, 64-char keys, 8 KB per value, 64 KB per plugin
+    - Cookies for a local server (#1838) — session cookies from a server the user typed, on the local network only, matched on host, port and path, kept in memory while the panel is open and never shown to the script
     - wm.reminders — set(id, seconds, text) raises ValueError, cancel returns a bool, list gives [{id, time, text}]; 64 pending, 200 chars
     - wm.timestamp — year, month, day, hour=12, minute=0, second=0 in local time with lenient rollover
     - Dict attribute reads — d.key reads a key when present, else a dict method, so e.type works on an event
@@ -4240,6 +4292,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
   - Email and URL bottom-row key swaps — Letters layer only, so a Dvorak layout's real . and , keys elsewhere stay untouched
     - Email: comma becomes @, period long-press gains .com .net .org .edu .co
     - URL: comma stays (address bar is a search box too), / ? # & = on its hold; period long-press gains .com .org .net www. https:// /
+    - Entries a layout can change — in the layout editor with Show as in on Email address or Web address; kept per field type as `addressHolds`, so they never show in ordinary text (`AddressHolds.kt`)
     - Field adaptation outranks the comma-as-emoji preference
   - secureField as a separate flag from FieldKind `uncommon` — A masked box reports TEXT; a PIN box is NUMBER and secure at once
     - Covers text, visible-password, web-password and numeric-PIN variations
@@ -4475,7 +4528,7 @@ something only some of them do. Unmarked means Gboard or SwiftKey has it too.
 - **Input behaviour: glide, gestures, cursor, editing, keys**: Read in full or in the relevant sections: core/input (DeadKeys, BrailleChord, MorseCode), core/prediction/gesture (GlideBeam, GlideCoverage, GlideKeyMap, GlideWorkspace, RomanizedIndex, GestureGeometry), core/language KeyActions.kt, core/tools/HardwareShortcuts.kt, core/settings/SettingsRepository.kt (KeyPopupSettings, KeyRepeatSettings, OneHandedSettings, HardwareKeyboardSettings, FeedbackSettings, LongPressLetterActions, GestureSettings, LayoutBehaviorSettings, TextEditingSettings, SpaceSwipeAction/LetterSwipeAction/SpacebarDisplay, and the input-related fields of KeyboardSettings), core/common ToolbarTool.kt. In feature/ime: KeyboardScreen.kt gesture detectors, pointerInputKey (spacebar / backspace / flick / generic branches), smart-hit observers, popups, one-handed rail, docked and floating frames; ResizeOverlay.kt; TextEditPanel.kt; ComposingResume.kt; LanguageSwitchOverlay.kt; and WMKeyboardService.kt onKey/onShift/onCapsLock/onDelete/deleteFromField/onDeleteWord/onSpace/onCursorMove(+Vertical)/onUndoRedo/onTextEdit/glide decode+commit paths/hardware key dispatch/autoCapitalizeShift/onModifier/onSizingAction/onComputeInsets. Selection macros were added later and read from core/content/.../core/selection/SelectionMacros.kt, the SelectionMacroSettings/SelectionMacroPlacement block and DirectBootSettings entry in core/settings, feature/ime/.../ui/SelectionMacroBar.kt, and WMKeyboardService's refreshSelectionMacros/onSelectionMacro/replaceSelection paths. Cross-checked against docs/src/content/docs/reference/gestures.mdx but every entry is grounded in code. Not covered (other areas): the suggestion strip and autocorrect scoring itself, prediction engine internals, emoji/GIF/sticker panel gestures, clipboard panel swipes, toolbar drag-to-pin, voice bar dragging, theme/appearance, layout editor, per-app language, and the CJK/Avro composers beyond how they gate glide and hardware interception. I did not count shipped layouts or languages (another area's job) — the only layout count here is the single shipped flick layout (app/src/main/assets/layouts/ja_flick.wmlayout.json). Nothing was run or device-verified; this is a static read.
 - **Languages, scripts, layouts, transliteration**: Read in full: core/language (Script.kt, Language.kt, Numerals.kt, FancyStyles.kt, LanguageSuggestions.kt, DeviceLocales.kt, RomanizedPairing.kt; core/layout's LayoutSpec, BuiltInLayouts, AssetLayouts, KeyActions, KeyboardLayout, LayoutFile, LayoutSelection, ForeignLayout end to end, LayoutRepair head, TabletExpansion head; transliteration/AvroPhonetic, BengaliGraphemes, BengaliPhoneticIndex). Read in core/input: Composer.kt, PinyinComposer, DoublePinyin, CjkConfig, CjkDictCatalog, CjkDictDownloadManager head, HanVariant, PinyinFuzzy, JyutpingFuzzy, CjkUserHistory, CjkNgrams, StrokeComposer, CangjieComposer, T9/Zhuyin/Japanese/Jyutping heads, HangulComposer, VietnameseComposer head, IndicClusterComposer, DeadKeys, MorseCode, BrailleChord. Also Subtypes.kt, the per-app-language and fullStop/emoji-key rewrite paths in WMKeyboardService and KeyboardScreen, KeyIcons, KeyboardFonts, LanguageSettingsScreens, LayoutEditorScreens (action catalog + foreign import), SpellingMap, FieldLanguageMix, LanguageMixConfidence, and all 8 docs/src/content/docs/languages/*.mdx.
 
-Counts come from code and assets and are pinned by `ShippedCountsTest`: 1,555 languages (516 hand-written + 440 generated from the Keyman corpus + 305 from Gboard + 285 from Samsung) and 4,175 layouts (56 built-in + 4,119 .wmlayout.json assets, 862 of them converted Keyman keyboards). Run that test rather than recounting by hand; it also lists every file that quotes these figures. Spelling-map figures are data lines excluding comments (11,914 bn_rom + 2,369 en_bn); the docs round these to 12,000 and 2,300. The editor's action picker has 28 entries in 6 groups, which the docs now match.
+Counts come from code and assets and are pinned by `ShippedCountsTest`: 1,556 languages (517 hand-written + 440 generated from the Keyman corpus + 305 from Gboard + 285 from Samsung) and 4,176 layouts (56 built-in + 4,120 .wmlayout.json assets, 862 of them converted Keyman keyboards). Run that test rather than recounting by hand; it also lists every file that quotes these figures. Spelling-map figures are data lines excluding comments (11,914 bn_rom + 2,369 en_bn); the docs round these to 12,000 and 2,300. The editor's action picker has 28 entries in 6 groups, which the docs now match.
 
 Not covered (other areas or not read): the suggestion/prediction engine itself, glide typing, autocorrect, the downloadable word-list catalogue and its per-language sizes, emoji keyword packs, handwriting, voice/dictation languages, theme-side script font storage (ThemeSpec.scriptFontIds), and the addon repository format beyond noting "layout" is one of its types. I did not read Lattice.kt, ConversionDictionary.kt, CodeTableDictionary.kt or SyllableSegmenter.kt in full (headers and call sites only), nor LayoutRepair.kt past its rule constants, TabletExpansion.kt past its eligibility contract, or the 354 asset layout files individually - those I analysed programmatically for composer/layer/flick distribution. IPA and music layer contents come from the asset JSON structure plus the docs, not a key-by-key read.
 - **Themes and appearance**: Read in full: core/theme (ThemeSpec.kt, PaletteThemes.kt, ThemeRendering.kt, ColorVision.kt, PhotoPalette.kt, BackgroundBitmaps.kt, FlexTheme.kt, SnyggMapper.kt head), core/settings (ThemeOverrides.kt, RotationPool.kt, PhotoBackgroundSettings.kt, ThemePhotoSweep.kt, RotatingBackground.kt, DirectBootSettings.kt theme half, AutoThemeSettings + ThemeMode + KeySoundStyle + ThemeGalleryStyle in SettingsRepository.kt), feature/ime/ui/KbTheme.kt, feature/tools/PhotoBackgroundManager.kt, core/tools/PhotoSources.kt, app/PhotoBackgroundUi.kt. Read in full or by section: app/ThemeScreens.kt (4180 lines — gallery, editor, all pickers, gradient editor, cropper, colour picker), core/icons (IconSlots.kt, IconOverrides.kt, IconPacks.kt, IconPackFile.kt head, IconPackStore constants), feature/ime/ui/KeyboardFonts.kt, KeyTextures.kt, KeyPressEffects.kt, BoardDecals.kt, BuiltinIcons.kt catalog. Counts verified from code/assets: 28 built-in looks in 12 entries (4 families), 10 palette ports, 12 key shapes, 24 editor colour rows, 15 seed swatches, 6 texture slots, 6 decals, 12 variants, 6 effect kinds, 6 effect images, 97 icon slots, 181 bundled glyphs, 20 Latin Google Fonts, 27 automatic script faces, 22 script pickers, 12 photo topics, 14 photo colours, 6 rotation intervals, 3 scopes. Skipped or only skimmed: Snygg.kt stylesheet parser internals, SvgParser.kt, IconPackStore.kt beyond its constants, PhotoDetailScreens.kt and the photo library/rotation settings screens (read only their entry points and the shared UI in PhotoBackgroundUi.kt), UnsplashClient/PexelsClient request building, AddonScreens/AddonInstaller theme-install UI beyond the theme branches, MainActivity route plumbing, onboarding theme picks (OnboardingPages.kt), and the docs prose (used only to cross-check — note docs/themes/overview.mdx says 26 built-ins, which is stale against the 28 in code). Did not run the app or verify anything on a device.

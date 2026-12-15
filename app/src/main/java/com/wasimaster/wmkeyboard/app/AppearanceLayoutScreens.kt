@@ -52,10 +52,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.annotation.StringRes
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.core.settings.BottomRowHeightRange
@@ -249,6 +250,17 @@ internal fun AppearanceSettings(
                 onNavigate("appearance/keys")
             }
         }
+        // The same page Key press opens: how the bubble over a pressed key
+        // looks is as much a matter of looks as of presses (#1859).
+        item(level = SettingLevel.STANDARD) {
+            NavRow(
+                R.string.keypress_popup_group_title,
+                stringResource(R.string.keypress_popup_group_subtitle),
+                route = "keypress/popup",
+            ) {
+                onNavigate("keypress/popup")
+            }
+        }
         item(level = SettingLevel.STANDARD) {
             NavRow(
                 R.string.appearance_toolbar_section_title,
@@ -265,6 +277,15 @@ internal fun AppearanceSettings(
                 route = "appearance/toolbox",
             ) {
                 onNavigate("appearance/toolbox")
+            }
+        }
+        item(level = SettingLevel.STANDARD) {
+            NavRow(
+                R.string.animations_title,
+                stringResource(R.string.animations_subtitle),
+                route = ANIMATIONS_ROUTE,
+            ) {
+                onNavigate(ANIMATIONS_ROUTE)
             }
         }
     }
@@ -587,6 +608,18 @@ internal fun AppearanceToolbarSettings(
                     default = SettingsDefaults.toolbarBehavior.stripOnlyWithWords,
                 ) { scope.launch { repository.setToolbarStripOnlyWithWords(it) } }
             }
+            // The way back from here to the strip's own settings (#413), the
+            // other half of the door Suggestions has to this page.
+            item(level = SettingLevel.STANDARD) {
+                NavRow(
+                    title = R.string.appearance_strip_words_title,
+                    subtitle = stringResource(R.string.appearance_strip_words_subtitle),
+                    route = "typing/suggestions",
+                ) {
+                    SettingsHighlight.request(R.string.typing_suggestions_first_title)
+                    onNavigate("typing/suggestions")
+                }
+            }
             // The toolbox button before the pinned tools (#970) can go even
             // with none on the strip, for someone who has pinned all they use
             // (#1670). The strip's arrow can go any time too: a swipe up
@@ -666,7 +699,7 @@ internal fun AppearanceToolbarSettings(
                         if (ms == 0) {
                             context.getString(R.string.appearance_toolbar_hold_delay_system)
                         } else {
-                            context.getString(R.string.keypress_value_ms, ms)
+                            context.safeString(R.string.keypress_value_ms, ms)
                         }
                     },
                     info = stringResource(R.string.appearance_toolbar_hold_delay_info),
@@ -853,6 +886,15 @@ internal fun AppearanceToolbarSettings(
                 default = indexOf(SettingsDefaults.toolbarBehavior.keepToolsSeconds),
                 info = stringResource(R.string.appearance_toolbar_keep_tools_minutes_info),
             ) { index -> scope.launch { repository.setKeepToolsSeconds(stopAt(index)) } }
+        }
+        item(visible = keepTools) {
+            ToggleSetting(
+                R.string.appearance_toolbar_keep_tools_in_app_title,
+                stringResource(R.string.appearance_toolbar_keep_tools_in_app_subtitle),
+                settings.watch { it.toolbarBehavior.keepToolsInApp },
+                info = stringResource(R.string.appearance_toolbar_keep_tools_in_app_info),
+                default = SettingsDefaults.toolbarBehavior.keepToolsInApp,
+            ) { scope.launch { repository.setKeepToolsInApp(it) } }
         }
         if (toolbarOn) item {
             ToggleSetting(
@@ -1338,6 +1380,16 @@ private fun StripButtonsSettings(repository: SettingsRepository, settings: LiveS
                 }
             }
         }
+        // The same buttons on the keyboard, in the toolbox, to drag tools onto.
+        item(visible = buttonsOn) {
+            ToggleSetting(
+                R.string.appearance_strip_buttons_drag_title,
+                stringResource(R.string.appearance_strip_buttons_drag_subtitle),
+                settings.watch { it.toolbox.stripButtonsRow },
+                info = stringResource(R.string.appearance_strip_buttons_drag_info),
+                default = SettingsDefaults.toolbox.stripButtonsRow,
+            ) { scope.launch { repository.setToolboxStripRow(it) } }
+        }
         // Their size, apart from the toolbar's tools (which the sliders above
         // size). Off, a tool on both looks the same in either spot.
         item(visible = buttonsOn, level = SettingLevel.ADVANCED) {
@@ -1581,6 +1633,15 @@ internal fun AppearanceToolboxSettings(
                 info = stringResource(R.string.appearance_toolbox_search_sort_info),
                 default = SettingsDefaults.toolbox.searchSort,
             ) { scope.launch { repository.setToolboxSearchSort(it) } }
+        }
+        item(level = SettingLevel.STANDARD) {
+            ToggleSetting(
+                R.string.appearance_toolbox_add_cell_title,
+                stringResource(R.string.appearance_toolbox_add_cell_subtitle),
+                settings.watch { it.toolbox.addCell },
+                info = stringResource(R.string.appearance_toolbox_add_cell_info),
+                default = SettingsDefaults.toolbox.addCell,
+            ) { scope.launch { repository.setToolboxAddCell(it) } }
         }
         item(level = SettingLevel.STANDARD) { ToolboxHoldRow(repository, settings) }
         // Drawn only once something has actually moved, like the group reset on
@@ -2078,6 +2139,15 @@ internal fun LayoutSymbolsSettings(repository: SettingsRepository, settings: Liv
                 default = SettingsDefaults.layoutBehavior.symbolsPage,
             ) { scope.launch { repository.setSymbolsPage(it) } }
         }
+        item(level = SettingLevel.STANDARD) {
+            ToggleSetting(
+                R.string.layout_letters_rows_title,
+                stringResource(R.string.layout_letters_rows_subtitle),
+                settings.watch { it.layoutBehavior.lettersRowsOnSymbols },
+                info = stringResource(R.string.layout_letters_rows_info),
+                default = SettingsDefaults.layoutBehavior.lettersRowsOnSymbols,
+            ) { scope.launch { repository.setLettersRowsOnSymbols(it) } }
+        }
         item(level = SettingLevel.ADVANCED) {
             ToggleSetting(
                 R.string.layout_symbols_return_title,
@@ -2532,6 +2602,16 @@ internal fun LayoutSizeSettings(
                 info = stringResource(R.string.layout_key_spacing_rows_info),
                 default = SettingsDefaults.layoutBehavior.keyGapRowScale,
             ) { scope.launch { repository.setKeyGapRowScale(it) } }
+        }
+        item(level = SettingLevel.STANDARD) {
+            // Issue #1839: short rows share their side gaps out between their keys.
+            ToggleSetting(
+                R.string.layout_fill_rows_title,
+                stringResource(R.string.layout_fill_rows_subtitle),
+                settings.watch { it.layoutBehavior.fillRows },
+                info = stringResource(R.string.layout_fill_rows_info),
+                default = SettingsDefaults.layoutBehavior.fillRows,
+            ) { scope.launch { repository.setFillRows(it) } }
         }
         item(level = SettingLevel.ADVANCED) {
             // Issue #530: a tap in a short row's side gap types the key at that end.

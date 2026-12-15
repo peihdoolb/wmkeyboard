@@ -2,6 +2,9 @@ package com.wasimaster.wmkeyboard.app
 
 import com.wasimaster.wmkeyboard.core.settings.FloatMotionRange
 import com.wasimaster.wmkeyboard.core.settings.FullBleedExtraHeightRange
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeString
 import kotlin.math.roundToInt
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.SmartButton
-import androidx.compose.ui.res.pluralStringResource
 import com.wasimaster.wmkeyboard.core.settings.SettingsDefaults
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Close
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Search
@@ -46,7 +48,6 @@ import androidx.compose.ui.platform.LocalContext
 import com.wasimaster.wmkeyboard.core.ui.DisabledReason
 import com.wasimaster.wmkeyboard.core.ui.ToolPaint
 import com.wasimaster.wmkeyboard.core.ui.toolAccentPaint
-import androidx.compose.ui.res.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import androidx.annotation.StringRes
 import com.wasimaster.wmkeyboard.R
@@ -204,6 +205,7 @@ internal fun toolTitle(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.WM_PASS -> ImeR.string.ime_tool_wm_pass
     ToolbarTool.WM_CHROMA -> ImeR.string.ime_tool_wm_chroma
     ToolbarTool.REMOTE -> ImeR.string.ime_tool_remote
+    ToolbarTool.BROWSER -> ImeR.string.ime_tool_browser
     ToolbarTool.PASSWORD_MANAGER -> ImeR.string.ime_tool_password_manager
     ToolbarTool.SUGGESTION_BAR -> ImeR.string.ime_tool_suggestion_bar
     ToolbarTool.PLUGINS -> ImeR.string.ime_tool_plugins
@@ -321,6 +323,7 @@ internal fun toolDescription(tool: ToolbarTool): Int = when (tool) {
     ToolbarTool.WM_PASS -> R.string.fonts_tool_wm_pass_desc
     ToolbarTool.WM_CHROMA -> R.string.fonts_tool_wm_chroma_desc
     ToolbarTool.REMOTE -> R.string.fonts_tool_remote_desc
+    ToolbarTool.BROWSER -> R.string.fonts_tool_browser_desc
     ToolbarTool.PASSWORD_MANAGER -> R.string.fonts_tool_password_manager_desc
     ToolbarTool.SUGGESTION_BAR -> R.string.fonts_tool_suggestion_bar_desc
     ToolbarTool.PLUGINS -> R.string.fonts_tool_plugins_desc
@@ -694,7 +697,7 @@ internal fun ToolsSettings(
             if (ms.roundToInt() == 0) {
                 floatContext.getString(R.string.tools_float_motion_off)
             } else {
-                floatContext.getString(R.string.tools_float_motion_value, ms.roundToInt())
+                floatContext.safeString(R.string.tools_float_motion_value, ms.roundToInt())
             }
         },
         info = stringResource(R.string.tools_float_motion_info),
@@ -936,7 +939,7 @@ private fun buildToolGroups(splitPanels: Boolean): List<Pair<Int, List<ToolbarTo
     add(
         R.string.tools_group_online_title to listOf(
             ToolbarTool.TRANSLATE, ToolbarTool.GIF, ToolbarTool.STICKER,
-            ToolbarTool.WEB_SEARCH, ToolbarTool.IMAGE_SEARCH,
+            ToolbarTool.WEB_SEARCH, ToolbarTool.IMAGE_SEARCH, ToolbarTool.BROWSER,
             ToolbarTool.WIKIPEDIA, ToolbarTool.CURRENCY, ToolbarTool.SPEED_TEST, ToolbarTool.AI, ToolbarTool.AI_REPLY,
         ),
     )

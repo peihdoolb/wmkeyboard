@@ -2,6 +2,7 @@
 
 package com.wasimaster.wmkeyboard.core.layout.json
 
+import com.wasimaster.wmkeyboard.core.layout.AddressHolds
 import com.wasimaster.wmkeyboard.core.layout.AlternateColumnsRange
 import com.wasimaster.wmkeyboard.core.layout.CurrentLayoutSpecVersion
 import com.wasimaster.wmkeyboard.core.layout.CurrentPanelLayoutVersion
@@ -262,7 +263,7 @@ object LayoutJsonSchema {
     /** [shape] with the texts that may carry a label marked, for the key properties that take them. */
     private fun withLabels(owner: String, name: String, shape: JsonShape): JsonShape = when {
         owner != "Key" -> shape
-        name == KeyTexts.LONG_PRESS && shape is ListShape -> ListShape(labelledText)
+        (name == KeyTexts.LONG_PRESS || name == KeyTexts.SHIFT_LONG_PRESS) && shape is ListShape -> ListShape(labelledText)
         (name == KeyTexts.FLICK || name == KeyTexts.FLICK_SHIFT) && shape is MapShape -> MapShape(shape.key, labelledText)
         else -> shape
     }
@@ -310,6 +311,7 @@ object LayoutJsonSchema {
             layoutJson.encodeToJsonElement(InputMethodBinding.serializer(), InputMethodBinding(id = "")),
         )
         take("SequenceRule", layoutJson.encodeToJsonElement(SequenceRule.serializer(), SequenceRule(pattern = "")))
+        take("AddressHolds", layoutJson.encodeToJsonElement(AddressHolds.serializer(), AddressHolds()))
         take("RowPages", layoutJson.encodeToJsonElement(RowPages.serializer(), RowPages(row = 0)))
         take("RowPage", layoutJson.encodeToJsonElement(RowPage.serializer(), RowPage()))
         take(

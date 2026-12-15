@@ -35,10 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.wasimaster.wmkeyboard.R
+import com.wasimaster.wmkeyboard.core.ui.stringResource
 import com.wasimaster.wmkeyboard.common.R as CommonR
 import com.wasimaster.wmkeyboard.core.clock.IcuZoneNames
 import com.wasimaster.wmkeyboard.core.clock.ZoneCatalog
@@ -519,7 +519,9 @@ internal fun SelectionMacroZonesScreen(
         item {
             ReorderableColumn(
                 zones,
-                label = { labels.getValue(it) },
+                // The column still draws a deleted zone for the frame before it
+                // takes up the new list, and that one has no label here any more.
+                label = { labels[it] ?: zoneLabel(it, locale) },
                 onReorder = { next -> scope.launch { repository.setSelectionMacroTimeZones(next) } },
                 onDelete = { id -> scope.launch { repository.setSelectionMacroTimeZones(zones - id) } },
                 keepLast = false,

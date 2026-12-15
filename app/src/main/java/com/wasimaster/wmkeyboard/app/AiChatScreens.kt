@@ -45,6 +45,9 @@ import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.OutlinedFlag
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.ContentPaste
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.PhotoCamera
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.PhotoLibrary
+import com.wasimaster.wmkeyboard.core.ui.pluralStringResource
+import com.wasimaster.wmkeyboard.core.ui.stringResource
+import com.wasimaster.wmkeyboard.core.util.safeString
 import com.wasimaster.wmkeyboard.ime.aichat.AiChatFiles
 import com.wasimaster.wmkeyboard.ime.aichat.AiChatImages
 import com.wasimaster.wmkeyboard.ime.ui.fileIcon
@@ -54,7 +57,7 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import android.widget.Toast
+import com.wasimaster.wmkeyboard.core.util.AppToast as Toast
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -124,10 +127,9 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wasimaster.wmkeyboard.BuildConfig
 import com.wasimaster.wmkeyboard.R
 import com.wasimaster.wmkeyboard.core.aichat.AiChatConversation
@@ -803,8 +805,9 @@ internal fun AiChatScreen(
         // instead shrinks the reverseLayout transcript from its top, so the
         // newest message stays on screen. The Scaffold's bottom inset is
         // consumed first so the navigation bar is not counted twice. The
-        // window is told not to pan as well, or the composer rises twice.
-        ResizeForKeyboard()
+        // window is told not to pan as well, or the composer rises twice. The
+        // sheet's own activity is edge to edge on every Android.
+        ResizeForKeyboard(edgeToEdge = inSheet)
         Column(
             modifier = Modifier
                 .padding(padding)
@@ -1167,7 +1170,8 @@ private fun ChatFileChips(files: List<AiChatFile>, modifier: Modifier = Modifier
         items(files) { file ->
             AssistChip(
                 onClick = { onRemove?.invoke(file) },
-                label = { Text(file.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis) },
+                // Letter spacing with a cut in the middle can crash Compose before Android 15.
+                label = { Text(file.name, maxLines = 1, overflow = TextOverflow.MiddleEllipsis, letterSpacing = 0.sp) },
                 leadingIcon = { Icon(fileIcon(file), contentDescription = null, modifier = Modifier.size(18.dp)) },
                 trailingIcon = onRemove?.let {
                     {
@@ -1245,7 +1249,7 @@ private fun reportFor(
         if (!sent) {
             Toast.makeText(
                 context,
-                context.getString(R.string.about_no_email_app_error, Support.EMAIL),
+                context.safeString(R.string.about_no_email_app_error, Support.EMAIL),
                 Toast.LENGTH_LONG,
             ).show()
         }

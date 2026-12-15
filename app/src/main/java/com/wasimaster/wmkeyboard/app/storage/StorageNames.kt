@@ -77,6 +77,7 @@ internal object StorageNames {
         "learning/typed_numbers.json" to R.string.storage_file_typed_numbers_label,
         "learning/phonetic_script_choices.json" to R.string.storage_file_phonetic_script_choices_label,
         "learning/phonetic_picks.tsv" to R.string.storage_file_phonetic_picks_label,
+        "learning/word_spellings.tsv" to R.string.storage_file_word_spellings_label,
         "learning/glide_outcomes.json" to R.string.storage_file_glide_outcomes_label,
         "learning/glide_shapes.bin" to R.string.storage_file_glide_shapes_label,
         // Up to 0.6.5, and until the first save after the update.
@@ -87,6 +88,8 @@ internal object StorageNames {
         "stats/typing_stats_owner.json" to R.string.storage_file_typing_stats_owner_label,
         "netlog/rows.jsonl" to R.string.storage_file_netlog_rows_label,
         "netlog/days.json" to R.string.storage_file_netlog_days_label,
+        "browser/history.tsv" to R.string.storage_file_browser_history_label,
+        "browser/tabs.tsv" to R.string.storage_file_browser_tabs_label,
         "clipboard/history.json" to R.string.storage_file_clip_history_label,
         "clipboard/images" to R.string.storage_file_clip_images_label,
         "snippets/snippets.json" to R.string.storage_file_snippets_label,
