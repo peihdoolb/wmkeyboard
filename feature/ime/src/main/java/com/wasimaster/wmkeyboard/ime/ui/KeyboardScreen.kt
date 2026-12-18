@@ -563,7 +563,10 @@ import com.wasimaster.wmkeyboard.core.settings.ToolHoldAction
 import com.wasimaster.wmkeyboard.core.settings.holdActionOf
 import com.wasimaster.wmkeyboard.core.settings.ToolbarTool
 import com.wasimaster.wmkeyboard.core.settings.AiProvider
+import com.wasimaster.wmkeyboard.core.tools.AiActionSpec
 import com.wasimaster.wmkeyboard.core.tools.AiClient
+import com.wasimaster.wmkeyboard.core.tools.BuiltInAiActions
+import com.wasimaster.wmkeyboard.core.tools.visibleAiActions
 import com.wasimaster.wmkeyboard.core.icons.symbols.outlined.Quickreply
 import com.wasimaster.wmkeyboard.core.settings.ToolKey
 import com.wasimaster.wmkeyboard.core.settings.builtinTools
@@ -6629,7 +6632,7 @@ private fun RowScope.StripPinnedEnd(
     val arrow = !held.inlineEmoji && (
         conversion || (
             strip.scrollable && strip.moreArrow && !glideStripOnly &&
-                held.suggestions.isNotEmpty() && !recentStackOn(state)
+                held.suggestions.isNotEmpty() && !recentStackDrawn(state)
             )
         )
     if (!arrow) return
@@ -6807,8 +6810,9 @@ private fun RowScope.StripWords(
         if (!rewriteAtEnd) rewrite()
         // The words written so far stacked in the strip, Nintype style, the
         // word being typed their last column. In place of the slots, not
-        // beside them: the live column is the slots' words, stacked.
-        if (recentStackOn(state)) {
+        // beside them: the live column is the slots' words, stacked. Until
+        // something is written it can be the plain slots (#1858).
+        if (recentStackDrawn(state)) {
             RecentStackStrip(
                 state = state,
                 live = if (glideStripOnly) listOfNotNull(state.glideWord) else shownSuggestions,
@@ -7995,6 +7999,53 @@ private fun VoiceModeMenu(
             )
         }
     }
+}
+
+/**
+ * The AI actions, hung off the AI tool's cell on a press and hold (#1890):
+ * the ones on the panel, in its order, each with the icon its selection-bar
+ * button wears. A pick runs it on the selection or the field at once, and the
+ * answer waits on the AI panel ready to apply. Shaped like [VoiceModeMenu].
+ */
+@Composable
+private fun AiActionMenu(actions: List<AiActionSpec>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    DropdownMenu(
+        expanded = true,
+        onDismissRequest = onDismiss,
+        properties = MenuPopupProperties,
+    ) {
+        Text(
+            text = stringResource(R.string.ime_ai_hold_menu_title),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        for (spec in actions) {
+            val emoji = aiActionEmoji(spec)
+            DropdownMenuItem(
+                text = {
+                    Text(BuiltInAiActions.labelRes(spec)?.let { stringResource(it) } ?: spec.name, maxLines = 1)
+                },
+                leadingIcon = {
+                    if (emoji != null) {
+                        Text(emoji, fontSize = 16.sp, maxLines = 1)
+                    } else {
+                        Icon(aiActionIcon(spec), contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                },
+                onClick = { onPick(spec.id) },
+            )
+        }
+    }
+}
+
+/**
+ * What the AI tool's hold menu offers: the actions on the panel, less those
+ * that ask for their prompt each run, since a menu pick cannot take one.
+ */
+private fun aiHoldActions(state: KeyboardUiState): List<AiActionSpec> {
+    val ai = state.settings.ai
+    return visibleAiActions(ai.customActions, ai.actionOrder, ai.hiddenActions).filterNot { it.askEachRun }
 }
 
 /** The three [VoiceBarSettings.typingMode]s in the order the settings screen lists them. */
@@ -11489,6 +11540,9 @@ private class ToolDragController : AppCarry {
      */
     var onVoiceModePick: (String) -> Unit = {}
 
+    /** An AI action picked off the AI tool's hold menu (#1890), by id. */
+    var onAiActionPick: (String) -> Unit = {}
+
     /** The Voice tool held with an engine of its own picked for that (#1812): dictate in it. */
     var onVoiceHold: () -> Unit = {}
 
@@ -12180,7 +12234,7 @@ private fun holdActionFor(
 ): ToolHoldAction? = if (
     !fromToolbar || holdRepeatMs(tool, state) != null ||
     holdArmsSelection(tool, fromToolbar, state) || holdOpensTrackpad(tool, fromToolbar, state) ||
-    holdPicksVoiceMode(tool, fromToolbar, state)
+    holdPicksVoiceMode(tool, fromToolbar, state) || holdPicksAiAction(tool, fromToolbar, state)
 ) {
     null
 } else {
@@ -12207,6 +12261,23 @@ private fun holdPicksVoiceMode(
             // A menu of one is no choice: the hold goes back to the toolbar.
             state.supportedVoiceModes().size > 1
         )
+
+/**
+ * Whether a press and hold on [tool] opens the AI actions menu (#1890): the AI
+ * tool on the toolbar, while Settings › Tools › AI writing tools › Hold for
+ * the actions is on, the user has bound that hold to nothing else, and there
+ * is an action to offer. Exclusive with the other holds the way
+ * [holdPicksVoiceMode] is.
+ */
+private fun holdPicksAiAction(
+    tool: ToolbarTool,
+    fromToolbar: Boolean,
+    state: KeyboardUiState,
+): Boolean = fromToolbar &&
+    tool == ToolbarTool.AI &&
+    state.settings.ai.holdPicksAction &&
+    tool !in state.settings.toolbarBehavior.holdActions &&
+    aiHoldActions(state).isNotEmpty()
 
 /**
  * Whether a press and hold on [tool] opens the trackpad panel for as long as the
@@ -12264,6 +12335,9 @@ private fun holdActionFor(tool: ToolKey, fromToolbar: Boolean, state: KeyboardUi
 
 private fun holdPicksVoiceMode(tool: ToolKey, fromToolbar: Boolean, state: KeyboardUiState): Boolean =
     tool.tool?.let { holdPicksVoiceMode(it, fromToolbar, state) } == true
+
+private fun holdPicksAiAction(tool: ToolKey, fromToolbar: Boolean, state: KeyboardUiState): Boolean =
+    tool.tool?.let { holdPicksAiAction(it, fromToolbar, state) } == true
 
 private fun holdOpensTrackpad(tool: ToolKey, fromToolbar: Boolean, state: KeyboardUiState): Boolean =
     tool.tool?.let { holdOpensTrackpad(it, fromToolbar, state) } == true
@@ -15206,6 +15280,8 @@ private fun PinnedToolCell(
     // this one cell, opens on the hold's lift and closes on a
     // pick or a tap outside, and nothing else needs to know.
     var voiceMenuOpen by remember { mutableStateOf(false) }
+    // The AI tool's, the same way (#1890).
+    var aiMenuOpen by remember { mutableStateOf(false) }
     // A tool that can float (#1378): a swipe up on it opens it in its box,
     // and while it is out there its button greys a little and a tap on it
     // brings it back into the keyboard.
@@ -15284,9 +15360,14 @@ private fun PinnedToolCell(
             // hold is for arranging, the way it is in the grid.
             holdPanel = !customizing &&
                 holdOpensTrackpad(tool, fromToolbar = true, state = state),
-            holdMenu = holdPicksVoiceMode(tool, fromToolbar = true, state = state),
+            holdMenu = holdPicksVoiceMode(tool, fromToolbar = true, state = state) ||
+                holdPicksAiAction(tool, fromToolbar = true, state = state),
             onHoldMenu = {
-                if (state.settings.voiceBar.holdEngine.isNotEmpty()) drag.onVoiceHold() else voiceMenuOpen = true
+                when {
+                    tool.tool == ToolbarTool.AI -> aiMenuOpen = true
+                    state.settings.voiceBar.holdEngine.isNotEmpty() -> drag.onVoiceHold()
+                    else -> voiceMenuOpen = true
+                }
             },
             holdDelayMs = state.settings.toolbarBehavior.holdDelayMs,
             fromSecondRow = secondRow,
@@ -15375,6 +15456,19 @@ private fun PinnedToolCell(
                     onPick = { mode ->
                         voiceMenuOpen = false
                         drag.onVoiceModePick(mode)
+                    },
+                )
+            }
+        }
+        if (aiMenuOpen) {
+            StripMenuScrim(onDismiss = { aiMenuOpen = false })
+            DrawnAnchor {
+                AiActionMenu(
+                    actions = aiHoldActions(state),
+                    onDismiss = { aiMenuOpen = false },
+                    onPick = { id ->
+                        aiMenuOpen = false
+                        drag.onAiActionPick(id)
                     },
                 )
             }
@@ -18126,6 +18220,7 @@ private fun KeyboardBody(
     drag.onSelectionHold = toolHold.onSelectionHold
     drag.onTrackpadHold = toolHold.onTrackpadHold
     drag.onVoiceModePick = toolHold.onVoiceModePick
+    drag.onAiActionPick = toolHold.onAiActionPick
     drag.onVoiceHold = toolHold.onVoiceHold
     drag.onHardwareKeysToggle = toolHold.onHardwareKeysToggle
     drag.onIncognitoBadge = toolHold.onIncognitoBadge
@@ -21558,7 +21653,7 @@ internal fun LayerPeekPopup(
     ) {
         AlternatesPopup(
             key = key,
-            popupPosition = rememberAboveAnchorPopup(),
+            popupPosition = rememberAboveAnchorPopup(gap = popup.alternatesGapDp.dp),
             popup = popup,
             hold = peek.hold,
             shifted = shifted,
@@ -21624,7 +21719,7 @@ internal fun RingAlternatesPopup(
     ) {
         AlternatesPopup(
             key = key,
-            popupPosition = rememberAboveAnchorPopup(),
+            popupPosition = rememberAboveAnchorPopup(gap = popup.alternatesGapDp.dp),
             popup = popup,
             hold = focus.hold,
             shifted = shifted,
@@ -23922,64 +24017,80 @@ private fun KeyRows(
             .pointerInput(oneFingerOn, stampedOnKey, stampedOnText) {
                 if (!oneFingerOn) return@pointerInput
                 val dpPx = 1.dp.toPx()
-                awaitEachGesture {
-                    val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val rects = liveRects.value
-                    val startKey = rects.keyAt(first.position + boxOrigin)
-                    if (startKey == null || !startsOneFingerSwipe(startKey)) return@awaitEachGesture
-                    // How far each direction asks for (#1666): further up, down
-                    // or along a row where a flick or a page turn is shorter.
-                    val claims = oneFingerClaims(
-                        gesture = glideSettings.value,
-                        behavior = flickGlideLive.value,
-                        dpPx = dpPx,
-                        keyHeightPx = rects.cellAt(first.position + boxOrigin)?.height ?: 0f,
-                        flickFloorPx = viewConfiguration.touchSlop * HINT_FLICK_SLOP_FLOOR,
-                        rowPages = rowHitAt(
-                            first.position, boxOrigin, liveLayout.value, liveRowsByKey.value, rects,
-                        ) != null,
-                    )
-                    val claimDp = maxOf(OneFingerSwipeClaimDp, glideSettings.value.oneFingerDistanceDp.toFloat())
-                    val tracker = OneFingerSwipeTracker(claimDp * dpPx, OneFingerSwipeWindowMs, claims)
-                    letterDelete.reset()
-                    tracker.track(first.id.value, first.position.x, first.position.y, pressed = true, uptimeMs = first.uptimeMillis)
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        // A multi-finger swipe or a pinch took the touch, or the
-                        // alternates popup has the finger.
-                        if (fingerGate.claimed && !tracker.claimed) tracker.abandon()
-                        if (alternatesGate.open && !tracker.claimed) tracker.abandon()
-                        for (change in event.changes) {
-                            val claimedNow = tracker.track(
-                                change.id.value, change.position.x, change.position.y, change.pressed, change.uptimeMillis,
-                            )
-                            if (claimedNow) {
-                                fingerGate.claimed = true
-                                letterDelete.begin(tracker.claimedAs, change.position.x, dpPx)
-                            } else if (change.id == first.id) {
-                                letterDelete.move(change.position.x)
-                            }
+                // Whether this loop set the gate, so it is the one to put it
+                // back, as the row pager does (#1901). Left set, every later
+                // swipe was given up at its first move, and the keys took
+                // every touch for a swipe's, unless the multi-finger swipes
+                // or the pinch, which clear it at each touch, were on.
+                var heldGate = false
+                try {
+                    awaitEachGesture {
+                        val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (heldGate) {
+                            fingerGate.claimed = false
+                            heldGate = false
                         }
-                        if (tracker.abandoned) return@awaitEachGesture
-                        if (tracker.claimed) event.changes.forEach { it.consume() }
-                        if (event.changes.none { it.pressed }) break
+                        val rects = liveRects.value
+                        val startKey = rects.keyAt(first.position + boxOrigin)
+                        if (startKey == null || !startsOneFingerSwipe(startKey)) return@awaitEachGesture
+                        // How far each direction asks for (#1666): further up, down
+                        // or along a row where a flick or a page turn is shorter.
+                        val claims = oneFingerClaims(
+                            gesture = glideSettings.value,
+                            behavior = flickGlideLive.value,
+                            dpPx = dpPx,
+                            keyHeightPx = rects.cellAt(first.position + boxOrigin)?.height ?: 0f,
+                            flickFloorPx = viewConfiguration.touchSlop * HINT_FLICK_SLOP_FLOOR,
+                            rowPages = rowHitAt(
+                                first.position, boxOrigin, liveLayout.value, liveRowsByKey.value, rects,
+                            ) != null,
+                        )
+                        val claimDp = maxOf(OneFingerSwipeClaimDp, glideSettings.value.oneFingerDistanceDp.toFloat())
+                        val tracker = OneFingerSwipeTracker(claimDp * dpPx, OneFingerSwipeWindowMs, claims)
+                        letterDelete.reset()
+                        tracker.track(first.id.value, first.position.x, first.position.y, pressed = true, uptimeMs = first.uptimeMillis)
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            // A multi-finger swipe or a pinch took the touch, or the
+                            // alternates popup has the finger.
+                            if (fingerGate.claimed && !tracker.claimed) tracker.abandon()
+                            if (alternatesGate.open && !tracker.claimed) tracker.abandon()
+                            for (change in event.changes) {
+                                val claimedNow = tracker.track(
+                                    change.id.value, change.position.x, change.position.y, change.pressed, change.uptimeMillis,
+                                )
+                                if (claimedNow) {
+                                    fingerGate.claimed = true
+                                    heldGate = true
+                                    letterDelete.begin(tracker.claimedAs, change.position.x, dpPx, change.uptimeMillis)
+                                } else if (change.id == first.id && change.pressed) {
+                                    letterDelete.move(change.position.x, change.uptimeMillis)
+                                }
+                            }
+                            if (tracker.abandoned) return@awaitEachGesture
+                            if (tracker.claimed) event.changes.forEach { it.consume() }
+                            if (event.changes.none { it.pressed }) break
+                        }
+                        // The text followed the finger (#1822); nothing is left to run.
+                        if (letterDelete.active) return@awaitEachGesture
+                        val direction = tracker.result() ?: return@awaitEachGesture
+                        val binding = oneFingerMap.value.oneFingerActionOf(direction) ?: return@awaitEachGesture
+                        val inBox = boxSelection.value?.let { onBox -> binding.action.inCaptureBox()?.let { onBox to it } }
+                        if (inBox != null) {
+                            val (onBox, meant) = inBox
+                            if (meant is CaptureSwipe.Selection) onBox(meant.action)
+                            return@awaitEachGesture
+                        }
+                        if (hapticOn.value) pickerHaptic()
+                        if (binding.action == KeyAction.Text) {
+                            if (binding.label.isNotEmpty()) stampedOnText(binding.label)
+                        } else {
+                            stampedOnKey(Key(label = binding.label, action = binding.action))
+                        }
                     }
-                    // The text followed the finger (#1822); nothing is left to run.
-                    if (letterDelete.active) return@awaitEachGesture
-                    val direction = tracker.result() ?: return@awaitEachGesture
-                    val binding = oneFingerMap.value.oneFingerActionOf(direction) ?: return@awaitEachGesture
-                    val inBox = boxSelection.value?.let { onBox -> binding.action.inCaptureBox()?.let { onBox to it } }
-                    if (inBox != null) {
-                        val (onBox, meant) = inBox
-                        if (meant is CaptureSwipe.Selection) onBox(meant.action)
-                        return@awaitEachGesture
-                    }
-                    if (hapticOn.value) pickerHaptic()
-                    if (binding.action == KeyAction.Text) {
-                        if (binding.label.isNotEmpty()) stampedOnText(binding.label)
-                    } else {
-                        stampedOnKey(Key(label = binding.label, action = binding.action))
-                    }
+                } finally {
+                    // A loop restarted for new settings leaves no claim behind.
+                    if (heldGate) fingerGate.claimed = false
                 }
             }
             // Issue #67: a drag that starts on a modifier key and lifts on
@@ -30020,11 +30131,12 @@ private val OnKeyLabelBottomPadding = 4.dp
 /** A text line's height over its font size, for the fonts the bubble draws in. */
 private const val LabelLineHeightRatio = 1.2f
 
+/** [gap] is how far above its anchor the popup sits; the long-press popup's is a setting (#1897). */
 @Composable
-internal fun rememberAboveAnchorPopup(flipBelow: Boolean = false): PopupPositionProvider {
+internal fun rememberAboveAnchorPopup(flipBelow: Boolean = false, gap: Dp = KeyPopupGap): PopupPositionProvider {
     val density = LocalDensity.current
-    return remember(density, flipBelow) {
-        AboveAnchorPopupPositionProvider(with(density) { KeyPopupGap.roundToPx() }, flipBelow = flipBelow)
+    return remember(density, flipBelow, gap) {
+        AboveAnchorPopupPositionProvider(with(density) { gap.roundToPx() }, flipBelow = flipBelow)
     }.onItsHalf().onScreenFromBox()
 }
 
@@ -31895,7 +32007,7 @@ internal fun KeyButton(
         // The `&&` reaches [hasFlicks] on no key but one with arms; every other
         // key stays a single test off this path (issue #410).
         if (settings.layoutBehavior.flickHints && key.hasFlicks() && !key.bendsVowels) FlickFaceArms(visual, settings)
-        val popupPosition = rememberAboveAnchorPopup()
+        val popupPosition = rememberAboveAnchorPopup(gap = settings.popup.alternatesGapDp.dp)
 
         if ((showAlternates || alternatesPrepared) && key.opensAlternatesPopup()) {
             // The popup can go away with the finger still down: a second finger
@@ -35434,7 +35546,9 @@ internal class TransliterationPreview(
 internal fun rtlMirrored(text: String, mirror: Boolean): String =
     if (mirror && text.length == 1) RtlMirrorPairs[text[0]]?.toString() ?: text else text
 
-private val RtlMirrorPairs: Map<Char, Char> = "()<>[]{}«»‹›".chunked(2)
+// Every Bidi_Mirrored pair a symbols page or a popup is likely to carry:
+// the comparisons and ≪ ≫ (#1889) flip in right-to-left text the same way.
+private val RtlMirrorPairs: Map<Char, Char> = "()<>[]{}«»‹›≤≥≪≫⟨⟩⟦⟧⌈⌉⌊⌋⁅⁆".chunked(2)
     .flatMap { listOf(it[0] to it[1], it[1] to it[0]) }
     .toMap()
 
@@ -39149,6 +39263,8 @@ data class ToolHoldCallbacks(
      * by the service in one move.
      */
     val onVoiceModePick: (String) -> Unit = {},
+    /** An AI action picked off the AI tool's hold menu (#1890), by id: run at once. */
+    val onAiActionPick: (String) -> Unit = {},
     /** The Voice tool held with an engine of its own picked for that (#1812): dictate in it. */
     val onVoiceHold: () -> Unit = {},
     /**

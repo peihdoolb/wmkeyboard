@@ -156,6 +156,7 @@ import com.wasimaster.wmkeyboard.core.script.RomanizedPairing
 import com.wasimaster.wmkeyboard.core.script.ScriptDef
 import com.wasimaster.wmkeyboard.core.script.ScriptId
 import com.wasimaster.wmkeyboard.core.script.ScriptRegistry
+import com.wasimaster.wmkeyboard.core.script.WordParts
 import android.util.Base64
 import com.wasimaster.wmkeyboard.core.stickers.StickerPackStore
 import com.wasimaster.wmkeyboard.core.theme.AppColorSource
@@ -612,6 +613,12 @@ data class KeyPopupSettings(
      * parts harder to follow (Accessibility › Motion). Off by default.
      */
     val alternatesClassic: Boolean = false,
+    /**
+     * How far above its key the long-press popup sits, in dp (#1897). The
+     * default is the gap it always kept. [floatingOffsetYDp] moves only the
+     * preview bubble, which is a different popup.
+     */
+    val alternatesGapDp: Int = 10,
     /**
      * Whether the punctuation keys beside the spacebar keep what was last
      * picked from their hold (#1096): pick "?" from the comma's popup and the
@@ -3697,6 +3704,14 @@ data class AutoTextSettings(
      */
     val capitalizeWordParts: Boolean = false,
     /**
+     * The marks after which [capitalizeWordParts] turns Shift on (#1621):
+     * the hyphen, the dashes, `_`, `/`, `\`, `&` and `+` unless the user
+     * lists their own. One they add, such as `|` or `•`, counts wherever it
+     * stands; a digit they add capitalizes the letter after it, `4K`. Typed
+     * words only: dictation keeps the built-in marks.
+     */
+    val capitalizeAfterMarks: String = WordParts.MARKS,
+    /**
      * Sentence capitals in a text field that asks for none (#1341): many
      * apps never set the flag, and their fields started in lower case. Not
      * in an email address, a web address, a password or a list filter.
@@ -3804,6 +3819,12 @@ data class AutoTextSettings(
      * call the key being wrong, so it is asked for.
      */
     val smartPunctuationComma: Boolean = false,
+    /**
+     * The user's own question words (#1858), separated by spaces: a sentence
+     * holding one of them puts `?` on the smart punctuation key, in any
+     * language, the way the built-in Hinglish `kya` does. Empty by default.
+     */
+    val smartPunctuationQuestionWords: String = "",
     /**
      * Languages the smart punctuation key stays an ordinary period key in
      * while [smartPunctuation] is on for the rest: the model reads some of
@@ -4340,6 +4361,12 @@ data class GifSettings(
      * until they turn it on.
      */
     val recentGifs: Boolean = false,
+    /**
+     * My stickers lists the stickers sent most lately first (#1893), the
+     * rest in their pack's order after them. Off by default, like
+     * [recentGifs]: it keeps a record of what was sent.
+     */
+    val ownStickersRecentFirst: Boolean = false,
     /**
      * Keep a copy of each favourite GIF on the phone (#597), so favourites
      * show and send with no connection and survive a provider dropping them.
@@ -6476,6 +6503,12 @@ data class AiSettings(
      */
     val diffOpensFirst: Boolean = false,
     /**
+     * A press and hold on the AI tool on the toolbar lists the actions, and a
+     * pick runs one at once (#1890). On by default; a hold bound to something
+     * else on the toolbar's page wins over it.
+     */
+    val holdPicksAction: Boolean = true,
+    /**
      * The AI panel's "Delete markdown" checkbox, remembered between results and
      * between keyboard sessions. On by default, as the checkbox always started.
      */
@@ -7324,6 +7357,9 @@ enum class SelectionMacroPlacement { OWN_ROW, STRIP }
 /** What [SelectionMacroSettings.iconOnlySizeDp] can be set to: past 28 a chip outgrows the bar. */
 val SelectionIconSizeRange = 12f..28f
 
+/** What [SelectionMacroSettings.textSizeSp] can be set to (#1892): past 18 a chip outgrows the bar. */
+val SelectionTextSizeRange = 10f..18f
+
 data class SelectionMacroSettings(
     /**
      * The keyboard's bar. The keyboard reads nothing below this while it is
@@ -7361,6 +7397,14 @@ data class SelectionMacroSettings(
     val sortZonesByTime: Boolean = false,
     /** How big an [iconOnly] action's icon is drawn, in dp, within [SelectionIconSizeRange]. */
     val iconOnlySizeDp: Float = 16f,
+    /** How big the chips' words are, in sp, within [SelectionTextSizeRange] (#1892); the AI buttons' too. */
+    val textSizeSp: Float = 14f,
+    /**
+     * The AI buttons ([aiDirectActions]) drawn as their icon alone, at
+     * [iconOnlySizeDp] (#1892). Each wears its own icon or emoji, which a
+     * custom action is given in its editor.
+     */
+    val aiIconOnly: Boolean = false,
     /**
      * Read a selected phone number, address or link as that thing, rather than
      * treating every selection as plain text.
@@ -8081,6 +8125,16 @@ data class VoiceBarSettings(
      * would lose its mark.
      */
     val suppressSymbols: Boolean = false,
+    /**
+     * "Leave out punctuation": the full stops, commas, question and
+     * exclamation marks, colons and semicolons a recognizer adds by itself
+     * are taken out of each phrase (`VoiceSymbols.stripPunctuation`), in
+     * every script, before spoken punctuation, so a mark said by name and
+     * passed on as a word still goes in (#1621: Google's Hindi recognizer
+     * punctuates Hinglish nobody asked it to). The punctuation model is not
+     * run either. Off by default.
+     */
+    val suppressPunctuation: Boolean = false,
     /**
      * The surface the bar's expand button goes back to — whichever of
      * [MODE_PANEL] or [MODE_STRIP] the user collapsed from, defaulting to the
@@ -9436,6 +9490,13 @@ data class RowSettings(
      */
     val recentWordSteady: Boolean = false,
     /**
+     * With the recent words [RecentWordPlacement.STACKED], the strip is the
+     * plain one, its words side by side, until something is written in the
+     * field (#1858): an empty field has no words to stack. Off, the strip is
+     * stacked all the time, the live column alone while the field is empty.
+     */
+    val recentStackPlainFirst: Boolean = false,
+    /**
      * Write a clip's box (#1339) gets a row of its own, at
      * [BarRow.CLIP_WRITE]'s place in the order, and the strip stays for
      * suggestions (#1635). Off, the box takes the strip's place. While a tool
@@ -10099,6 +10160,12 @@ data class ClipboardSettings(
      */
     val clearButton: Boolean = false,
     /**
+     * A + beside the panel's search bar (#1900) that opens the clip editor
+     * empty, for a text typed or pasted in, which is saved pinned. Off by
+     * default, like [clearButton]: most clips are copied, not written.
+     */
+    val addButton: Boolean = false,
+    /**
      * Split the history into two tabs, unpinned clips and pinned ones (#371),
      * so the clips kept for good are not scrolled past on the way to a fresh
      * copy. Off by default. A search looks through both tabs.
@@ -10143,6 +10210,14 @@ data class ClipboardSettings(
      * last character (Telegram 11986, 12342), and lost the whole paste.
      */
     val backspaceUndoesPaste: Boolean = false,
+    /**
+     * A paste that lands straight after a word gets a space in front of it
+     * (#1682): with the caret against a letter or a digit and the paste
+     * starting with one, "Text" and a pasted "Paste" give "Text Paste" and
+     * not "TextPaste". Only in a field that takes sentences, never a password
+     * box, an address bar or an email field. Off by default.
+     */
+    val spaceBeforePaste: Boolean = false,
     /**
      * The small "Rich text" tag under a clip that carries formatting (#414).
      * On by default. Off, the tag goes, and with it the footer row of a card
@@ -12529,11 +12604,25 @@ data class LayoutBehaviorSettings(
      */
     val symbolsReturnOnSend: Boolean = true,
     /**
+     * Go back to the letters when Enter types a line break on the symbols
+     * layer (#1888), the line-break half of [symbolsReturnOnSend]. Off by
+     * default, which is what Enter has always done there.
+     */
+    val symbolsReturnOnNewline: Boolean = false,
+    /**
      * Back on ?123 (either symbols page, or Fn) goes to the letters instead of
      * hiding the keyboard (#1352); the next Back hides it. Off by default, as
      * Gboard has it: Back puts the keyboard away from any layer.
      */
     val backLeavesSymbols: Boolean = false,
+    /**
+     * On a right-to-left board a bracket key types the very character drawn
+     * on it (#1889), `(` types U+0028, the way Samsung Keyboard does; the
+     * text then mirrors it, so a logical opening bracket shows as `)`. Off by
+     * default, the way Gboard and AOSP do it (#1683): the key types the
+     * bracket that right-to-left text shows as its glyph.
+     */
+    val rtlBracketsAsWritten: Boolean = false,
     /**
      * The user has never touched the number-row toggle, so [applyDeviceForm] is
      * free to pick a default for the screen they are on.
@@ -14201,6 +14290,7 @@ class SettingsRepository(private val context: Context) {
         private val FLOATING_BUTTON_HIDE_LANDSCAPE = booleanPreferencesKey("floating_button_hide_landscape")
         private val FLOATING_BUTTON_STAY_AWAY = booleanPreferencesKey("floating_button_stay_away")
         private val FLOATING_BUTTON_HAPTICS = booleanPreferencesKey("floating_button_haptics")
+        private val FLOATING_BUTTON_DROP_HIDE = stringPreferencesKey("floating_button_drop_hide")
         private val FLOATING_BUTTON_CATEGORIES = stringPreferencesKey("floating_button_categories")
         private val FLOATING_BUTTON_MENU_GAP = intPreferencesKey("floating_button_menu_gap")
         private val FLOATING_BUTTON_MENU_ANIMATION = stringPreferencesKey("floating_button_menu_animation")
@@ -15064,6 +15154,7 @@ class SettingsRepository(private val context: Context) {
         private val CLIPBOARD_TIME_LABEL = stringPreferencesKey("clipboard_time_label")
         private val CLIPBOARD_MAX_TEXT_CHARS = intPreferencesKey("clipboard_max_text_chars")
         private val CLIPBOARD_CLEAR_BUTTON = booleanPreferencesKey("clipboard_clear_button")
+        private val CLIPBOARD_ADD_BUTTON = booleanPreferencesKey("clipboard_add_button")
         private val CLIPBOARD_PINNED_TABS = booleanPreferencesKey("clipboard_pinned_tabs")
         private val CLIPBOARD_OUTLINE_PINNED = booleanPreferencesKey("clipboard_outline_pinned")
         private val CLIPBOARD_CARD_BUTTONS = booleanPreferencesKey("clipboard_card_buttons")
@@ -15228,6 +15319,8 @@ class SettingsRepository(private val context: Context) {
         private val BROWSER_TALL = booleanPreferencesKey("browser_tall")
         private val BROWSER_TEXT_ZOOM = intPreferencesKey("browser_text_zoom")
         private val BROWSER_OPEN_RESULTS = booleanPreferencesKey("browser_open_search_results")
+        private val BROWSER_RESULTS_INCOGNITO = booleanPreferencesKey("browser_search_results_incognito")
+        private val BROWSER_HIDE_BARS = booleanPreferencesKey("browser_hide_bars_on_scroll")
         private val BROWSER_BOOKMARKS = stringPreferencesKey("browser_bookmarks")
         private val TOOL_COLOR_OVERRIDES = stringPreferencesKey("tool_color_overrides")
         private val TOOL_ICON_GRADIENTS = booleanPreferencesKey("tool_icon_gradients")
@@ -15510,6 +15603,7 @@ class SettingsRepository(private val context: Context) {
         private val VOICE_AI_TIDY = booleanPreferencesKey("voice_ai_tidy")
         private val VOICE_MASK_SWEARING = booleanPreferencesKey("voice_mask_swearing")
         private val VOICE_SUPPRESS_SYMBOLS = booleanPreferencesKey("voice_suppress_symbols")
+        private val VOICE_SUPPRESS_PUNCTUATION = booleanPreferencesKey("voice_suppress_punctuation")
         private val VOICE_HOLD_ENGINE = stringPreferencesKey("voice_hold_engine")
         private val VOICE_OFFLINE_ENGINE = stringPreferencesKey("voice_offline_engine")
         private val VOICE_INCOGNITO_ON_DEVICE = booleanPreferencesKey("voice_incognito_on_device")
@@ -15872,6 +15966,7 @@ class SettingsRepository(private val context: Context) {
         private val MEDIA_HIDE_HEADER_ON_SCROLL = booleanPreferencesKey("media_hide_header_on_scroll")
         private val MEDIA_REMEMBER_SEARCH = booleanPreferencesKey("media_remember_search")
         private val GIF_RECENT = booleanPreferencesKey("gif_recent")
+        private val STICKER_OWN_RECENT_FIRST = booleanPreferencesKey("sticker_own_recent_first")
         private val GIF_KLIPY_MEMES = booleanPreferencesKey("gif_klipy_memes")
         private val GIF_FAVOURITES_OFFLINE = booleanPreferencesKey("gif_favourites_offline")
         private val GIF_CITIES = booleanPreferencesKey("gif_cities")
@@ -16058,6 +16153,8 @@ class SettingsRepository(private val context: Context) {
         private val SELECTION_MACROS_TIME_ZONES = stringPreferencesKey("selection_macros_time_zones")
         private val SELECTION_MACROS_SORT_ZONES = booleanPreferencesKey("selection_macros_sort_zones")
         private val SELECTION_MACROS_ICON_SIZE = floatPreferencesKey("selection_macros_icon_size")
+        private val SELECTION_MACROS_TEXT_SIZE = floatPreferencesKey("selection_macros_text_size")
+        private val SELECTION_MACROS_AI_ICON_ONLY = booleanPreferencesKey("selection_macros_ai_icon_only")
         private val TOOL_KEYWORDS = stringPreferencesKey("tool_keywords")
         private val TOOL_KEYWORD_CASE = stringPreferencesKey("tool_keyword_case")
         private val CALC_DEGREES = booleanPreferencesKey("calc_degrees")
@@ -16180,6 +16277,7 @@ class SettingsRepository(private val context: Context) {
         private val AI_MCP_AUTH = stringPreferencesKey("ai_mcp_auth")
         private val AI_PROVIDER_HEADERS = stringPreferencesKey("ai_provider_headers")
         private val AI_DIFF_OPENS_FIRST = booleanPreferencesKey("ai_diff_opens_first")
+        private val AI_HOLD_PICKS_ACTION = booleanPreferencesKey("ai_hold_picks_action")
         private val AI_STRIP_MARKDOWN = booleanPreferencesKey("ai_strip_markdown")
         private val AI_SELECTION_MENU = booleanPreferencesKey("ai_selection_menu")
         private val AI_ASSISTANT = booleanPreferencesKey("ai_assistant")
@@ -17078,6 +17176,7 @@ class SettingsRepository(private val context: Context) {
             capitalize = p[AUTO_CAPITALIZE] ?: defaults.autoText.capitalize,
             capitalizeWords = p[AUTO_CAPITALIZE_WORDS] ?: defaults.autoText.capitalizeWords,
             capitalizeWordParts = p[AUTO_CAPITALIZE_WORD_PARTS] ?: defaults.autoText.capitalizeWordParts,
+            capitalizeAfterMarks = WordPartsPrefs.marks(p) ?: defaults.autoText.capitalizeAfterMarks,
             capitalizeAnyField = p[AUTO_CAPITALIZE_ANY_FIELD] ?: defaults.autoText.capitalizeAnyField,
             // "1:com.example" is sentence capitals only, "0:com.example" none.
             capitalsByApp = p[CAPITALS_BY_APP]?.mapNotNull { entry ->
@@ -17101,6 +17200,8 @@ class SettingsRepository(private val context: Context) {
             continueListsSkipApps = ContinueListsPrefs.skipApps(p) ?: defaults.autoText.continueListsSkipApps,
             smartPunctuation = p[SMART_PUNCTUATION] ?: defaults.autoText.smartPunctuation,
             smartPunctuationComma = p[SMART_PUNCTUATION_COMMA] ?: defaults.autoText.smartPunctuationComma,
+            smartPunctuationQuestionWords = QuestionWordsPrefs.words(p)
+                ?: defaults.autoText.smartPunctuationQuestionWords,
             smartPunctuationOffLangs = p[SMART_PUNCTUATION_OFF_LANGS] ?: defaults.autoText.smartPunctuationOffLangs,
             capsLockAfterSend = CapsLockPrefs.afterSend(p) ?: defaults.autoText.capsLockAfterSend,
         )
@@ -17451,6 +17552,7 @@ class SettingsRepository(private val context: Context) {
                 ?.let { runCatching { RecentWordPlacement.valueOf(it) }.getOrNull() }
                 ?: defaults.rows.recentWordPlacement,
             recentWordSteady = p[RECENT_WORD_STEADY] ?: defaults.rows.recentWordSteady,
+            recentStackPlainFirst = RecentStackPrefs.plainFirst(p) ?: defaults.rows.recentStackPlainFirst,
             clipWriteOwnRow = ClipWriteRowPrefs.ownRow(p) ?: defaults.rows.clipWriteOwnRow,
             appRoomPercent = AppRoomPrefs.percent(p) ?: defaults.rows.appRoomPercent,
         )
@@ -17584,6 +17686,7 @@ class SettingsRepository(private val context: Context) {
             maxTextChars = p[CLIPBOARD_MAX_TEXT_CHARS]?.coerceAtLeast(0)
                 ?: defaults.clipboard.maxTextChars,
             clearButton = p[CLIPBOARD_CLEAR_BUTTON] ?: defaults.clipboard.clearButton,
+            addButton = p[CLIPBOARD_ADD_BUTTON] ?: defaults.clipboard.addButton,
             pinnedTabs = p[CLIPBOARD_PINNED_TABS] ?: defaults.clipboard.pinnedTabs,
             outlinePinned = p[CLIPBOARD_OUTLINE_PINNED] ?: defaults.clipboard.outlinePinned,
             cardButtons = p[CLIPBOARD_CARD_BUTTONS] ?: defaults.clipboard.cardButtons,
@@ -17591,6 +17694,7 @@ class SettingsRepository(private val context: Context) {
             bumpOnPaste = p[CLIPBOARD_BUMP_ON_PASTE] ?: defaults.clipboard.bumpOnPaste,
             backspaceUndoesPaste = p[CLIPBOARD_BACKSPACE_UNDOES_PASTE]
                 ?: defaults.clipboard.backspaceUndoesPaste,
+            spaceBeforePaste = PasteSpacePrefs.spaceBeforePaste(p) ?: defaults.clipboard.spaceBeforePaste,
             typeTags = p[CLIPBOARD_TYPE_TAGS] ?: defaults.clipboard.typeTags,
             keepRichText = p[CLIPBOARD_KEEP_RICH_TEXT] ?: defaults.clipboard.keepRichText,
             swipePin = p[CLIPBOARD_SWIPE_PIN]
@@ -18244,7 +18348,10 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.layoutBehavior.symbolsReturnOnSpace,
             symbolsReturnOnSend = p[SYMBOLS_RETURN_ON_SEND]
                 ?: defaults.layoutBehavior.symbolsReturnOnSend,
+            symbolsReturnOnNewline = SymbolsNewlinePrefs.returnOnNewline(p)
+                ?: defaults.layoutBehavior.symbolsReturnOnNewline,
             backLeavesSymbols = p[BACK_LEAVES_SYMBOLS] ?: defaults.layoutBehavior.backLeavesSymbols,
+            rtlBracketsAsWritten = RtlBracketPrefs.asWritten(p) ?: defaults.layoutBehavior.rtlBracketsAsWritten,
             // Derived from whether the key is *there*, not from its value —
             // see the fields' own docs. This is the only place that
             // information survives; every other read collapses it with `?:`.
@@ -18610,6 +18717,7 @@ class SettingsRepository(private val context: Context) {
             aiTidy = p[VOICE_AI_TIDY] ?: defaults.voiceBar.aiTidy,
             maskSwearing = p[VOICE_MASK_SWEARING] ?: defaults.voiceBar.maskSwearing,
             suppressSymbols = p[VOICE_SUPPRESS_SYMBOLS] ?: defaults.voiceBar.suppressSymbols,
+            suppressPunctuation = p[VOICE_SUPPRESS_PUNCTUATION] ?: defaults.voiceBar.suppressPunctuation,
             returnMode = p[VOICE_UI_RETURN_MODE] ?: defaults.voiceBar.returnMode,
             inline = p[VOICE_BAR_INLINE] ?: defaults.voiceBar.inline,
         )
@@ -18742,6 +18850,7 @@ class SettingsRepository(private val context: Context) {
             rememberSearch = p[MEDIA_REMEMBER_SEARCH] ?: defaults.gif.rememberSearch,
             openOn = MediaOpenOnPrefs.openOn(p) ?: defaults.gif.openOn,
             recentGifs = p[GIF_RECENT] ?: defaults.gif.recentGifs,
+            ownStickersRecentFirst = p[STICKER_OWN_RECENT_FIRST] ?: defaults.gif.ownStickersRecentFirst,
             klipyMemes = p[GIF_KLIPY_MEMES] ?: defaults.gif.klipyMemes,
             favouritesOffline = p[GIF_FAVOURITES_OFFLINE] ?: defaults.gif.favouritesOffline,
             favouritesToOfflineGifs = OfflineGifPrefs.favourites(p) ?: defaults.gif.favouritesToOfflineGifs,
@@ -19155,6 +19264,8 @@ class SettingsRepository(private val context: Context) {
                 ?: defaults.selectionMacros.timeZones,
             sortZonesByTime = p[SELECTION_MACROS_SORT_ZONES] ?: defaults.selectionMacros.sortZonesByTime,
             iconOnlySizeDp = p[SELECTION_MACROS_ICON_SIZE] ?: defaults.selectionMacros.iconOnlySizeDp,
+            textSizeSp = p[SELECTION_MACROS_TEXT_SIZE] ?: defaults.selectionMacros.textSizeSp,
+            aiIconOnly = p[SELECTION_MACROS_AI_ICON_ONLY] ?: defaults.selectionMacros.aiIconOnly,
             detectEntities = p[SELECTION_MACROS_DETECT] ?: defaults.selectionMacros.detectEntities,
             inEverySelection = p[SELECTION_MACROS_EVERY_SELECTION]
                 ?: defaults.selectionMacros.inEverySelection,
@@ -19237,6 +19348,8 @@ class SettingsRepository(private val context: Context) {
         tall = p[BROWSER_TALL] ?: defaults.tall,
         textZoom = (p[BROWSER_TEXT_ZOOM] ?: defaults.textZoom).coerceIn(BrowserSettings.MIN_ZOOM, BrowserSettings.MAX_ZOOM),
         openSearchResults = p[BROWSER_OPEN_RESULTS] ?: defaults.openSearchResults,
+        searchResultsIncognito = p[BROWSER_RESULTS_INCOGNITO] ?: defaults.searchResultsIncognito,
+        hideBarsOnScroll = p[BROWSER_HIDE_BARS] ?: defaults.hideBarsOnScroll,
         bookmarks = BrowserBookmarks.decode(p[BROWSER_BOOKMARKS]),
     )
 
@@ -19313,6 +19426,7 @@ class SettingsRepository(private val context: Context) {
             panelModelPicker = p[AI_PANEL_MODEL_PICKER] ?: defaults.ai.panelModelPicker,
             diffView = p[AI_DIFF_VIEW] ?: defaults.ai.diffView,
             diffOpensFirst = p[AI_DIFF_OPENS_FIRST] ?: defaults.ai.diffOpensFirst,
+            holdPicksAction = p[AI_HOLD_PICKS_ACTION] ?: defaults.ai.holdPicksAction,
             stripMarkdown = p[AI_STRIP_MARKDOWN] ?: defaults.ai.stripMarkdown,
             selectionMenu = p[AI_SELECTION_MENU] ?: defaults.ai.selectionMenu,
             assistant = p[AI_ASSISTANT] ?: defaults.ai.assistant,
@@ -20768,6 +20882,10 @@ class SettingsRepository(private val context: Context) {
     /** [VoiceBarSettings.suppressSymbols]. */
     suspend fun setVoiceSuppressSymbols(value: Boolean) =
         editPrefs { it[VOICE_SUPPRESS_SYMBOLS] = value }
+
+    /** [VoiceBarSettings.suppressPunctuation]. */
+    suspend fun setVoiceSuppressPunctuation(value: Boolean) =
+        editPrefs { it[VOICE_SUPPRESS_PUNCTUATION] = value }
 
     /** [VoiceBarSettings.holdEngine]; blank for the engine a tap uses. */
     suspend fun setVoiceHoldEngine(value: String) =
@@ -23146,6 +23264,9 @@ class SettingsRepository(private val context: Context) {
             hideInLandscape = p[FLOATING_BUTTON_HIDE_LANDSCAPE] ?: d.hideInLandscape,
             stayAway = p[FLOATING_BUTTON_STAY_AWAY] ?: d.stayAway,
             haptics = p[FLOATING_BUTTON_HAPTICS] ?: d.haptics,
+            dropHide = p[FLOATING_BUTTON_DROP_HIDE]
+                ?.let { runCatching { FloatingDropHide.valueOf(it) }.getOrNull() }
+                ?: d.dropHide,
             boxClosesOutside = p[FLOATING_BOX_CLOSE_OUTSIDE] ?: d.boxClosesOutside,
             boxGestures = p[FLOATING_BOX_GESTURES] ?: d.boxGestures,
             boxHoldToMove = p[FLOATING_BOX_HOLD_TO_MOVE] ?: d.boxHoldToMove,
@@ -23417,6 +23538,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setFloatingButtonWhileTyping(value: Boolean) =
         editFloatingButton { it[FLOATING_BUTTON_WHILE_TYPING] = value }
+
+    suspend fun setFloatingButtonDropHide(value: FloatingDropHide) =
+        editFloatingButton { it[FLOATING_BUTTON_DROP_HIDE] = value.name }
 
     suspend fun setFloatingButtonHideInLandscape(value: Boolean) =
         editFloatingButton { it[FLOATING_BUTTON_HIDE_LANDSCAPE] = value }
@@ -23883,6 +24007,7 @@ class SettingsRepository(private val context: Context) {
             alternatesHoldToSelect = p[ALTERNATES_HOLD_TO_SELECT]
                 ?: defaults.popup.alternatesHoldToSelect,
             alternatesClassic = p[ALTERNATES_CLASSIC] ?: defaults.popup.alternatesClassic,
+            alternatesGapDp = AlternatesGapPrefs.gapDp(p) ?: defaults.popup.alternatesGapDp,
             rememberPunctuationPick = p[REMEMBER_PUNCTUATION_PICK] ?: defaults.popup.rememberPunctuationPick,
             punctuationPicks = p[PUNCTUATION_PICKS]?.let(::decodePunctuationPicks)
                 ?: defaults.popup.punctuationPicks,
@@ -26366,6 +26491,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setKeyPopupFloatingOffsetYDp(value: Int) =
         editPrefs { it[KEY_POPUP_OFFSET_Y] = value.coerceIn(0, 96) }
 
+    suspend fun setAlternatesGapDp(value: Int) =
+        editPrefs { AlternatesGapPrefs.setGapDp(it, value) }
+
     suspend fun setKeyPopupFloatingOffsetXDp(value: Int) =
         editPrefs { it[KEY_POPUP_OFFSET_X] = value.coerceIn(-64, 64) }
 
@@ -26514,6 +26642,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAutoCapitalizeWords(value: Boolean) =
         editPrefs { it[AUTO_CAPITALIZE_WORDS] = value }
+    /** [AutoTextSettings.capitalizeAfterMarks] (#1621). Cleared, the built-in marks come back. */
+    suspend fun setCapitalizeAfterMarks(value: String) =
+        editPrefs { WordPartsPrefs.setMarks(it, value) }
+
     suspend fun setAutoCapitalizeWordParts(value: Boolean) =
         editPrefs { it[AUTO_CAPITALIZE_WORD_PARTS] = value }
     suspend fun setAutoCapitalizeAnyField(value: Boolean) =
@@ -26565,6 +26697,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setSmartPunctuation(value: Boolean) =
         editPrefs { it[SMART_PUNCTUATION] = value }
+
+    /** [AutoTextSettings.smartPunctuationQuestionWords] (#1858), tidied to one word per space. */
+    suspend fun setSmartPunctuationQuestionWords(value: String) =
+        editPrefs { QuestionWordsPrefs.setWords(it, value) }
 
     suspend fun setSmartPunctuationComma(value: Boolean) =
         editPrefs { it[SMART_PUNCTUATION_COMMA] = value }
@@ -27324,8 +27460,15 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSymbolsReturnOnSend(value: Boolean) =
         editPrefs { it[SYMBOLS_RETURN_ON_SEND] = value }
 
+    suspend fun setSymbolsReturnOnNewline(value: Boolean) =
+        editPrefs { SymbolsNewlinePrefs.setReturnOnNewline(it, value) }
+
     suspend fun setBackLeavesSymbols(value: Boolean) =
         editPrefs { it[BACK_LEAVES_SYMBOLS] = value }
+
+    /** [LayoutBehaviorSettings.rtlBracketsAsWritten] (#1889). */
+    suspend fun setRtlBracketsAsWritten(value: Boolean) =
+        editPrefs { RtlBracketPrefs.setAsWritten(it, value) }
 
     /**
      * Persist the characters that send ?123 back to the letters. Whitespace and
@@ -28924,6 +29067,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRecentWordSteady(value: Boolean) =
         editPrefs { it[RECENT_WORD_STEADY] = value }
 
+    suspend fun setRecentStackPlainFirst(value: Boolean) =
+        editPrefs { RecentStackPrefs.setPlainFirst(it, value) }
+
     suspend fun setClipWriteOwnRow(value: Boolean) =
         editPrefs { ClipWriteRowPrefs.setOwnRow(it, value) }
 
@@ -29419,6 +29565,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun setClipboardClearButton(value: Boolean) =
         editPrefs { it[CLIPBOARD_CLEAR_BUTTON] = value }
 
+    suspend fun setClipboardAddButton(value: Boolean) =
+        editPrefs { it[CLIPBOARD_ADD_BUTTON] = value }
+
     suspend fun setClipboardPinnedTabs(value: Boolean) =
         editPrefs { it[CLIPBOARD_PINNED_TABS] = value }
 
@@ -29433,6 +29582,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setClipboardBumpOnPaste(value: Boolean) =
         editPrefs { it[CLIPBOARD_BUMP_ON_PASTE] = value }
+
+    /** [ClipboardSettings.spaceBeforePaste] (#1682). */
+    suspend fun setSpaceBeforePaste(value: Boolean) =
+        editPrefs { PasteSpacePrefs.setSpaceBeforePaste(it, value) }
 
     suspend fun setClipboardBackspaceUndoesPaste(value: Boolean) =
         editPrefs { it[CLIPBOARD_BACKSPACE_UNDOES_PASTE] = value }
@@ -30074,6 +30227,12 @@ class SettingsRepository(private val context: Context) {
     suspend fun setBrowserOpenSearchResults(value: Boolean) =
         editPrefs { it[BROWSER_OPEN_RESULTS] = value }
 
+    suspend fun setBrowserSearchResultsIncognito(value: Boolean) =
+        editPrefs { it[BROWSER_RESULTS_INCOGNITO] = value }
+
+    suspend fun setBrowserHideBarsOnScroll(value: Boolean) =
+        editPrefs { it[BROWSER_HIDE_BARS] = value }
+
     suspend fun setBrowserBookmarks(value: List<BrowserBookmark>) =
         editPrefs { it[BROWSER_BOOKMARKS] = BrowserBookmarks.encode(value) }
 
@@ -30633,6 +30792,9 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setRecentGifs(value: Boolean) =
         editPrefs { it[GIF_RECENT] = value }
+
+    suspend fun setOwnStickersRecentFirst(value: Boolean) =
+        editPrefs { it[STICKER_OWN_RECENT_FIRST] = value }
 
     suspend fun setKlipyMemes(value: Boolean) =
         editPrefs { it[GIF_KLIPY_MEMES] = value }
@@ -31227,6 +31389,13 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSelectionMacroIconSize(value: Float) =
         editPrefs { it[SELECTION_MACROS_ICON_SIZE] = value.coerceIn(SelectionIconSizeRange) }
 
+    suspend fun setSelectionMacroTextSize(value: Float) =
+        editPrefs { it[SELECTION_MACROS_TEXT_SIZE] = value.coerceIn(SelectionTextSizeRange) }
+
+    /** The AI buttons as their icon alone (#1892). */
+    suspend fun setSelectionMacroAiIconOnly(value: Boolean) =
+        editPrefs { it[SELECTION_MACROS_AI_ICON_ONLY] = value }
+
     /**
      * Replaces one tool's trigger words; an empty list silences that tool.
      * [scripts] are the ones the user types, so a list equal to the defaults
@@ -31611,6 +31780,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setAiDiffOpensFirst(value: Boolean) =
         editPrefs { it[AI_DIFF_OPENS_FIRST] = value }
+
+    /** The AI tool's hold menu of actions (#1890). */
+    suspend fun setAiHoldPicksAction(value: Boolean) =
+        editPrefs { it[AI_HOLD_PICKS_ACTION] = value }
 
     suspend fun setAiStripMarkdown(value: Boolean) =
         editPrefs { it[AI_STRIP_MARKDOWN] = value }

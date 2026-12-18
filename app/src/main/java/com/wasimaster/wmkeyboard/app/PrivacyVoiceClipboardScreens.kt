@@ -650,6 +650,15 @@ internal fun VoiceSettings(repository: SettingsRepository, settings: LiveSetting
                 default = SettingsDefaults.voiceBar.maskSwearing,
             ) { scope.launch { repository.setVoiceMaskSwearing(it) } }
         }
+        item {
+            ToggleSetting(
+                R.string.voice_suppress_punctuation_title,
+                stringResource(R.string.voice_suppress_punctuation_subtitle),
+                settings.watch { it.voiceBar.suppressPunctuation },
+                info = stringResource(R.string.voice_suppress_punctuation_info),
+                default = SettingsDefaults.voiceBar.suppressPunctuation,
+            ) { scope.launch { repository.setVoiceSuppressPunctuation(it) } }
+        }
         item(level = SettingLevel.ADVANCED) {
             ToggleSetting(
                 R.string.voice_suppress_symbols_title,
@@ -1348,6 +1357,15 @@ internal fun ClipboardSettings(
                 info = stringResource(R.string.clipboard_clear_button_info),
                 default = SettingsDefaults.clipboard.clearButton,
             ) { scope.launch { repository.setClipboardClearButton(it) } }
+        }
+        item {
+            ToggleSetting(
+                R.string.clipboard_add_button_title,
+                stringResource(R.string.clipboard_add_button_subtitle),
+                settings.watch { it.clipboard.addButton },
+                info = stringResource(R.string.clipboard_add_button_info),
+                default = SettingsDefaults.clipboard.addButton,
+            ) { scope.launch { repository.setClipboardAddButton(it) } }
         }
         item(visible = !OfflineBuild.isThisBuild, waitsOnSetting = false) {
             ToggleSetting(

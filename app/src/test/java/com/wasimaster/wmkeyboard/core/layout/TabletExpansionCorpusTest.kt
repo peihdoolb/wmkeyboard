@@ -56,7 +56,7 @@ class TabletExpansionCorpusTest {
 
     @Test
     fun `the corpus is the whole shipped set`() {
-        assertEquals("built-ins plus hand-authored assets", 56 + 1_578, handAuthored.size)
+        assertEquals("built-ins plus hand-authored assets", 56 + 1_580, handAuthored.size)
         assertTrue(
             "converted Keyman grids are missing from the corpus",
             corpus.size - handAuthored.size > 800,
@@ -146,7 +146,7 @@ class TabletExpansionCorpusTest {
                 "tok_compact",
                 // Arabic as Gboard and AOSP draw it (#427): no shift key to mirror.
                 // SwiftKey's older Arabic board (b21b35f3c) has none either.
-                "ar_letters", "ar_legacy",
+                "ar_letters", "ar_legacy", "arz_letters",
                 // Persian as Gboard draws it, and the alphabetical Devanagari
                 // pages: every letter on its own key, so no shift key either.
                 "fa_gboard", "hi_devanagari",
@@ -171,6 +171,8 @@ class TabletExpansionCorpusTest {
                 // Dvorak as Gboard draws it (#1692): Q and Z in the bottom row
                 // and no comma or full stop there for the rebuild to move up.
                 "builtin_dvorak", "es_dvorak_no_enye",
+                // Wakalito's 17 stroke keys (#1898): strokes have no case, so no shift key.
+                "tok_wakalito", "tok_wakalito_ucsur",
             ) + keypads + oneRows,
             declined,
         )

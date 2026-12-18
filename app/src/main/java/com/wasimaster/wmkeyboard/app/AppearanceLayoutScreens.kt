@@ -238,6 +238,16 @@ internal fun AppearanceSettings(
     }
 
     SettingsGroup {
+        // In the order of their names, which is how this list reads (#1860).
+        item(level = SettingLevel.STANDARD) {
+            NavRow(
+                R.string.animations_title,
+                stringResource(R.string.animations_subtitle),
+                route = ANIMATIONS_ROUTE,
+            ) {
+                onNavigate(ANIMATIONS_ROUTE)
+            }
+        }
         // The key rows have a page of their own (#1318), beside the toolbar's
         // and the toolbox's: nine sliders laid out here pushed those two doors
         // to the bottom of a long scroll.
@@ -277,15 +287,6 @@ internal fun AppearanceSettings(
                 route = "appearance/toolbox",
             ) {
                 onNavigate("appearance/toolbox")
-            }
-        }
-        item(level = SettingLevel.STANDARD) {
-            NavRow(
-                R.string.animations_title,
-                stringResource(R.string.animations_subtitle),
-                route = ANIMATIONS_ROUTE,
-            ) {
-                onNavigate(ANIMATIONS_ROUTE)
             }
         }
     }
@@ -2201,6 +2202,16 @@ internal fun LayoutSymbolsSettings(repository: SettingsRepository, settings: Liv
             ) { scope.launch { repository.setSymbolsReturnOnSend(it) } }
         }
         item(level = SettingLevel.ADVANCED) {
+            // #1888: the line-break half of the one above.
+            ToggleSetting(
+                R.string.layout_symbols_return_newline_title,
+                stringResource(R.string.layout_symbols_return_newline_subtitle),
+                settings.watch { it.layoutBehavior.symbolsReturnOnNewline },
+                info = stringResource(R.string.layout_symbols_return_newline_info),
+                default = SettingsDefaults.layoutBehavior.symbolsReturnOnNewline,
+            ) { scope.launch { repository.setSymbolsReturnOnNewline(it) } }
+        }
+        item(level = SettingLevel.ADVANCED) {
             ToggleSetting(
                 R.string.layout_back_leaves_symbols_title,
                 stringResource(R.string.layout_back_leaves_symbols_subtitle),
@@ -2208,6 +2219,16 @@ internal fun LayoutSymbolsSettings(repository: SettingsRepository, settings: Liv
                 info = stringResource(R.string.layout_back_leaves_symbols_info),
                 default = SettingsDefaults.layoutBehavior.backLeavesSymbols,
             ) { scope.launch { repository.setBackLeavesSymbols(it) } }
+        }
+        item(level = SettingLevel.ADVANCED) {
+            // #1889: Samsung's way with brackets on Arabic, Persian or Hebrew.
+            ToggleSetting(
+                R.string.layout_rtl_brackets_as_written_title,
+                stringResource(R.string.layout_rtl_brackets_as_written_subtitle),
+                settings.watch { it.layoutBehavior.rtlBracketsAsWritten },
+                info = stringResource(R.string.layout_rtl_brackets_as_written_info),
+                default = SettingsDefaults.layoutBehavior.rtlBracketsAsWritten,
+            ) { scope.launch { repository.setRtlBracketsAsWritten(it) } }
         }
     }
 

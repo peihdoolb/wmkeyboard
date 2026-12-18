@@ -7019,6 +7019,9 @@ internal fun KeyEditSheet(
     addAlternateFocus: FocusRequester? = null,
 ) {
     var pickingAction by remember { mutableStateOf(false) }
+    // The action a broadcast key sends (#1902), asked straight after the
+    // picker, with what it sent before; null while not asking.
+    var namingBroadcast by remember { mutableStateOf<String?>(null) }
     // Which tool this key opens, when the picker put a tool action on it.
     var pickingTool by remember { mutableStateOf(false) }
     val toolStep = rememberKeyToolStep()
@@ -7467,8 +7470,10 @@ internal fun KeyEditSheet(
                 // types them, so a letter's arms left on the Shift it became
                 // would start typing under it.
                 val changed = !(catalog.firstOrNull { o -> o.matches(action) }?.matches(key.action) ?: false)
-                onChange { it.withEditedAction(action, changed) }
+                val sent = (key.action as? KeyAction.Broadcast)?.action.orEmpty()
+                onChange { it.withEditedAction(if (action is KeyAction.Broadcast) KeyAction.Broadcast(sent) else action, changed) }
                 pickingAction = false
+                if (action is KeyAction.Broadcast) namingBroadcast = sent
                 // Straight on to which tool, rather than leaving the key on
                 // whichever one the catalog entry had to name as its default.
                 if (action is KeyAction.Tool) pickingTool = true
@@ -7487,6 +7492,18 @@ internal fun KeyEditSheet(
                 }
             },
             onDismiss = { pickingAction = false },
+        )
+    }
+
+    namingBroadcast?.let { sent ->
+        FingerSwipeTextDialog(
+            title = stringResource(R.string.typing_finger_swipe_broadcast_title),
+            initial = sent,
+            onDismiss = { namingBroadcast = null },
+            onDone = { text ->
+                namingBroadcast = null
+                onChange { it.copy(action = KeyAction.Broadcast(text.trim())) }
+            },
         )
     }
 
@@ -7877,10 +7894,13 @@ private fun FlickFields(
     var pickingLayoutAt by remember(ref) { mutableStateOf<FlickDirection?>(null) }
     var pickingModeAt by remember(ref) { mutableStateOf<FlickDirection?>(null) }
     var pickingPluginAt by remember(ref) { mutableStateOf<FlickDirection?>(null) }
+    // The action a broadcast arm sends (#1902).
+    var pickingBroadcastAt by remember(ref) { mutableStateOf<FlickDirection?>(null) }
     // What an arm's out-and-back runs (#1409), and its second question.
     var pickingReturnAt by remember(ref) { mutableStateOf<FlickDirection?>(null) }
     var pickingReturnEditAt by remember(ref) { mutableStateOf<FlickDirection?>(null) }
     var pickingReturnToolAt by remember(ref) { mutableStateOf<FlickDirection?>(null) }
+    var pickingReturnBroadcastAt by remember(ref) { mutableStateOf<FlickDirection?>(null) }
     val toolStep = rememberKeyToolStep()
     if (!open) {
         WmRow(
@@ -8102,6 +8122,7 @@ private fun FlickFields(
                     is KeyAction.Layout -> pickingLayoutAt = direction
                     is KeyAction.Mode -> pickingModeAt = direction
                     is KeyAction.Plugin -> pickingPluginAt = direction
+                    is KeyAction.Broadcast -> pickingBroadcastAt = direction
                     else -> setArm(direction, KeyAlternate(action))
                 }
             },
@@ -8133,6 +8154,7 @@ private fun FlickFields(
                 when (action) {
                     is KeyAction.Edit -> pickingReturnEditAt = direction
                     is KeyAction.Tool -> pickingReturnToolAt = direction
+                    is KeyAction.Broadcast -> pickingReturnBroadcastAt = direction
                     KeyAction.None -> onChange { it.copy(flickReturn = it.flickReturn - direction) }
                     else -> setReturn(direction, action)
                 }
@@ -8142,6 +8164,28 @@ private fun FlickFields(
                 toolStep.finish(tool, key.flickReturn[direction]?.action) { action, _ -> setReturn(direction, action) }
             },
             onDismiss = { pickingReturnAt = null },
+        )
+    }
+    pickingBroadcastAt?.let { direction ->
+        FingerSwipeTextDialog(
+            title = stringResource(R.string.typing_finger_swipe_broadcast_title),
+            initial = (key.flickActions[direction]?.action as? KeyAction.Broadcast)?.action.orEmpty(),
+            onDismiss = { pickingBroadcastAt = null },
+            onDone = { text ->
+                pickingBroadcastAt = null
+                setArm(direction, KeyAlternate(KeyAction.Broadcast(text.trim())))
+            },
+        )
+    }
+    pickingReturnBroadcastAt?.let { direction ->
+        FingerSwipeTextDialog(
+            title = stringResource(R.string.typing_finger_swipe_broadcast_title),
+            initial = (key.flickReturn[direction]?.action as? KeyAction.Broadcast)?.action.orEmpty(),
+            onDismiss = { pickingReturnBroadcastAt = null },
+            onDone = { text ->
+                pickingReturnBroadcastAt = null
+                setReturn(direction, KeyAction.Broadcast(text.trim()))
+            },
         )
     }
     pickingReturnEditAt?.let { direction ->
@@ -8515,7 +8559,7 @@ private fun IconPickRow(@StringRes title: Int, name: String?, onClick: () -> Uni
  * which is how anyone looks for one (issue #223).
  */
 @Composable
-private fun KeyIconPickerDialog(
+internal fun KeyIconPickerDialog(
     title: String,
     selected: String?,
     onPick: (String?) -> Unit,
@@ -8666,7 +8710,9 @@ private fun libraryPictureName(name: String?): String? {
  *
  * Chips rather than the space-separated field the characters use, for the reason
  * that field's own comment gives in reverse: an action is not text, so there is
- * nothing to type. Tapping a chip re-picks its action; the × removes it.
+ * nothing to type. Tapping a chip opens what the entry does and what it shows
+ * in the popup: its action, and an icon or a label of its own (#1852), so a
+ * Hijri date can be a moon rather than the words "Hijri date". The × removes it.
  *
  * The catalog is offered minus the two entries that mean nothing here. "Types
  * text" is what the characters field above already is, and a popup entry with no
@@ -8704,14 +8750,25 @@ internal fun ActionAlternatesRows(
     var pickingSequenceAt by remember { mutableStateOf<Int?>(null) }
     // Same for the keyboard a switch-keyboard action names.
     var pickingImeAt by remember { mutableStateOf<Int?>(null) }
+    // Same for the action a broadcast sends (#1902), with what it sent before.
+    var pickingBroadcastAt by remember { mutableStateOf<Pair<Int, String>?>(null) }
+    // The chip whose details (action, icon, label) are open, and the one whose icon is being picked.
+    var detailsAt by remember { mutableStateOf<Int?>(null) }
+    var pickingIconAt by remember { mutableStateOf<Int?>(null) }
 
     ControlSetting(title, subtitle = subtitle) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
             alternates.forEachIndexed { index, alternate ->
+                val chipIcon = KeyIcons.byName(alternate.icon)
                 InputChip(
                     selected = false,
-                    onClick = { editing = index },
+                    onClick = { detailsAt = index },
                     label = { Text(actionAlternateName(alternate, secondaryLayouts, keyboardModes)) },
+                    leadingIcon = if (chipIcon != null) {
+                        { Icon(chipIcon, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else {
+                        null
+                    },
                     trailingIcon = {
                         Icon(
                             Icons.Outlined.Close,
@@ -8737,12 +8794,49 @@ internal fun ActionAlternatesRows(
         }
     }
 
+    detailsAt?.let { index ->
+        val alternate = alternates.getOrNull(index)
+        if (alternate == null) {
+            detailsAt = null
+        } else {
+            AlternateDetailsDialog(
+                alternate = alternate,
+                name = actionAlternateName(alternate, secondaryLayouts, keyboardModes),
+                resetKey = index,
+                onPickAction = {
+                    detailsAt = null
+                    editing = index
+                },
+                onPickIcon = { pickingIconAt = index },
+                onLabel = { text ->
+                    onChange(alternates.mapIndexed { i, a -> if (i == index) a.copy(label = text) else a })
+                },
+                onDismiss = { detailsAt = null },
+            )
+        }
+    }
+
+    pickingIconAt?.let { index ->
+        KeyIconPickerDialog(
+            title = stringResource(R.string.layout_editor_alternate_icon_title),
+            selected = alternates.getOrNull(index)?.icon,
+            // The popup draws the icon by name only.
+            allowLibrary = false,
+            onDismiss = { pickingIconAt = null },
+            onPick = { name ->
+                pickingIconAt = null
+                onChange(alternates.mapIndexed { i, a -> if (i == index) a.copy(icon = name) else a })
+            },
+        )
+    }
+
     editing?.let { index ->
         KeyActionPickerDialog(
             current = alternates.getOrNull(index)?.action ?: KeyAction.None,
             options = AlternateActionCatalog,
             onPick = { action ->
                 val landsAt = if (index in alternates.indices) index else alternates.size
+                val sent = (alternates.getOrNull(index)?.action as? KeyAction.Broadcast)?.action.orEmpty()
                 onChange(
                     if (index in alternates.indices) {
                         alternates.mapIndexed { i, a -> if (i == index) a.copy(action = action) else a }
@@ -8759,6 +8853,7 @@ internal fun ActionAlternatesRows(
                 if (action is KeyAction.Edit) pickingEditAt = landsAt
                 if (action is KeyAction.EditSequence) pickingSequenceAt = landsAt
                 if (action is KeyAction.SwitchInputMethod) pickingImeAt = landsAt
+                if (action is KeyAction.Broadcast) pickingBroadcastAt = landsAt to sent
             },
             onPickTool = { tool ->
                 editing = null
@@ -8859,6 +8954,22 @@ internal fun ActionAlternatesRows(
         )
     }
 
+    pickingBroadcastAt?.let { (index, sent) ->
+        FingerSwipeTextDialog(
+            title = stringResource(R.string.typing_finger_swipe_broadcast_title),
+            initial = sent,
+            onDismiss = { pickingBroadcastAt = null },
+            onDone = { text ->
+                pickingBroadcastAt = null
+                onChange(
+                    alternates.mapIndexed { i, a ->
+                        if (i == index) a.copy(action = KeyAction.Broadcast(text.trim())) else a
+                    },
+                )
+            },
+        )
+    }
+
     pickingImeAt?.let { index ->
         InputMethodPickerDialog(
             current = (alternates.getOrNull(index)?.action as? KeyAction.SwitchInputMethod)?.id,
@@ -8912,6 +9023,47 @@ internal fun ActionAlternatesRows(
 
 /** The editing index that means "this pick appends a chip". */
 private const val AddingAlternate = -1
+
+/**
+ * One popup entry's details (#1852): the action it runs, which opens the
+ * action picker, and what the popup shows for it. An icon wins over the
+ * label; with neither, the popup draws the action's own icon or name.
+ */
+@Composable
+private fun AlternateDetailsDialog(
+    alternate: KeyAlternate,
+    name: String,
+    resetKey: Any,
+    onPickAction: () -> Unit,
+    onPickIcon: () -> Unit,
+    onLabel: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.layout_editor_alternate_details_title)) },
+        text = {
+            Column {
+                NavRow(
+                    R.string.layout_editor_alternate_action_title,
+                    subtitle = name,
+                    onClick = onPickAction,
+                )
+                IconPickRow(R.string.layout_editor_alternate_icon_title, alternate.icon, onPickIcon)
+                SheetField(
+                    label = stringResource(R.string.layout_editor_alternate_label_title),
+                    value = alternate.label,
+                    supporting = stringResource(R.string.layout_editor_alternate_label_hint),
+                    resetKey = resetKey,
+                    onChange = onLabel,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(CommonR.string.common_done)) }
+        },
+    )
+}
 
 /** Every action a popup entry may carry; see [ActionAlternatesRows]. */
 private val AlternateActionCatalog: List<KeyActionOption> =

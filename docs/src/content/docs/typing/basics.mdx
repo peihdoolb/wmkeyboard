@@ -82,7 +82,9 @@ Sending the message ends it: once Enter sends it, or the app empties the box aft
 
 **Capitalize every word**, under **Automatic capital letters**, arms Shift after every space as well, so "new york city" comes out as "New York City". It is off by default. Fields that ask for no capitals at all, such as email addresses, web addresses and passwords, keep their lower case even with it on. Voice typing follows it too: each dictated word opens with a capital in the same fields, except in the **Type while you speak, plain text** mode, which keeps the words as they were said.
 
-**Capitalize the parts of a word** appears under it once it is on, and is off by default. With it, Shift also comes on after a mark inside a word, so "well-known", "and/or" and "file_name" come out as "Well-Known", "And/Or" and "File_Name", typed or dictated. The marks are the hyphen and the dashes, `_`, `/`, `\`, `&` and `+`, each with a letter or a digit right before it. The dash of a list or the slashes of `https://` have none, so they change nothing.
+**Capitalize the parts of a word** appears under it once it is on, and is off by default. With it, Shift also comes on after a mark inside a word, so "well-known", "and/or" and "file_name" come out as "Well-Known", "And/Or" and "File_Name", typed or dictated. The marks are the hyphen and the dashes, `_`, `/`, `\`, `&` and `+`, each with a letter or a digit right before it. The dash of a list or the slashes of `https://` have none, so they change nothing. To choose the marks yourself, edit **Marks that start a part** under it (Advanced). A mark you add, such as `|`, `` ` ``, `•`, `<` or `>`, turns Shift on wherever it stands, and digits you add capitalize the letter after a number, so `4k` becomes `4K`. Clear the box to go back to the built-in marks.
+
+In 0.6.9, with **Wait for the next key before a space** on, a word after a picked or glided one could start in lower case even with **Capitalize every word** on, since its space was still waiting. Shift now counts that space as already there.
 
 Some apps never say that a field wants capitals, so sentences there start in lower case. **Capitals in every field**, beside it, gives every text field sentence capitals whether the app asked or not. It is off by default. Email addresses, web addresses and passwords still keep their lower case. Search boxes get their capital too; before 0.6.9 the ones an app marks as a filter, such as YouTube's, didn't.
 
@@ -181,6 +183,7 @@ Both delete keys also have a drag-to-delete-whole-words gesture, on by default, 
 A press of <KeyCap>⌫</KeyCap> takes one character as it appears on screen, which is not always one thing in the text underneath:
 
 - **A multi-part emoji goes whole.** A family, a flag, a thumbs-up with a skin tone or a keycap like 1️⃣ is several code points, and one press removes all of them.
+- **A cursor inside an emoji moves to its end.** Some apps, Telegram among them, can put the cursor in the middle of an emoji when you tap it. The keyboard moves it past the emoji before you type, so a letter or a backspace there no longer breaks the emoji into two � marks.
 - **Invisible parts go with what they belong to.** A variation selector (which picks the text or emoji style of a symbol, or a variant form of a CJK character), the second half of a Windows line break, and a Korean syllable spelled out as separate jamo would each leave a press that changed nothing on screen, so they are taken together with the character before them.
 - **A mark you type with its own key comes off on its own.** An Arabic harakah, a Hebrew vowel point, a combining accent or a Persian zero-width non-joiner is deleted alone and leaves its letter in place, so fixing a wrong mark costs one press rather than a retyped letter.
 - **Indic conjuncts** follow a per-language setting: whole, or one part at a time. [Bengali](/languages/bengali/#editing-conjuncts-and-clusters) describes it.
@@ -209,7 +212,8 @@ A press of <KeyCap>⌫</KeyCap> takes one character as it appears on screen, whi
 | Most used first | Off |
 | Order of the alternates | Layout's own, accents, capital |
 | Choose without lifting | On |
-| Popup distance above key | 10&nbsp;dp (0–96&nbsp;dp) |
+| Popup distance above key (the press-and-hold popup) | 10&nbsp;dp (0–48&nbsp;dp) |
+| Preview distance above key | 10&nbsp;dp (0–96&nbsp;dp) |
 | Popup sideways shift | 0&nbsp;dp (−64–64&nbsp;dp) |
 | Popup color / Popup text color | Automatic |
 | Press and hold delay | 300&nbsp;ms (100–800&nbsp;ms) |

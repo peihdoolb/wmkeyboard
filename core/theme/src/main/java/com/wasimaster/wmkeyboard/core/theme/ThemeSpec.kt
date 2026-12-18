@@ -899,6 +899,16 @@ data class ThemeSpec(
      */
     val wallpaperRoles: Map<String, Long> = emptyMap(),
     /**
+     * Colours taken off the colour picker's Palette tab, by the shade they
+     * were: `tone:primary:40` to the colour that shade had then. With
+     * [followWallpaper] on, a colour still equal to one of these takes the
+     * same palette and tone from today's wallpaper, rather than being matched
+     * by its lightness and how colourful it is, which kept little more than
+     * the hue (Telegram 17184). Kept up to date by [withPalettePicks] as the
+     * editor saves; keys built by [wallpaperToneKey].
+     */
+    val wallpaperPicks: Map<String, Long> = emptyMap(),
+    /**
      * Frosted glass: which surfaces show what is behind them blurred, and how
      * the glass is dressed; see [FrostSpec]. Null is no glass at all, which is
      * every theme written before the field existed. A nested nullable class so
@@ -1421,10 +1431,18 @@ object ThemeCodec {
  * image travels with the theme instead of a device-local path that only resolves
  * on the source phone. A path that no longer resolves becomes null.
  */
-fun ThemeSpec.withEmbeddedImages(): ThemeSpec {
-    fun encode(path: String?) = path?.let {
-        runCatching { Base64.encodeToString(File(it).readBytes(), Base64.NO_WRAP) }.getOrNull()
-    }
+fun ThemeSpec.withEmbeddedImages(): ThemeSpec = withEmbeddedImages(::base64Of)
+
+/**
+ * [withEmbeddedImages] with each picture's text made by [picture], which gets
+ * the picture's path and answers what goes in the file, or null for a picture
+ * that cannot be read. The theme file export hands in a stand-in for each
+ * picture and streams the picture itself in its place as the file is written:
+ * a 37 MB GIF read whole and turned into base64 text in memory ran the phone
+ * out of memory, and the picture was left out of the file (#1825).
+ */
+fun ThemeSpec.withEmbeddedImages(picture: (String) -> String?): ThemeSpec {
+    fun encode(path: String?) = path?.let(picture)
     val portrait = encode(backgroundImage)
     val landscape = encode(backgroundImageLandscape)
     // The generic slots: every auxiliary image the theme points at, keyed by
@@ -1476,9 +1494,50 @@ fun ThemeSpec.withEmbeddedImages(): ThemeSpec {
         assets = embedded,
         // Each variant embeds its own images; the nested-variant strip keeps
         // the one-level contract even for hand-edited files.
-        variants = variants.map { it.withEmbeddedImages().copy(variants = emptyList()) },
+        variants = variants.map { it.withEmbeddedImages(picture).copy(variants = emptyList()) },
     ).withKeyPictureAt(null)
 }
+
+/** [path]'s bytes as base64, or null when the file cannot be read. */
+private fun base64Of(path: String): String? =
+    runCatching { Base64.encodeToString(File(path).readBytes(), Base64.NO_WRAP) }.getOrNull()
+
+/**
+ * Writes base64 [text] to [file] as the bytes it stands for, a slice at a
+ * time: decoding a big GIF's text in one go held the text's bytes and the
+ * picture's at once, on top of the file being read (#1825).
+ */
+internal fun writeBase64(text: String, file: File) {
+    try {
+        // Base64OutputStream's decoding constructor is hidden from apps, so
+        // the text is read through Base64InputStream instead, one char per
+        // byte straight off the String: no copy of the whole text is made.
+        val chars = object : java.io.InputStream() {
+            private var pos = 0
+
+            override fun read(): Int = if (pos < text.length) text[pos++].code and 0xFF else -1
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (len == 0) return 0
+                if (pos >= text.length) return -1
+                val n = minOf(len, BASE64_SLICE, text.length - pos)
+                for (i in 0 until n) b[off + i] = text[pos + i].code.toByte()
+                pos += n
+                return n
+            }
+        }
+        android.util.Base64InputStream(chars, Base64.DEFAULT).use { decoder ->
+            file.outputStream().buffered().use { out -> decoder.copyTo(out) }
+        }
+    } catch (e: java.io.IOException) {
+        // Text that is not base64: no half-written picture left behind.
+        file.delete()
+        throw e
+    }
+}
+
+/** Characters of base64 decoded per slice by [writeBase64]. */
+private const val BASE64_SLICE = 64 * 1024
 
 /**
  * [id], a key's or an icon slot's, as a piece of a file name. Letters and
@@ -1628,7 +1687,7 @@ fun ThemeSpec.withExtractedImages(dir: File): ThemeSpec {
     fun write(name: String, b64: String?): String? = b64?.let {
         runCatching {
             dir.mkdirs()
-            File(dir, name).apply { writeBytes(Base64.decode(it, Base64.DEFAULT)) }.absolutePath
+            File(dir, name).apply { writeBase64(it, this) }.absolutePath
         }.getOrNull()
     }
     val extracted = copy(

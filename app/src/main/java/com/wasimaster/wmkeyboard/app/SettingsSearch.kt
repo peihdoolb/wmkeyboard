@@ -527,9 +527,12 @@ private fun SearchStrings.typingWritingRows(): List<SettingsSearchEntry> {
         row(R.string.typing_smart_punctuation_title, R.string.typing_smart_punctuation_subtitle),
         row(R.string.typing_smart_punctuation_size_title, R.string.typing_smart_punctuation_size_subtitle),
         row(R.string.typing_smart_punctuation_comma_title, R.string.typing_smart_punctuation_comma_subtitle),
+        row(R.string.typing_smart_punctuation_question_words_title, R.string.typing_smart_punctuation_question_words_hint),
         row(R.string.typing_space_after_suggestion_title, R.string.typing_space_after_suggestion_subtitle),
         row(R.string.typing_address_bar_space_title, R.string.typing_address_bar_space_subtitle),
         row(R.string.typing_next_key_space_title, R.string.typing_next_key_space_subtitle),
+        row(R.string.typing_auto_capitalize_part_marks_title, R.string.typing_auto_capitalize_part_marks_hint),
+        row(R.string.typing_space_before_paste_title, R.string.typing_space_before_paste_subtitle),
         row(R.string.typing_wrap_selection_title, R.string.typing_wrap_selection_subtitle),
         row(R.string.typing_auto_close_quotes_title, R.string.typing_auto_close_quotes_subtitle),
         row(R.string.typing_auto_close_brackets_title, R.string.typing_auto_close_brackets_subtitle),
@@ -1027,6 +1030,7 @@ private fun SearchStrings.keypressAlternatesRows(): List<SettingsSearchEntry> {
     fun row(@StringRes title: Int, @StringRes subtitle: Int = 0) =
         keyPressPageRow(R.string.keypress_alternates_group_title, "keypress/alternates", title, subtitle)
     return listOf(
+        row(R.string.keypress_alternates_gap_title, R.string.keypress_alternates_gap_subtitle),
         row(R.string.keypress_alternates_size_title, R.string.keypress_alternates_size_subtitle),
         row(R.string.keypress_alternates_padding_title, R.string.keypress_alternates_padding_subtitle),
         row(R.string.keypress_alternates_columns_title, R.string.keypress_alternates_columns_subtitle),
@@ -1258,7 +1262,7 @@ private fun SearchStrings.animationRows(): List<SettingsSearchEntry> {
         row(R.string.animations_opening_title, R.string.animations_opening_subtitle),
         row(R.string.animations_layers_title, R.string.animations_layers_subtitle),
         row(R.string.animations_panels_title, R.string.animations_panels_subtitle),
-        row(R.string.animations_speed_title, R.string.animations_speed_subtitle),
+        row(R.string.animations_speed_title, R.string.animations_speed_each_subtitle),
     )
 }
 
@@ -1390,7 +1394,9 @@ private fun SearchStrings.layoutRows(): List<SettingsSearchEntry> {
         symbols(R.string.layout_symbols_return_chars_title),
         symbols(R.string.layout_symbols_return_space_title, R.string.layout_symbols_return_space_subtitle),
         symbols(R.string.layout_symbols_return_send_title, R.string.layout_symbols_return_send_subtitle),
+        symbols(R.string.layout_symbols_return_newline_title, R.string.layout_symbols_return_newline_subtitle),
         symbols(R.string.layout_back_leaves_symbols_title, R.string.layout_back_leaves_symbols_subtitle),
+        symbols(R.string.layout_rtl_brackets_as_written_title, R.string.layout_rtl_brackets_as_written_subtitle),
         symbols(R.string.layout_numeral_scope_title, R.string.layout_numeral_scope_subtitle),
         row(R.string.langemoji_lang_keymaps_title, R.string.langemoji_lang_keymaps_subtitle),
         // The width, the height and the side of the one-handed keyboard name
@@ -1580,6 +1586,7 @@ private fun SearchStrings.floatingButtonRows(): List<SettingsSearchEntry> {
         row(R.string.floating_button_landscape_title, R.string.floating_button_landscape_subtitle),
         row(R.string.floating_button_stay_away_title, R.string.floating_button_stay_away_subtitle)
             .takeIf { ChannelFeatures.SYSTEM_BUTTONS && com.wasimaster.wmkeyboard.core.accessibility.SystemButtonsService.canUseKeyboard },
+        row(R.string.floating_button_drop_hide_title),
         row(R.string.floating_button_haptics_title, R.string.floating_button_haptics_subtitle),
         row(R.string.floating_button_reset_position_title, R.string.floating_button_reset_position_subtitle),
     )
@@ -1844,6 +1851,7 @@ private fun SearchStrings.voiceRows(): List<SettingsSearchEntry> {
         row(R.string.voice_ai_tidy_provider_title, R.string.voice_ai_tidy_provider_subtitle),
         row(R.string.voice_send_after_title, R.string.voice_send_after_subtitle),
         row(R.string.voice_mask_swearing_title, R.string.voice_mask_swearing_subtitle),
+        row(R.string.voice_suppress_punctuation_title, R.string.voice_suppress_punctuation_subtitle),
         row(R.string.voice_suppress_symbols_title, R.string.voice_suppress_symbols_subtitle),
         row(R.string.voice_system_input_title, R.string.voice_system_input_subtitle),
         row(R.string.voice_system_input_pick_title, R.string.voice_system_input_pick_subtitle),
@@ -1930,6 +1938,7 @@ private fun SearchStrings.clipboardRows(): List<SettingsSearchEntry> {
         row(R.string.clipboard_named_order_title),
         row(R.string.clipboard_search_all_title, R.string.clipboard_search_all_subtitle),
         row(R.string.clipboard_clear_button_title, R.string.clipboard_clear_button_subtitle),
+        row(R.string.clipboard_add_button_title, R.string.clipboard_add_button_subtitle),
         row(R.string.clipboard_link_previews_title, R.string.clipboard_link_previews_subtitle),
         row(R.string.clipboard_open_links_in_app_title, R.string.clipboard_open_links_in_app_subtitle),
         row(R.string.clipboard_toast_title, R.string.clipboard_toast_subtitle),
@@ -2115,6 +2124,7 @@ private fun SearchStrings.toolPageRowsA(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.CLOCK, R.string.clock_sort_zones_title, R.string.clock_sort_zones_subtitle),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_zones_grid_title, R.string.clock_zones_grid_subtitle),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_insert_format_title, R.string.clock_insert_format_subtitle),
+    toolEntry(ToolbarTool.CLOCK, R.string.clock_western_digits_title, R.string.clock_western_digits_subtitle),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_own_formats_title, R.string.clock_own_formats_subtitle),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_all_format_title, R.string.clock_all_format_subtitle),
     toolEntry(ToolbarTool.CLOCK, R.string.clock_all_relative_title, R.string.clock_all_relative_subtitle),
@@ -2699,6 +2709,7 @@ private fun SearchStrings.galleryRows(): List<SettingsSearchEntry> {
 
 private fun SearchStrings.toolPageRowsB(): List<SettingsSearchEntry> = listOfNotNull(
     toolEntry(ToolbarTool.STICKER, R.string.tooldetail_sticker_packs_title, R.string.tooldetail_sticker_packs_subtitle),
+    toolEntry(ToolbarTool.STICKER, R.string.tooldetail_sticker_recent_first_title, R.string.tooldetail_sticker_recent_first_subtitle),
     toolEntry(ToolbarTool.STICKER, R.string.tooldetail_sticker_suggest_title, R.string.tooldetail_sticker_suggest_subtitle),
     toolEntry(ToolbarTool.STICKER, R.string.tooldetail_sticker_suggest_style_title),
     toolEntry(ToolbarTool.STICKER, R.string.tooldetail_sticker_suggest_trigger_title),
@@ -2903,6 +2914,8 @@ private fun SearchStrings.toolPageRowsB(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_tall_title, R.string.tooldetail_browser_tall_subtitle),
     toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_text_size_title, R.string.tooldetail_browser_text_size_subtitle),
     toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_results_title, R.string.tooldetail_browser_results_subtitle),
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_results_incognito_title, R.string.tooldetail_browser_results_incognito_subtitle),
+    toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_hide_bars_title, R.string.tooldetail_browser_hide_bars_subtitle),
     toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_engine_title, R.string.tooldetail_browser_engine_subtitle),
     toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_keep_history_title, R.string.tooldetail_browser_keep_history_subtitle),
     toolEntry(ToolbarTool.BROWSER, R.string.tooldetail_browser_clear_history_title, R.string.tooldetail_browser_clear_history_subtitle),
@@ -2922,6 +2935,7 @@ private fun SearchStrings.toolPageRowsB(): List<SettingsSearchEntry> = listOfNot
     toolEntry(ToolbarTool.AI, R.string.toolai_ai_actions_title, R.string.toolai_ai_actions_subtitle),
     toolEntry(ToolbarTool.AI, R.string.toolai_ai_diff_title, R.string.toolai_ai_diff_subtitle),
     toolEntry(ToolbarTool.AI, R.string.toolai_ai_diff_first_title, R.string.toolai_ai_diff_first_subtitle),
+    toolEntry(ToolbarTool.AI, R.string.toolai_ai_hold_menu_title, R.string.toolai_ai_hold_menu_subtitle),
     toolEntry(ToolbarTool.AI, R.string.toolai_strip_suggest_composing_title, R.string.toolai_strip_suggest_composing_subtitle),
     toolEntry(ToolbarTool.AI, R.string.toolai_strip_suggest_after_word_title, R.string.toolai_strip_suggest_after_word_subtitle),
     toolEntry(ToolbarTool.AI, R.string.toolai_strip_suggest_after_words_title, R.string.toolai_strip_suggest_after_words_subtitle),
@@ -3320,9 +3334,15 @@ private fun SearchStrings.otherRows(): List<SettingsSearchEntry> {
         selectionMacro(R.string.selection_macros_count_title, R.string.selection_macros_count_subtitle),
         selectionMacro(R.string.selection_macros_caret_title, R.string.selection_macros_caret_subtitle),
         selectionMacro(R.string.selection_macros_detect_title, R.string.selection_macros_detect_subtitle),
+        selectionMacro(R.string.selection_macros_text_size_title, R.string.selection_macros_text_size_subtitle),
         selectionMacro(R.string.lipi_latin_input_title, R.string.lipi_latin_input_subtitle),
         entry(
             R.string.selection_macros_icon_size_title, R.string.selection_macros_icon_size_subtitle,
+            R.string.selection_macros_icons_title, "selection_macros/icons",
+            screenParent = R.string.selection_macros_title,
+        ),
+        entry(
+            R.string.selection_macros_ai_icons_title, R.string.selection_macros_ai_icons_subtitle,
             R.string.selection_macros_icons_title, "selection_macros/icons",
             screenParent = R.string.selection_macros_title,
         ),
@@ -3398,6 +3418,7 @@ private fun SearchStrings.otherRows(): List<SettingsSearchEntry> {
         entry(R.string.rows_dictionary_bar_title, R.string.rows_dictionary_bar_subtitle, R.string.home_rows_title, "rows"),
         entry(R.string.rows_recent_words_placement_title, R.string.rows_recent_words_placement_info, R.string.home_rows_title, "rows"),
         entry(R.string.rows_recent_words_steady_title, R.string.rows_recent_words_steady_subtitle, R.string.home_rows_title, "rows"),
+        entry(R.string.rows_recent_stack_plain_first_title, R.string.rows_recent_stack_plain_first_subtitle, R.string.home_rows_title, "rows"),
         entry(R.string.rows_clip_write_row_title, R.string.rows_clip_write_row_subtitle, R.string.home_rows_title, "rows"),
         entry(R.string.rows_app_room_title, R.string.rows_app_room_subtitle, R.string.home_rows_title, "rows"),
         entry(R.string.modes_enabled_title, R.string.modes_enabled_subtitle, R.string.home_modes_title, "modes"),
@@ -3605,6 +3626,14 @@ private fun SearchStrings.otherRows(): List<SettingsSearchEntry> {
             R.string.custombuttons_add_text_title, R.string.custombuttons_add_text_subtitle,
             R.string.custombuttons_title, "custom_buttons", screenParent = R.string.home_tools_title,
             keywords = R.string.search_kw_custombuttons_text,
+        ),
+        entry(
+            R.string.custombuttons_add_ai_title, R.string.custombuttons_add_ai_subtitle,
+            R.string.custombuttons_title, "custom_buttons", screenParent = R.string.home_tools_title,
+        ),
+        entry(
+            R.string.custombuttons_add_generate_title, R.string.custombuttons_add_generate_subtitle,
+            R.string.custombuttons_title, "custom_buttons", screenParent = R.string.home_tools_title,
         ),
         // The ways a tool opens without a field (#970): the row on Tools, and its page.
         entry(

@@ -23,6 +23,8 @@ Open **AI** from the [toolbar or the toolbox](/tools/overview/). It isn't pinned
 
 In the settings app, the **AI** row on the Home screen collects everything AI in one place: this tool and [AI reply](/tools/ai-reply/), each with its switch, then the [chat](/tools/ai-chat/), the settings assistant and the history. Press **AI writing tools** there to reach the provider, key and model.
 
+Hold the AI tool on the toolbar to skip the panel's first step: a menu lists the actions, and the one you pick runs at once on the selection or the field, with the answer waiting on the panel. Actions that ask for their prompt each run aren't listed. **Hold for the actions** under Options turns the menu off, and a hold you bind to something else on the [toolbar's page](/reference/settings/appearance/) wins over it. For one action in a single tap, answer included, make it a [custom button](/tools/custom-buttons/).
+
 The panel opens on a row of action chips. Twelve ship with the keyboard, and the list is yours to change: rename them, rewrite their prompts, turn off the ones you never use, reorder them, or add your own. See [Your own actions](#your-own-actions) below.
 
 - **Rewrite**, **Summarize**, **Translate**, **Improve**, **Formal**, **Shorter**, **Friendly**, **Fix grammar**, **Explain**, **Continue**, **Emoji**: each needs text to work on and is greyed out on an empty field. **Emoji** adds a few emojis that fit, after the words or sentences they suit, and leaves your words as they are.
@@ -57,6 +59,8 @@ If a model stops mid-answer because it hit the length ceiling, the panel says so
 A finished result gets a **Result** / **Changes** pair of chips. Changes compares the answer against the text the action ran on and marks what the model added and what it took out, the way `git diff` does. It's the one thing the plain result can't show you: after a Fix grammar run, the spelling it corrected is gone from the screen.
 
 Deleted text is struck through, added text is underlined and slightly bolder. Shape rather than colour alone is deliberate, so the view stays readable on a photo-background theme, in a high-contrast theme, and if you're colour-blind. A changed space or paragraph break is drawn with a visible mark, since an empty highlight tells you nothing. Under the text sits a count of how many parts changed. "Parts" because they're words in prose and single characters in a language that doesn't put spaces between words.
+
+A model on your phone that hands your text back exactly as it was gets a line saying so under the result, in either view. A small model often can't see a mistake that isn't a spelling: the 350M models tend to pass "He was do his work tomorrow" through Fix grammar untouched. If you expected a change, a model of 1B or more, such as Gemma 3 1B or LFM2.5 1.2B, does better at the cost of speed and memory.
 
 Two cases can't be compared, so they don't offer the chips: **Continue**, which only ever read the text before your cursor, and any run that wrote from an empty field, where there's no original to compare against. Very long pairs of texts aren't compared either. The panel shows the plain result and says why. The comparison also waits until the answer has finished streaming, since half an answer reads as "everything after this was deleted".
 
@@ -354,7 +358,7 @@ On a phone whose Android AICore service has Gemini Nano (recent Pixels and Galax
 
 The twelve chips on the panel are a list you own. The screen lists them in panel order, with a checkbox to turn one off, an edit button, and a **New action** row at the bottom. Drag the handles in **Order of the actions** to rearrange them. The panel follows that order exactly.
 
-Any of these can also be a button on the [selection actions](/smart/selection-actions/#language) bar: pick them under Advanced, Selection actions, AI buttons, and one tap runs the action on whatever is selected, with the result landing here ready to apply. Formal, Shorter and Friendly were added with that in mind.
+Any of these can also be a button on the [selection actions](/smart/selection-actions/#language) bar: pick them under Advanced, Selection actions, AI buttons, and one tap runs the action on whatever is selected, with the result landing here ready to apply. Formal, Shorter and Friendly were added with that in mind. Each button wears an icon of its own; **Icon or emoji** in an action's editor gives it another, an emoji you type or an icon you pick with the button at the end of the field.
 
 An action that ships with the keyboard is never deleted, only changed. Editing one saves your version under the same identity, so **Reset** in its editor drops your version and the original comes straight back. Turning one off leaves it on this screen, greyed on the panel and one checkbox away from returning. Only actions you wrote yourself get a **Delete**.
 
@@ -713,6 +717,7 @@ Like every tool, AI has an **Enabled** toggle (on by default) and, if [colorful 
 - **Show model reasoning**: off by default. Turning it on streams a reasoning model's raw `<think>` passages instead of the step-by-step progress readout. It's for the panel's actions only: the [AI chat](/tools/ai-chat/#reasoning-and-tool-calls) always keeps reasoning in a folded step over the answer.
 - **Model picker on the panel**: on by default. Adds a horizontally-scrolling row to the panel itself for switching between every configured provider and downloaded local model in one tap. Under it sits the name of the model in use: press it and the keyboard asks the provider what it offers, then lists those to pick from. **Choose from the list** beside the Model field on a provider's page does the same in settings. It's hidden automatically whenever there are fewer than two to choose from.
 - **Show a changes view**: on by default, see [Seeing what changed](#seeing-what-changed). **Open a result on the changes** below it is off.
+- **Hold for the actions**: on by default. A press and hold on the AI tool on the toolbar opens a menu of the actions, see [Using it](#using-it).
 - **AI suggestions** (under **Suggestion strip**): off by default. With it on, **Show suggestions** (in the text field) sets where the continuation appears, and **Send only the last word** (off) and **Text to send** (120 characters) set what each request carries. **Use the chat on screen** (off, F-Droid and GitHub builds) adds the conversation; see [Using the chat on screen](#using-the-chat-on-screen). See [Suggestions in the strip](#suggestions-in-the-strip).
 - **Let the model search the web**: on by default, and only shown once a search service is set up. **Let the model read a web page** below it is off, and **Lookups per answer** defaults to 3. See [Letting the model look things up](#letting-the-model-look-things-up).
 - **Keyboard tools**: Run, Ask or Off for each of the keyboard's own tools the model can use, see [The keyboard's own tools](#the-keyboards-own-tools). The information tools start on Run.

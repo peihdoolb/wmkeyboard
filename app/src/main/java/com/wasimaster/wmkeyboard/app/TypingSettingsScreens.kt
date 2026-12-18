@@ -884,6 +884,7 @@ internal fun TypingWritingSettings(
     val recaseOn = settings.watch { it.textEditing.recapitalizeSelectionWithShift }
     val capitalizeOn = settings.watch { it.autoText.capitalize }
     val capitalizeWordsOn = settings.watch { it.autoText.capitalizeWords }
+    val wordPartsOn = settings.watch { it.autoText.capitalizeWordParts }
     val spaceAfterPickOn = settings.watch { it.suggestionStrip.autoSpaceAfterSuggestion }
     val spaceAfterGlideOn = settings.watch { it.gesture.autoSpaceAfterGlide }
     SettingsGroup(stringResource(R.string.typing_group_capitals_title)) {
@@ -913,6 +914,18 @@ internal fun TypingWritingSettings(
                 info = stringResource(R.string.typing_auto_capitalize_word_parts_info),
                 default = SettingsDefaults.autoText.capitalizeWordParts,
             ) { scope.launch { repository.setAutoCapitalizeWordParts(it) } }
+        }
+        // Which marks open a part (#1621), digits included for 4K.
+        item(
+            visible = capitalizeOn && capitalizeWordsOn && wordPartsOn,
+            level = SettingLevel.ADVANCED,
+        ) {
+            TextFieldSetting(
+                label = stringResource(R.string.typing_auto_capitalize_part_marks_title),
+                value = settings.watch { it.autoText.capitalizeAfterMarks },
+                hint = stringResource(R.string.typing_auto_capitalize_part_marks_hint),
+                default = SettingsDefaults.autoText.capitalizeAfterMarks,
+            ) { repository.setCapitalizeAfterMarks(it) }
         }
         // Capitals where the app never asked for any (#1341).
         item(visible = capitalizeOn, level = SettingLevel.STANDARD) {
@@ -1123,6 +1136,15 @@ internal fun TypingWritingSettings(
                 default = SettingsDefaults.autoText.smartPunctuationComma,
             ) { scope.launch { repository.setSmartPunctuationComma(it) } }
         }
+        // Question words of the user's own (#1858).
+        item(visible = smartPunctuationOn, level = SettingLevel.ADVANCED) {
+            TextFieldSetting(
+                label = stringResource(R.string.typing_smart_punctuation_question_words_title),
+                value = settings.watch { it.autoText.smartPunctuationQuestionWords },
+                hint = stringResource(R.string.typing_smart_punctuation_question_words_hint),
+                default = SettingsDefaults.autoText.smartPunctuationQuestionWords,
+            ) { repository.setSmartPunctuationQuestionWords(it) }
+        }
         item(level = SettingLevel.STANDARD) {
             // Bangla's own switch is off out of the box (#813), so with this
             // row on a Bangla pick still got no space and the row did not say
@@ -1153,6 +1175,8 @@ internal fun TypingWritingSettings(
         item(visible = spaceAfterPickOn || spaceAfterGlideOn || autoSpaceOn, level = SettingLevel.ADVANCED) {
             NextKeySpaceRow(repository, settings, scope)
         }
+        // A paste against the word before it gets a space (#1682).
+        item(level = SettingLevel.ADVANCED) { PasteSpaceRow(repository, settings, scope) }
     }
     SettingsGroup(stringResource(R.string.typing_group_brackets_title)) {
         item(level = SettingLevel.ADVANCED) {

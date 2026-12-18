@@ -892,6 +892,9 @@ object AssetLayouts {
     const val AR_LEGACY_ID = "asset_ar_legacy"
     const val AR_LETTERS_ID = "asset_ar_letters"
     const val AR_LULUA_ID = "asset_ar_lulua"
+
+    /** [AR_LETTERS_ID] under Egyptian Arabic, which had only its own phonetic board. */
+    const val ARZ_LETTERS_ID = "asset_arz_letters"
     const val BA_LETTER_ROW_ID = "asset_ba_letter_row"
     const val BE_LATIN_ID = "asset_be_latin"
     const val BE_LATIN_ROW_ID = "asset_be_latin_row"
@@ -996,6 +999,10 @@ object AssetLayouts {
     const val TG_LETTER_ROW_ID = "asset_tg_letter_row"
     const val TKR_CYRILLIC_ID = "asset_tkr_cyrillic"
     const val TOK_COMPACT_ID = "asset_tok_compact"
+
+    /** Wakalito (#1898): toki pona typed as the strokes of its sitelen pona glyphs, in Latin letters or UCSUR. */
+    const val TOK_WAKALITO_ID = "asset_tok_wakalito"
+    const val TOK_WAKALITO_UCSUR_ID = "asset_tok_wakalito_ucsur"
     const val TT_LETTER_ROW_ID = "asset_tt_letter_row"
     const val TYV_LETTER_ROW_ID = "asset_tyv_letter_row"
     const val UG_FULL_ID = "asset_ug_full"
